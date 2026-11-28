@@ -271,6 +271,7 @@ namespace MouseDock.Services.Detection
         {
             LoadIdentities(); LoadBatteryCache();
             _identity.Remove(id); _lastGood.Remove(id);
+            Neon75History.Remove(id);
             SaveIdentities(); SaveBatteryCache();
         }
 

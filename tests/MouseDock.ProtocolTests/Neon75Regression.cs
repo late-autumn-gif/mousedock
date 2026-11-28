@@ -38,6 +38,16 @@ internal static class Neon75Regression
             Check(!VendorProtocol.TryParseNeon75Status(new byte[length],out _,out _),"Reject wrong length "+length);
         frame[2]=82;frame[10]=2;
         Check(!VendorProtocol.TryParseNeon75Status(frame,out _,out _),"Reject unknown charging flag");
+        var history = new VendorProtocol.Neon75BatteryHistory();
+        Check(history.TryAccept(70, 1000), "Accept the initial unplugged reading");
+        Check(!history.TryAccept(90, 59000) && history.Level == 70, "Reject the measured 20-point cable jump");
+        Check(!history.TryAccept(91, 400000) && history.Level == 70, "A persistent elevated plateau is not confirmation");
+        Check(history.TryAccept(71, 401000) && history.Level == 71, "Resume after the reported level returns near its baseline");
+        Check(history.TryAccept(72, 435000), "Keep ordinary small changes");
+        Check(!history.TryAccept(100, 440000) && history.Level == 72, "Do not publish unverified full status");
+        Check(history.TryAccept(95, 700000), "Allow a higher battery value after a long observation gap");
+        var other = new VendorProtocol.Neon75BatteryHistory();
+        Check(other.TryAccept(90, 59000), "Do not borrow another receiver's reading history");
         return checks;
     }
 }
