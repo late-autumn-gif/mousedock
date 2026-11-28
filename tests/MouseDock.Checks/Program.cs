@@ -215,6 +215,7 @@ internal static class Program
             ("Logitech HID readings refresh across scans", HidAuditChecks.LogitechRefresh),
             ("Failed Logitech scans do not masquerade as fresh readings", HidAuditChecks.LogitechFailure),
             ("Logitech scan deduplication preserves current generic readings", HidAuditChecks.LogitechDedupAndPreference),
+            ("Logitech HID observations keep names and percentages from one interface", HidAuditChecks.LogitechCompoundObservations),
             ("Known vendor battery routes survive HID collection filtering", HidAuditChecks.VendorRoutes),
             ("Vendor routes reject unrelated interfaces and honor safe mode", HidAuditChecks.VendorGuards),
             ("VGN parser rejects unrelated or invalid battery replies", HidAuditChecks.VgnResponses),

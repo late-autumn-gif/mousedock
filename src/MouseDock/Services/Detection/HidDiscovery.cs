@@ -23,10 +23,9 @@ namespace MouseDock.Services.Detection
 
         private static readonly Guid GUID_DEVINTERFACE_HID = new Guid("4D1E55B2-F16F-11CF-88CB-001111000030");
 
-        /// <summary>罗技 HID++ 自报的型号和电量，键是 "VID:PID"。
-        /// 厂商集合（FF00）接口会在 usage 检查时被跳过，所以在那里先捞，存这儿等 ToDevice 用。</summary>
-        private static readonly Dictionary<string, (int Battery, string Name, bool Charging)> _logiHints =
-            new Dictionary<string, (int, string, bool)>();
+        // HID++ observations are keyed by receiver instance. Keep the fields
+        // from a single probe together because a receiver can expose several slots.
+        private static readonly Dictionary<string, LogitechHidpp.LogiResult> _logiHints = new();
 
         [StructLayout(LayoutKind.Sequential)]
         private struct SP_DEVICE_INTERFACE_DATA { public int cbSize; public Guid InterfaceClassGuid; public int Flags; public IntPtr Reserved; }
@@ -360,12 +359,7 @@ namespace MouseDock.Services.Detection
                     string.Equals(c.Path, path, StringComparison.OrdinalIgnoreCase));
                 bool sharedReceiver = collection != null &&
                     ExtraDeviceRoutes.Find(collection.Vid, collection.Pid, collection.Product)?.SharedReceiver == true;
-                var result = LogitechHidpp.Probe(path, sharedReceiver);
-                if (result.Battery >= 0 && !string.IsNullOrEmpty(result.BatteryNote))
-                    foreach (var bucket in buckets.Values)
-                        if (bucket.InstanceId == InstanceScope.ForPath(path, ""))
-                            bucket.BatterySource = result.BatteryNote;
-                return (result.Battery, result.Name, result.Charging, result.Diagnostic);
+                return LogitechHidpp.Probe(path, sharedReceiver);
             }, ReadVendorCollection);
 
             foreach (var pair in buckets.ToArray())
@@ -1202,14 +1196,14 @@ namespace MouseDock.Services.Detection
 
         private static void QueryVendorCollections(Dictionary<string, Bucket> buckets,
             List<VendorCollectionInfo> collections, bool safeMode,
-            Func<string, (int Battery, string Name, bool Charging, string Diagnostic)> probeLogitech,
+            Func<string, LogitechHidpp.LogiResult> probeLogitech,
             Func<string, ushort, ushort, int> readVendor)
         {
             // 上一轮读到的电量只属于上一次扫描；型号和名称留着，电量作废。
             lock (_logiHints)
             {
                 foreach (var key in _logiHints.Keys.ToArray())
-                    _logiHints[key] = (-1, _logiHints[key].Name, false);
+                    _logiHints[key] = new LogitechHidpp.LogiResult { Battery = -1, Name = _logiHints[key].Name };
             }
 
             var probedPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -1244,12 +1238,9 @@ namespace MouseDock.Services.Detection
                 if (!buckets.TryGetValue(key, out var bucket) ||
                     IsExcludedInterface(bucket.Vid, bucket.Pid, bucket.Product, bucket.Path)) continue;
 
-                (int Battery, string Name, bool Charging) current;
-                lock (_logiHints)
-                {
-                    if (!_logiHints.TryGetValue(key, out current)) current = (-1, null, false);
-                }
-                if (current.Battery >= 0 && !string.IsNullOrWhiteSpace(current.Name)) continue;
+                LogitechHidpp.LogiResult current;
+                lock (_logiHints) _logiHints.TryGetValue(key, out current);
+                if (LogitechObservationRank(current) == 3) continue;
                 if (Environment.TickCount - logiStarted > 4500)
                 {
                     LastDiagnostics.Add($"{key} 罗技 HID++ 探针总时长超限（{Environment.TickCount - logiStarted}ms），跳过剩余接口");
@@ -1262,15 +1253,17 @@ namespace MouseDock.Services.Detection
                 {
                     var result = probeLogitech(collection.Path);
                     bool usable = result.Battery >= 0 && result.Battery <= 100;
-                    lock (_logiHints)
-                        _logiHints[key] = (
-                            current.Battery >= 0 ? current.Battery : usable ? result.Battery : -1,
-                            !string.IsNullOrWhiteSpace(result.Name) ? result.Name : current.Name,
-                            current.Battery >= 0 ? current.Charging : usable && result.Charging);
+                    if (!usable)
+                    {
+                        result.Battery = -1;
+                        result.Charging = false;
+                    }
+                    if (LogitechObservationRank(result) > LogitechObservationRank(current))
+                        lock (_logiHints) _logiHints[key] = result;
+                    BatteryReplay.Current?.AddQuery(key, collection.Path, "HidppGeneric",
+                        usable ? "ReaderReturnedValue" : "NoValidValue", result.Name, result.Battery);
                     LastDiagnostics.Add($"{key} HID++ 探针 路径={collection.Path} 用时={Environment.TickCount - started}ms " +
                         $"名称={result.Name ?? "（无）"} 电量={(usable ? result.Battery + "%" : "未读到")} {result.Diagnostic}");
-                    // 同一接收器只认第一个报出名字的接口；后面的接口通常是同一条通道的别名。
-                    if (!string.IsNullOrWhiteSpace(result.Name)) continue;
                 }
                 catch (Exception ex)
                 {
@@ -1316,6 +1309,9 @@ namespace MouseDock.Services.Detection
         }
 
         /// <summary>HID++ 长报文（20 字节）接口优先，其次 7 字节短报文；32 字节那类不是 HID++ 通道。</summary>
+        private static int LogitechObservationRank(LogitechHidpp.LogiResult result) =>
+            result == null ? 0 : (result.Battery >= 0 ? 2 : 0) + (string.IsNullOrWhiteSpace(result.Name) ? 0 : 1);
+
         internal static int LogiInterfaceRank(VendorCollectionInfo collection)
         {
             if (collection.Input == 20 || collection.Output == 20 ||
@@ -1607,7 +1603,7 @@ namespace MouseDock.Services.Detection
                 bool charging = Charging;
                 if (Vid == 0x046D && HandledBy != HandledBy.OriginalGpw)
                 {
-                    (int Battery, string Name, bool Charging) hint;
+                    LogitechHidpp.LogiResult hint;
                     bool hasHint;
                     lock (_logiHints) hasHint = _logiHints.TryGetValue(InstanceId ?? $"{Vid:X4}:{Pid:X4}", out hint);
                     if (hasHint)
@@ -1617,8 +1613,13 @@ namespace MouseDock.Services.Detection
                             name = hint.Name;
                             physicalKey = VendorMap.PhysicalKeyFromName(name);
                         }
-                        if (Battery < 0 && hint.Battery >= 0) Battery = hint.Battery;
-                        charging = hint.Charging;
+                        if (Battery < 0 && hint.Battery >= 0)
+                        {
+                            Battery = hint.Battery;
+                            BatterySource = hint.BatteryNote ?? BatterySource;
+                            Charging = hint.Charging;
+                            charging = Charging;
+                        }
                     }
                 }
 
