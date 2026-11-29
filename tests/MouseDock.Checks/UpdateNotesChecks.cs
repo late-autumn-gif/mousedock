@@ -51,13 +51,15 @@ internal static class UpdateNotesChecks
                 var root = (Border)window.Content;
                 var body = (ScrollViewer)((DockPanel)root.Child).Children[1];
                 var groups = (StackPanel)body.Content;
-                var header = (Grid)((Border)groups.Children[0]).Child;
+                var banner = (Border)groups.Children[0];
+                var header = (Grid)banner.Child;
                 var heading = (StackPanel)header.Children[0];
                 Require(((TextBlock)heading.Children[1]).Text == $"MouseDock v{notes.Version}" &&
                     groups.Children.OfType<TextBlock>().Any(t => t.Text == "新功能") &&
                     groups.Children.OfType<TextBlock>().Any(t => t.Text == "修复"), "The visible version or section headings are missing.");
                 Require(window.Dismiss.IsDefault && window.Dismiss.IsCancel && window.Dismiss.IsVisible &&
                     body.ExtentHeight <= body.ViewportHeight + 1, "Default notes are clipped or the keyboard action is unavailable.");
+                Require(banner.ActualHeight is >= 76 and <= 90, "The banner takes up too much room above the release notes.");
                 Directory.CreateDirectory("artifacts/update-notes");
                 var bitmap = new RenderTargetBitmap((int)Math.Ceiling(root.ActualWidth), (int)Math.Ceiling(root.ActualHeight), 96, 96, PixelFormats.Pbgra32);
                 var drawing = new DrawingVisual();
@@ -71,7 +73,7 @@ internal static class UpdateNotesChecks
                 encoder.Frames.Add(BitmapFrame.Create(bitmap));
                 using var output = File.Create($"artifacts/update-notes/{theme}.png");
                 encoder.Save(output);
-                window.MaxHeight = 310;
+                window.MaxHeight = 245;
                 TaskbarEmbeddingChecks.Pump(100);
                 Require(body.ScrollableHeight > 0 && window.Dismiss.IsVisible, "A short display hides the dismiss button or cannot scroll.");
                 window.Dismiss.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));

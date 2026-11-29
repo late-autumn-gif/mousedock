@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
+using System.Windows.Documents;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
@@ -36,7 +37,7 @@ internal sealed class UpdateNotesWindow : Window
         Foreground = Brush(text);
 
         var root = new DockPanel();
-        Content = new Border { Padding = new Thickness(22, 20, 22, 16), Child = root };
+        Content = new Border { Background = Background, Padding = new Thickness(22, 20, 22, 16), Child = root };
         Dismiss = new Button
         {
             Name = "DismissNotes", Content = "知道啦", IsDefault = true, IsCancel = true,
@@ -62,33 +63,39 @@ internal sealed class UpdateNotesWindow : Window
             HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled
         });
 
-        var header = new Grid { Margin = new Thickness(19, 8, 12, 8) };
+        var header = new Grid { Margin = new Thickness(16, 0, 12, 0), MinHeight = 82 };
         header.ColumnDefinitions.Add(new ColumnDefinition());
-        header.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(122) });
-        var heading = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
-        heading.Children.Add(new TextBlock { Text = "Ciallo～", FontSize = 31, FontWeight = FontWeights.ExtraBold });
+        header.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(84) });
+        var heading = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 8, 8, 8) };
+        var greeting = new TextBlock { FontSize = 24, FontWeight = FontWeights.Bold, TextWrapping = TextWrapping.Wrap };
+        greeting.Inlines.Add(new Run("Ciallo～"));
+        greeting.Inlines.Add(new Run("(∠・ω< )⌒★")
+        {
+            FontSize = 13, FontWeight = FontWeights.Normal, Foreground = Brush(secondary)
+        });
+        heading.Children.Add(greeting);
         heading.Children.Add(new TextBlock
         {
             Name = "ReleaseVersion", Text = $"MouseDock v{notes.Version}", Foreground = Brush(secondary),
-            FontSize = 15, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap,
-            Margin = new Thickness(1, 4, 0, 0)
+            FontSize = 13, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap,
+            Margin = new Thickness(1, 3, 0, 0)
         });
         header.Children.Add(heading);
-        var character = new Grid { Width = 122, Height = 122 };
-        character.Children.Add(new Image
+        var portrait = new Image
         {
             Source = new BitmapImage(new Uri("pack://application:,,,/MouseDock;component/Assets/Characters/widget-mint.png")),
-            Stretch = Stretch.Uniform, IsHitTestVisible = false
-        });
-        character.Children.Add(new TextBlock
+            Width = 84, Height = 84, Stretch = Stretch.Uniform, IsHitTestVisible = false
+        };
+        RenderOptions.SetBitmapScalingMode(portrait, BitmapScalingMode.HighQuality);
+        var character = new Canvas
         {
-            Text = "(｡•̀ᴗ-)✧", Foreground = Brushes.White, FontSize = 13,
-            HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Bottom,
-            Margin = new Thickness(0, 0, 0, 9), IsHitTestVisible = false
-        });
+            Width = 84, Height = 62, ClipToBounds = true, VerticalAlignment = VerticalAlignment.Bottom,
+            IsHitTestVisible = false
+        };
+        character.Children.Add(portrait);
         Grid.SetColumn(character, 1);
         header.Children.Add(character);
-        body.Children.Add(new Border { Background = Brush(mint), CornerRadius = new CornerRadius(14), Child = header });
+        body.Children.Add(new Border { Background = Brush(mint), CornerRadius = new CornerRadius(12), Child = header });
 
         var marker = ColorContrast.Legible(theme.Accent, [paper], 3);
         AddSection(body, "新功能", notes.Features, "本次没有新增功能。", secondary, marker);
