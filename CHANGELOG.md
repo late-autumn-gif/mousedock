@@ -1,6 +1,6 @@
 # MouseDock 更新日志
 
-## MouseDock 1.2.7（本地测试版）
+## MouseDock 1.2.7（2026-11-29）
 
 ### 新功能
 
