@@ -29,8 +29,11 @@ namespace MouseDock.Services
             NumberHandling = System.Text.Json.Serialization.JsonNumberHandling.AllowNamedFloatingPointLiterals
         };
 
-        public static AppSettings Load()
+        public static AppSettings Load() => Load(out _);
+
+        internal static AppSettings Load(out bool existingProfile)
         {
+            existingProfile = false;
             try
             {
                 if (File.Exists(FilePath))
@@ -39,6 +42,7 @@ namespace MouseDock.Services
                     var s = JsonSerializer.Deserialize<AppSettings>(json, Options);
                     if (s != null)
                     {
+                        existingProfile = true;
                         s.SelectedDeviceIds ??= new System.Collections.Generic.List<string>();
                         s.HiddenDeviceIds ??= new System.Collections.Generic.List<string>();
                         s.DisabledRecognitionDeviceIds ??= new System.Collections.Generic.List<string>();

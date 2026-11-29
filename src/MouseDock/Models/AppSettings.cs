@@ -6,6 +6,7 @@ namespace MouseDock.Models
     public sealed class AppSettings
     {
         public int Version { get; set; } = 6;
+        public string LastStartedAppVersion { get; set; } = "";
 
         public string ThemeId { get; set; } = "resident";
         public string AppearanceMode { get; set; } = "theme";
@@ -171,6 +172,7 @@ namespace MouseDock.Models
         {
             return new AppSettings
             {
+                LastStartedAppVersion = LastStartedAppVersion,
                 ThemeId = ThemeId,
                 AppearanceMode = AppearanceMode,
                 CustomBackground = CustomBackground,

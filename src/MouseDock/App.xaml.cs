@@ -130,7 +130,7 @@ namespace MouseDock
                 return;
             }
 
-            Settings = SettingsStore.Load();
+            Settings = SettingsStore.Load(out bool existingProfile);
             if (Settings.DesktopPetEnabled)
             {
                 Settings.SurfaceMode = "pet";
@@ -301,8 +301,7 @@ namespace MouseDock
 
             RestoreStartupSurface();
             SessionEnding += (_, _) => SaveWindowPositions();
-            if (!IsTestProfile && !QuietStartup)
-                Dispatcher.BeginInvoke(new Action(ShowAboutIfFirstRun), DispatcherPriority.ApplicationIdle);
+            Dispatcher.BeginInvoke(new Action(() => ShowStartupNotice(existingProfile)), DispatcherPriority.ApplicationIdle);
             _ = CheckUpdateOnStartupAsync();
             BuildTray();
             StartLowBatteryWatcher();
@@ -1755,6 +1754,23 @@ namespace MouseDock
 
 
         // ---------- 关于通告 ----------
+
+        private void ShowStartupNotice(bool existingProfile)
+        {
+            if (_exiting) return;
+            bool showedNotes = false;
+            try
+            {
+                if (ReleaseNotes.ObserveVersion(Settings, UpdateService.CurrentVersionText, existingProfile, () =>
+                {
+                    var notice = new UpdateNotesWindow(ReleaseNotes.Current(), Theme) { ShowActivated = !QuietStartup };
+                    notice.Show();
+                    showedNotes = true;
+                })) SaveSettings();
+            }
+            catch (Exception ex) { System.Diagnostics.Debug.WriteLine(ex); }
+            if (!showedNotes && !IsTestProfile && !QuietStartup) ShowAboutIfFirstRun();
+        }
 
         private void ShowAboutIfFirstRun()
         {

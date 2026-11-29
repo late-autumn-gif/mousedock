@@ -1,0 +1,88 @@
+using System.IO;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using MouseDock.Models;
+using MouseDock.Services;
+using MouseDock.Views;
+
+internal static class UpdateNotesChecks
+{
+    internal static void VersionHistory()
+    {
+        string? previous = SettingsStore.TestDirectory;
+        SettingsStore.TestDirectory = Path.GetFullPath("artifacts/update-notes/settings");
+        try
+        {
+            var settings = new AppSettings();
+            int shown = 0;
+            void Show() => shown++;
+            Require(ReleaseNotes.ObserveVersion(settings, "1.2.6", false, Show) && shown == 0,
+                "A clean install showed upgrade notes or failed to establish a version baseline.");
+            Require(ReleaseNotes.ObserveVersion(settings, "1.2.7", true, Show) && shown == 1,
+                "An upgrade did not show its notes.");
+            Require(SettingsStore.TrySave(settings), "Could not save the version marker.");
+            settings = SettingsStore.Load(out bool existing);
+            Require(existing && settings.Clone().LastStartedAppVersion == "1.2.7", "Saved version was lost on load.");
+            Require(!ReleaseNotes.ObserveVersion(settings, "1.2.7", true, Show) && shown == 1 &&
+                !ReleaseNotes.ObserveVersion(settings, "1.2.6", true, Show) && settings.LastStartedAppVersion == "1.2.7",
+                "Restarting or downgrading must not show or reset the notice.");
+            Require(ReleaseNotes.ObserveVersion(settings, "1.2.8", true, Show) && shown == 2,
+                "A subsequent upgrade must show its own notice.");
+            Require(ReleaseNotes.ObserveVersion(new AppSettings(), "1.2.7", true, Show) && shown == 3,
+                "Existing profiles from versions before the marker missed the notice.");
+        }
+        finally { SettingsStore.TestDirectory = previous; }
+    }
+
+    internal static void Layout()
+    {
+        var notes = ReleaseNotes.Current();
+        Require(notes.Version == UpdateService.CurrentVersionText && notes.Features.Count > 0 && notes.Fixes.Count > 0,
+            "The running build has no matching categorized notes in the offline resource.");
+        foreach (string theme in new[] { "dusk", "cloud" })
+        {
+            var window = new UpdateNotesWindow(notes, ThemePreset.ById(theme)) { ShowActivated = false, ShowInTaskbar = false };
+            try
+            {
+                window.Show();
+                TaskbarEmbeddingChecks.Pump(100);
+                var root = (Border)window.Content;
+                var body = (ScrollViewer)((DockPanel)root.Child).Children[1];
+                var groups = (StackPanel)body.Content;
+                var header = (Grid)((Border)groups.Children[0]).Child;
+                var heading = (StackPanel)header.Children[0];
+                Require(((TextBlock)heading.Children[1]).Text == $"MouseDock v{notes.Version}" &&
+                    groups.Children.OfType<TextBlock>().Any(t => t.Text == "新功能") &&
+                    groups.Children.OfType<TextBlock>().Any(t => t.Text == "修复"), "The visible version or section headings are missing.");
+                Require(window.Dismiss.IsDefault && window.Dismiss.IsCancel && window.Dismiss.IsVisible &&
+                    body.ExtentHeight <= body.ViewportHeight + 1, "Default notes are clipped or the keyboard action is unavailable.");
+                Directory.CreateDirectory("artifacts/update-notes");
+                var bitmap = new RenderTargetBitmap((int)Math.Ceiling(root.ActualWidth), (int)Math.Ceiling(root.ActualHeight), 96, 96, PixelFormats.Pbgra32);
+                var drawing = new DrawingVisual();
+                using (var context = drawing.RenderOpen())
+                {
+                    context.DrawRectangle(window.Background, null, new Rect(root.RenderSize));
+                    context.DrawRectangle(new VisualBrush(root), null, new Rect(root.RenderSize));
+                }
+                bitmap.Render(drawing);
+                var encoder = new PngBitmapEncoder();
+                encoder.Frames.Add(BitmapFrame.Create(bitmap));
+                using var output = File.Create($"artifacts/update-notes/{theme}.png");
+                encoder.Save(output);
+                window.MaxHeight = 310;
+                TaskbarEmbeddingChecks.Pump(100);
+                Require(body.ScrollableHeight > 0 && window.Dismiss.IsVisible, "A short display hides the dismiss button or cannot scroll.");
+                window.Dismiss.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                Require(!window.IsVisible, "The acknowledgment button did not close the notice.");
+            }
+            finally { if (window.IsVisible) window.Close(); }
+        }
+    }
+
+    private static void Require(bool value, string message)
+    {
+        if (!value) throw new InvalidOperationException(message);
+    }
+}

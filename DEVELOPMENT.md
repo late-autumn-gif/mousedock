@@ -58,6 +58,7 @@ $env:DOTNET_ROOT='C:\Program Files\dotnet\dotnet-sdk'
 2. `MouseDock.Checks` 0 失败（Windows 11 上 5 项 SKIP 属正常）
 3. `--detect` 设备名称/类型/通道正确
 4. 替换后常驻实例能启动、托盘正常
+5. 更新 `MouseDock.csproj` 的 `<Version>`，并在 `CHANGELOG.md` 中为该版本添加 `## MouseDock <版本>`、`### 新功能` 和 `### 修复`。更新弹窗读取这两组的纯文本条目。
 
 ## 打包
 

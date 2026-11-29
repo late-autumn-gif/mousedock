@@ -73,6 +73,8 @@ internal static class Program
         }
         var checks = new (string Name, Action Check)[]
         {
+            ("Update notes appear once per upgrade and survive restarting", UpdateNotesChecks.VersionHistory),
+            ("Update notes display the bundled version and fit both themes", UpdateNotesChecks.Layout),
             ("Device quick menu uses compact themed rows and one active mode", QuickMenuChecks.Run),
             ("Device quick actions rescan discovery without overriding preferences", DeviceQuickActionsChecks.Discovery),
             ("Device quick actions choose and draw both battery ring variants", DeviceQuickActionsChecks.Rings),
