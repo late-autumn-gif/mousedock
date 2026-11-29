@@ -11,6 +11,33 @@ public static class CharacterAssignments
     private static readonly string[] Characters = { "rei", "asuka", "peek" };
     private static bool Valid(string character) => Characters.Contains(character);
 
+    public static bool SetDefault(AppSettings settings, string character)
+    {
+        if (!Valid(character) || settings.ReferenceCharacter == character) return false;
+        int previous = Math.Max(0, Array.IndexOf(Characters, settings.ReferenceCharacter));
+        int offset = Array.IndexOf(Characters, character) - previous + Characters.Length;
+        var manual = new HashSet<string>(settings.ManualCharacterDeviceIds ?? new(), StringComparer.OrdinalIgnoreCase);
+        var assignments = settings.DeviceCharacters;
+        if (assignments != null)
+        {
+            foreach (var pair in assignments.ToArray())
+            {
+                int index = Array.IndexOf(Characters, pair.Value);
+                if (index >= 0 && !manual.Contains(pair.Key))
+                    assignments[pair.Key] = Characters[(index + offset) % Characters.Length];
+            }
+        }
+        settings.ReferenceCharacter = character;
+        return true;
+    }
+
+    public static void SetForDevice(AppSettings settings, string deviceId, string character)
+    {
+        settings.DeviceCharacters[deviceId] = character;
+        settings.ManualCharacterDeviceIds ??= new(StringComparer.OrdinalIgnoreCase);
+        settings.ManualCharacterDeviceIds.Add(deviceId);
+    }
+
     public static bool Ensure(AppSettings settings, IEnumerable<DeviceInfo> devices)
     {
         var saved = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);

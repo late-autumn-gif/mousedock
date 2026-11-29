@@ -85,8 +85,8 @@ public sealed class CharacterEditorWindow : Window
             {
                 Draft.IconStyle = "character";
                 if (_deviceChoices.SelectedItem is DeviceInfo device && !string.IsNullOrWhiteSpace(device.Id))
-                    Draft.DeviceCharacters[device.Id] = key;
-                else Draft.ReferenceCharacter = key;
+                    CharacterAssignments.SetForDevice(Draft, device.Id, key);
+                else CharacterAssignments.SetDefault(Draft, key);
             }
             Refresh();
         };
@@ -173,6 +173,7 @@ public sealed class CharacterEditorWindow : Window
         else settings.IconStyle = Draft.IconStyle;
         settings.ReferenceCharacter = Draft.ReferenceCharacter;
         settings.DeviceCharacters = new(Draft.DeviceCharacters ?? new(), StringComparer.OrdinalIgnoreCase);
+        settings.ManualCharacterDeviceIds = new(Draft.ManualCharacterDeviceIds ?? new(), StringComparer.OrdinalIgnoreCase);
         settings.DevicePhotos = new(Draft.DevicePhotos ?? new(), StringComparer.OrdinalIgnoreCase);
         settings.CharacterTransparentBackground = Draft.CharacterTransparentBackground;
         settings.CharacterBackgroundColor = Draft.CharacterBackgroundColor;

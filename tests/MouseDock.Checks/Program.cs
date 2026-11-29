@@ -110,6 +110,7 @@ internal static class Program
             ("Compact windows resize every style through native placement", DisplaySizeChecks.Windows),
             ("Compact sizes keep all styles and device labels visible", DisplaySizeChecks.Rendering),
             ("Character devices retain distinct artwork through reorder and restart", CharacterIdentityChecks.Assignments),
+            ("Changing the default character refreshes live taskbar and edge artwork", CharacterIdentityChecks.DefaultSelection),
             ("Character device captions stay below artwork with live independent values", CharacterIdentityChecks.Captions),
             ("Character devices share stable identities across floating and compact surfaces", CharacterIdentityChecks.Floating),
             ("Character device editor isolates per-device drafts", CharacterIdentityChecks.Editor),

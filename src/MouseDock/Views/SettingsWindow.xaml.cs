@@ -790,7 +790,7 @@ namespace MouseDock.Views
         private void OnReferenceCharacterChanged(object sender, RoutedEventArgs e)
         {
             if (_loading || sender is not RadioButton { Tag: string kind }) return;
-            App.Settings.ReferenceCharacter = kind;
+            if (!CharacterAssignments.SetDefault(App.Settings, kind)) return;
             App.RefreshDeviceViews();
             App.SaveSettings();
             RebuildIconStyles(); RebuildTaskbarStyles(); RebuildEdgeStyles();

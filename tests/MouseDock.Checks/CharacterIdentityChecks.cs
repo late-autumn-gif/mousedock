@@ -43,6 +43,52 @@ internal static class CharacterIdentityChecks
             "A temporarily absent device causes the remaining character to change.");
     }
 
+    internal static void DefaultSelection()
+    {
+        using var fixture = new AppearanceFixture();
+        fixture.Battery.VisibleDevices.Clear();
+        var devices = Pair();
+        foreach (var device in devices) fixture.Battery.VisibleDevices.Add(device);
+        fixture.Settings.SurfaceMode = "taskbar";
+        fixture.Settings.TaskbarStyle = fixture.Settings.EdgeStyle = "character";
+        // Old settings saved automatic and manual choices in the same map.
+        fixture.Settings.DeviceCharacters[devices[1].Id] = "rei";
+        fixture.Settings.DeviceCharacters[devices[0].Id] = "asuka";
+        var settings = new SettingsWindow();
+        var taskbar = new TaskbarWindow();
+        var edge = new ScreenEdgeWindow();
+        fixture.Set("Taskbar", taskbar);
+        fixture.Set("Edge", edge);
+        try
+        {
+            var choices = ((Panel)settings.FindName("ReferenceCharacterChoices")).Children.OfType<RadioButton>();
+            var surfaces = new[] { (FrameworkElement)taskbar.Content, (FrameworkElement)edge.Content };
+            void CheckArtwork(string keyboard, string mouse)
+            {
+                foreach (var surface in surfaces)
+                {
+                    Arrange(surface);
+                    var artwork = Artwork(surface);
+                    Require(artwork[devices[1].Id] == keyboard && artwork[devices[0].Id] == mouse,
+                        "The active battery surface still renders the wrong device artwork.");
+                }
+            }
+
+            CheckArtwork("rei", "asuka");
+            choices.Single(choice => Equals(choice.Tag, "asuka")).IsChecked = true;
+            CheckArtwork("asuka", "peek");
+            CharacterAssignments.SetForDevice(fixture.Settings, "MOUSE-A", "rei");
+            choices.Single(choice => Equals(choice.Tag, "peek")).IsChecked = true;
+            CheckArtwork("peek", "rei");
+            var restored = SettingsStore.Load();
+            CharacterAssignments.SetDefault(restored, "rei");
+            var restoredArtwork = Artwork(Strip(devices, restored));
+            Require(restoredArtwork[devices[1].Id] == "rei" && restoredArtwork[devices[0].Id] == "rei",
+                "Restart loses the default character or the manual choice.");
+        }
+        finally { settings.Close(); taskbar.Close(); edge.Close(); }
+    }
+
     internal static void PreviewAndFull()
     {
         var settings = new AppSettings();
