@@ -78,6 +78,14 @@ namespace MouseDock.Services
             return true;
         }
 
+        internal static bool CanKeep(Rect placement, TaskbarLayoutSnapshot snapshot, bool pinToTray)
+        {
+            bool vertical = snapshot.Edge is 0 or 2;
+            return IsClear(snapshot.Taskbar, vertical, vertical ? placement.Top : placement.Left,
+                vertical ? placement.Bottom : placement.Right,
+                snapshot.Occupied.Append(pinToTray ? snapshot.Tray : snapshot.Icons));
+        }
+
         private static bool IsClear(Rect taskbar, bool vertical, double start, double end, IEnumerable<Rect> occupied)
         {
             foreach (var rect in occupied)

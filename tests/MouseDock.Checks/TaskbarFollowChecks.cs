@@ -481,23 +481,70 @@ internal static class TaskbarFollowChecks
             foreach (bool pinned in new[] { true, false })
             {
                 var anchor = new TaskbarWindow.MeasuredAnchor(new IntPtr(1), bounds, 3, 1, new Size(70, 40), pinned, 0);
+                long now = 1000;
+                DateTime UtcNow() => layout.CapturedUtc.AddMilliseconds(now);
+                bool overflow = false;
                 bool Resolve(TaskbarWindow.MeasuredAnchor context, TaskbarLayoutSnapshot? snapshot,
-                    bool flyout, out Rect placement) => window.TryResolveMeasuredPlacement(context, snapshot!, flyout, 0, out placement);
+                    bool flyout, out Rect placement) =>
+                    window.TryResolveMeasuredPlacement(context, snapshot!, 0, flyout, now, UtcNow(), out placement, out overflow);
 
                 Require(Resolve(anchor, layout, false, out var original), "Could not find a free taskbar position.");
                 for (int i = 0; i < 3; i++)
-                    Require(Resolve(anchor, null, true, out var retained) && retained == original,
+                {
+                    now += 500;
+                    Require(Resolve(anchor, null, true, out var retained) && retained == original && !overflow,
                         "Losing layout with a flyout open erased or moved the strip.");
-                Require(!Resolve(anchor, null, false, out _) && !Resolve(anchor, null, true, out _),
-                    "Reopening a flyout reused coordinates after layout had been lost outside it.");
+                }
+                Require(Resolve(anchor, null, false, out var closing) && closing == original && !overflow,
+                    "Closing the flyout discarded the last placement before Explorer recovered.");
+                now += 500;
+                Require(Resolve(anchor, null, false, out var delayed) && delayed == original && !overflow,
+                    "A half-second delay after closing the flyout moved the strip to the right edge.");
+                now += 7500;
+                Require(Resolve(anchor, null, false, out var extended) && extended == original && !overflow,
+                    "An eight-second Explorer interruption after closing the flyout triggered a timed fallback.");
 
-                var movedIcons = new Rect(200, 1000, 330, 48);
-                var movedTray = new Rect(830, 1000, 170, 48);
+                var movedIcons = new Rect(100, 1000, 250, 48);
+                var movedTray = new Rect(940, 1000, 60, 48);
                 var recovered = layout with { Icons = movedIcons, Tray = movedTray, Occupied = [movedIcons, movedTray] };
-                Require(Resolve(anchor, recovered, false, out var current) && current != original,
+                var obstructed = pinned ? new Rect(870, 1000, 70, 48) : new Rect(350, 1000, 70, 48);
+                Require(Resolve(anchor, recovered with { Occupied = [movedIcons, movedTray, obstructed] }, false,
+                    out var kept) && kept == original && !overflow,
+                    "A temporary no-fit snapshot moved the strip even though the original position was clear.");
+                Require(Resolve(anchor, recovered, false, out var current) && current != original && !overflow,
                     "After dismissing a flyout, a fresh taskbar layout did not move the strip.");
-                Require(!Resolve(anchor, recovered with { Occupied = [movedIcons, movedTray, current] }, true, out _) &&
-                    !Resolve(anchor, null, true, out _), "Fresh evidence of a collision must invalidate the last placement.");
+                var blocked = recovered with { Occupied = [movedIcons, movedTray, current] };
+                now += 2500;
+                Require(!Resolve(anchor, blocked, false, out _) && !overflow,
+                    "A snapshot captured before the flyout closed allowed fallback again.");
+                Require(Resolve(anchor, recovered with { CapturedUtc = UtcNow() }, false, out _) && !overflow,
+                    "The first newly measured layout could not render the strip.");
+                now += 2500;
+                Require(!Resolve(anchor, blocked, false, out _) && !overflow,
+                    "One fresh reading released flyout recovery before Explorer remained stable.");
+                Require(Resolve(anchor, recovered with { CapturedUtc = UtcNow() }, false, out _) && !overflow,
+                    "Could not start recovery with a new layout.");
+                now += TaskbarWindow.LayoutRecoveryMilliseconds;
+                Require(Resolve(anchor, recovered with { CapturedUtc = UtcNow() }, false, out _) && !overflow,
+                    "Stable snapshots did not recover the taskbar.");
+                Require(!Resolve(anchor, blocked, false, out _) && !overflow,
+                    "A collision must hide the strip without triggering an immediate right-edge fallback.");
+                now += 500;
+                Require(!Resolve(anchor, null, false, out _) && !overflow,
+                    "After a collision a read failure must not revive the blocked position or trigger fallback early.");
+                now += TaskbarWindow.LayoutRecoveryMilliseconds - 501;
+                Require(!Resolve(anchor, blocked, false, out _) && !overflow,
+                    "Even a repeated collision must wait for the recovery window to expire.");
+                now++;
+                Require(!Resolve(anchor, blocked, false, out _) && overflow,
+                    "A persistent lack of space must still allow the right-edge fallback.");
+                Require(Resolve(anchor, recovered, false, out _) && !overflow,
+                    "Recovered geometry did not cancel the right-edge fallback.");
+
+                Require(Resolve(anchor, null, false, out _) && !overflow, "A new interruption reused the expired timeout.");
+                now += TaskbarWindow.LayoutRecoveryMilliseconds;
+                Require(!Resolve(anchor, null, false, out _) && overflow,
+                    "A persistent layout read failure must still allow the right-edge fallback.");
 
                 foreach (var invalidated in new[] { anchor with { Host = new IntPtr(2) },
                     anchor with { Bounds = new Rect(0, 1001, 1000, 48) }, anchor with { Edge = 1 },

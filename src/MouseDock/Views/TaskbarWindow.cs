@@ -30,10 +30,13 @@ namespace MouseDock.Views
         public event EventHandler HostLost;
         public event EventHandler OverflowChanged;
         public bool UsesScreenEdge { get; private set; }
+        internal const long LayoutRecoveryMilliseconds = 2000;
         private long? _layoutUnavailableSince;
         internal readonly record struct MeasuredAnchor(IntPtr Host, Rect Bounds, uint Edge, double Dpi,
             Size ContentSize, bool PinToTray, double IconOffset);
         private (MeasuredAnchor Anchor, Rect Placement)? _lastMeasuredPlacement;
+        private MeasuredAnchor? _flyoutAnchor;
+        private DateTime? _flyoutClosedAt, _firstRecoveredLayout;
 
         public TaskbarWindow()
         {
@@ -69,6 +72,7 @@ namespace MouseDock.Views
                     _anchorTimer.Stop();
                     _layoutUnavailableSince = null;
                     _lastMeasuredPlacement = null;
+                    ResetFlyoutRecovery();
                     if (!App.Settings.AlwaysOnTop) TaskbarAnchor.ClearOverlayTopmost(this);
                     SetOverflow(false);
                 }
@@ -181,12 +185,14 @@ namespace MouseDock.Views
             bool useMeasuredLayout = pinToTray || App.Settings.TaskbarFollowIcons;
             if (!TaskbarAnchor.TryGet(out var bounds, out uint edge, out double dpi, out var host))
             {
+                ResetFlyoutRecovery();
                 WaitForLayout(useMeasuredLayout && _strip?.DeviceCount > 0);
                 return;
             }
             if (_vertical != (edge == 0 || edge == 2)) { UpdateDevices(); return; }
             if (_strip == null || _strip.DeviceCount == 0)
             {
+                ResetFlyoutRecovery();
                 WaitForLayout(false);
                 return;
             }
@@ -199,27 +205,22 @@ namespace MouseDock.Views
                 double reserve = UsesScreenEdge ? 8 : 0;
                 var anchor = new MeasuredAnchor(host, bounds, edge, dpi, contentSize, pinToTray,
                     pinToTray ? 0 : TaskbarPlacement.NormalizeIconOffset(App.Settings.TaskbarIconOffset));
-                if (_layout == null || !_layout.TryGet(bounds, edge, out var snapshot, pinToTray))
+                TaskbarLayoutSnapshot snapshot = null;
+                _layout?.TryGet(bounds, edge, out snapshot, pinToTray);
+                if (!TryResolveMeasuredPlacement(anchor, snapshot, reserve, TaskbarAnchor.IsShellFlyoutForeground(),
+                    Environment.TickCount64, DateTime.UtcNow, out placement, out bool overflow))
                 {
-                    if (!TryResolveMeasuredPlacement(anchor, null, TaskbarAnchor.IsShellFlyoutForeground(), reserve, out placement))
-                    {
-                        WaitForLayout(true);
-                        return;
-                    }
-                }
-                else if (!TryResolveMeasuredPlacement(anchor, snapshot, false, reserve, out placement))
-                {
-                    _layoutUnavailableSince = null;
-                    SuspendPlacement(overflow: !TaskbarAnchor.IsShellFlyoutForeground());
+                    SuspendPlacement(overflow);
                     return;
                 }
             }
             else
             {
                 _lastMeasuredPlacement = null;
+                _layoutUnavailableSince = null;
+                ResetFlyoutRecovery();
                 placement = TaskbarPlacement.Calculate(bounds, edge, contentSize, App.Settings.TaskbarOffset, dpi);
             }
-            _layoutUnavailableSince = null;
             bool attached = !alwaysOnTop && TaskbarAnchor.AttachToTaskbar(this);
             if (!alwaysOnTop && !attached) TaskbarAnchor.Detach(this);
             TaskbarAnchor.Move(this, placement);
@@ -230,28 +231,54 @@ namespace MouseDock.Views
         }
 
         internal bool TryResolveMeasuredPlacement(MeasuredAnchor anchor, TaskbarLayoutSnapshot snapshot,
-            bool shellFlyout, double reserve, out Rect placement)
+            double reserve, bool shellFlyout, long now, DateTime utcNow, out Rect placement, out bool overflow)
         {
-            if (snapshot == null)
+            if (_flyoutAnchor != anchor) ResetFlyoutRecovery();
+            if (shellFlyout)
             {
-                // Explorer can temporarily stop exposing its accessibility tree while a flyout has focus.
-                if (shellFlyout && _lastMeasuredPlacement is { } last && last.Anchor == anchor)
-                {
-                    placement = last.Placement;
-                    return true;
-                }
-                _lastMeasuredPlacement = null;
-                placement = Rect.Empty;
-                return false;
+                _flyoutAnchor = anchor;
+                _flyoutClosedAt = null;
+                _firstRecoveredLayout = null;
             }
+            else if (_flyoutAnchor.HasValue) _flyoutClosedAt ??= utcNow;
 
-            bool fits = anchor.PinToTray
+            placement = Rect.Empty;
+            if (snapshot != null && (anchor.PinToTray
                 ? TaskbarPlacement.TryPinToTray(anchor.Bounds, anchor.Edge, anchor.ContentSize, anchor.Dpi,
                     snapshot.Tray, snapshot.Occupied, out placement, reserve)
                 : TaskbarPlacement.TryFollow(anchor.Bounds, anchor.Edge, anchor.ContentSize, anchor.Dpi,
-                    snapshot.Icons, snapshot.Occupied, out placement, reserve, anchor.IconOffset);
-            _lastMeasuredPlacement = fits ? (anchor, placement) : null;
-            return fits;
+                    snapshot.Icons, snapshot.Occupied, out placement, reserve, anchor.IconOffset)))
+            {
+                _lastMeasuredPlacement = (anchor, placement);
+                _layoutUnavailableSince = null;
+                if (_flyoutClosedAt is DateTime closedAt && snapshot.CapturedUtc >= closedAt)
+                {
+                    _firstRecoveredLayout ??= snapshot.CapturedUtc;
+                    if (snapshot.CapturedUtc - _firstRecoveredLayout >= TimeSpan.FromMilliseconds(LayoutRecoveryMilliseconds))
+                        ResetFlyoutRecovery();
+                }
+                overflow = false;
+                return true;
+            }
+
+            // Missing or rejected snapshots cannot end recovery. Explorer may still be rebuilding its tree.
+            _firstRecoveredLayout = null;
+            overflow = ShouldUseOverflow(allowOverflow: true, _flyoutAnchor.HasValue, now);
+            if (!overflow && _lastMeasuredPlacement is { } last && last.Anchor == anchor &&
+                (snapshot == null || TaskbarPlacement.CanKeep(last.Placement, snapshot, anchor.PinToTray)))
+            {
+                placement = last.Placement;
+                return true;
+            }
+            _lastMeasuredPlacement = null;
+            return false;
+        }
+
+        private void ResetFlyoutRecovery()
+        {
+            _flyoutAnchor = null;
+            _flyoutClosedAt = null;
+            _firstRecoveredLayout = null;
         }
 
         private void SuspendPlacement(bool overflow)
@@ -264,14 +291,18 @@ namespace MouseDock.Views
         }
 
         private void WaitForLayout(bool allowOverflow)
+            => SuspendPlacement(ShouldUseOverflow(allowOverflow,
+                allowOverflow && TaskbarAnchor.IsShellFlyoutForeground(), Environment.TickCount64));
+
+        private bool ShouldUseOverflow(bool allowOverflow, bool shellFlyout, long now)
         {
-            if (!allowOverflow || TaskbarAnchor.IsShellFlyoutForeground())
+            if (!allowOverflow || shellFlyout)
+            {
                 _layoutUnavailableSince = null;
-            else
-                _layoutUnavailableSince ??= Environment.TickCount64;
-            // Login and shell flyouts can interrupt layout discovery briefly.
-            // Keep a visible fallback for prolonged Explorer failures.
-            SuspendPlacement(_layoutUnavailableSince is long since && Environment.TickCount64 - since >= 1500);
+                return false;
+            }
+            _layoutUnavailableSince ??= now;
+            return now - _layoutUnavailableSince.Value >= LayoutRecoveryMilliseconds;
         }
 
         internal void ApplyTopmostPreference()
