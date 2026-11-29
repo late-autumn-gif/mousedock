@@ -119,11 +119,14 @@ namespace MouseDock.Services
         }
 
         public static bool TryGet(out Rect bounds, out uint edge, out double dpi)
+            => TryGet(out bounds, out edge, out dpi, out _);
+
+        internal static bool TryGet(out Rect bounds, out uint edge, out double dpi, out IntPtr taskbar)
         {
             bounds = Rect.Empty;
             edge = 3;
             dpi = 1;
-            var taskbar = FindWindow("Shell_TrayWnd", null);
+            taskbar = FindWindow("Shell_TrayWnd", null);
             if (taskbar == IntPtr.Zero) return false;
             var data = new AppBarData { Size = (uint)Marshal.SizeOf<AppBarData>(), Window = taskbar };
             if (!GetWindowRect(taskbar, out var actual)) return false;

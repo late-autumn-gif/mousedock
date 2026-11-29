@@ -182,6 +182,7 @@ internal static class Program
             ("Taskbar pin recognizes the tray without an application group", TaskbarFollowChecks.PinnedLayout),
             ("Taskbar pin persists without losing either offset", TaskbarFollowChecks.PinnedPreferences),
             ("Taskbar pin caches tray layout without replacing a valid follow layout", TaskbarFollowChecks.PinnedRefresh),
+            ("Taskbar keeps a validated position while a shell flyout interrupts layout", TaskbarFollowChecks.FlyoutPlacement),
             ("Taskbar follow reads the live Explorer layout without blocking", () =>
             {
                 if (TaskbarFollowChecks.IsLowIntegrity())

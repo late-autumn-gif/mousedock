@@ -31,6 +31,9 @@ namespace MouseDock.Views
         public event EventHandler OverflowChanged;
         public bool UsesScreenEdge { get; private set; }
         private long? _layoutUnavailableSince;
+        internal readonly record struct MeasuredAnchor(IntPtr Host, Rect Bounds, uint Edge, double Dpi,
+            Size ContentSize, bool PinToTray, double IconOffset);
+        private (MeasuredAnchor Anchor, Rect Placement)? _lastMeasuredPlacement;
 
         public TaskbarWindow()
         {
@@ -65,6 +68,7 @@ namespace MouseDock.Views
                 {
                     _anchorTimer.Stop();
                     _layoutUnavailableSince = null;
+                    _lastMeasuredPlacement = null;
                     if (!App.Settings.AlwaysOnTop) TaskbarAnchor.ClearOverlayTopmost(this);
                     SetOverflow(false);
                 }
@@ -175,7 +179,7 @@ namespace MouseDock.Views
             Topmost = alwaysOnTop;
             bool pinToTray = App.Settings.TaskbarPinToTray;
             bool useMeasuredLayout = pinToTray || App.Settings.TaskbarFollowIcons;
-            if (!TaskbarAnchor.TryGet(out var bounds, out uint edge, out double dpi))
+            if (!TaskbarAnchor.TryGet(out var bounds, out uint edge, out double dpi, out var host))
             {
                 WaitForLayout(useMeasuredLayout && _strip?.DeviceCount > 0);
                 return;
@@ -193,27 +197,29 @@ namespace MouseDock.Views
             {
                 _layout?.Request();
                 double reserve = UsesScreenEdge ? 8 : 0;
+                var anchor = new MeasuredAnchor(host, bounds, edge, dpi, contentSize, pinToTray,
+                    pinToTray ? 0 : TaskbarPlacement.NormalizeIconOffset(App.Settings.TaskbarIconOffset));
                 if (_layout == null || !_layout.TryGet(bounds, edge, out var snapshot, pinToTray))
                 {
-                    WaitForLayout(true);
-                    return;
+                    if (!TryResolveMeasuredPlacement(anchor, null, TaskbarAnchor.IsShellFlyoutForeground(), reserve, out placement))
+                    {
+                        WaitForLayout(true);
+                        return;
+                    }
                 }
-                _layoutUnavailableSince = null;
-                if (!(pinToTray
-                        ? TaskbarPlacement.TryPinToTray(bounds, edge, contentSize, dpi, snapshot.Tray,
-                            snapshot.Occupied, out placement, reserve)
-                        : TaskbarPlacement.TryFollow(bounds, edge, contentSize, dpi, snapshot.Icons, snapshot.Occupied,
-                            out placement, reserve, App.Settings.TaskbarIconOffset)))
+                else if (!TryResolveMeasuredPlacement(anchor, snapshot, false, reserve, out placement))
                 {
+                    _layoutUnavailableSince = null;
                     SuspendPlacement(overflow: !TaskbarAnchor.IsShellFlyoutForeground());
                     return;
                 }
             }
             else
             {
-                _layoutUnavailableSince = null;
+                _lastMeasuredPlacement = null;
                 placement = TaskbarPlacement.Calculate(bounds, edge, contentSize, App.Settings.TaskbarOffset, dpi);
             }
+            _layoutUnavailableSince = null;
             bool attached = !alwaysOnTop && TaskbarAnchor.AttachToTaskbar(this);
             if (!alwaysOnTop && !attached) TaskbarAnchor.Detach(this);
             TaskbarAnchor.Move(this, placement);
@@ -223,8 +229,34 @@ namespace MouseDock.Views
             SetOverflow(false);
         }
 
+        internal bool TryResolveMeasuredPlacement(MeasuredAnchor anchor, TaskbarLayoutSnapshot snapshot,
+            bool shellFlyout, double reserve, out Rect placement)
+        {
+            if (snapshot == null)
+            {
+                // Explorer can temporarily stop exposing its accessibility tree while a flyout has focus.
+                if (shellFlyout && _lastMeasuredPlacement is { } last && last.Anchor == anchor)
+                {
+                    placement = last.Placement;
+                    return true;
+                }
+                _lastMeasuredPlacement = null;
+                placement = Rect.Empty;
+                return false;
+            }
+
+            bool fits = anchor.PinToTray
+                ? TaskbarPlacement.TryPinToTray(anchor.Bounds, anchor.Edge, anchor.ContentSize, anchor.Dpi,
+                    snapshot.Tray, snapshot.Occupied, out placement, reserve)
+                : TaskbarPlacement.TryFollow(anchor.Bounds, anchor.Edge, anchor.ContentSize, anchor.Dpi,
+                    snapshot.Icons, snapshot.Occupied, out placement, reserve, anchor.IconOffset);
+            _lastMeasuredPlacement = fits ? (anchor, placement) : null;
+            return fits;
+        }
+
         private void SuspendPlacement(bool overflow)
         {
+            _lastMeasuredPlacement = null;
             if (!Topmost) TaskbarAnchor.ClearOverlayTopmost(this);
             Opacity = 0;
             IsHitTestVisible = false;

@@ -468,6 +468,50 @@ internal static class TaskbarFollowChecks
     private static RadioButton PositionChoice(SettingsWindow window, string mode) =>
         ((Panel)window.FindName("TaskbarPositionChoices")).Children.OfType<RadioButton>().Single(choice => Equals(choice.Tag, mode));
 
+    internal static void FlyoutPlacement()
+    {
+        using var fixture = new Fixture();
+        var window = new TaskbarWindow();
+        try
+        {
+            var bounds = new Rect(0, 1000, 1000, 48);
+            var icons = new Rect(200, 1000, 300, 48);
+            var tray = new Rect(850, 1000, 150, 48);
+            var layout = new TaskbarLayoutSnapshot(bounds, 3, icons, [icons, tray], DateTime.UtcNow) { Tray = tray };
+            foreach (bool pinned in new[] { true, false })
+            {
+                var anchor = new TaskbarWindow.MeasuredAnchor(new IntPtr(1), bounds, 3, 1, new Size(70, 40), pinned, 0);
+                bool Resolve(TaskbarWindow.MeasuredAnchor context, TaskbarLayoutSnapshot? snapshot,
+                    bool flyout, out Rect placement) => window.TryResolveMeasuredPlacement(context, snapshot!, flyout, 0, out placement);
+
+                Require(Resolve(anchor, layout, false, out var original), "Could not find a free taskbar position.");
+                for (int i = 0; i < 3; i++)
+                    Require(Resolve(anchor, null, true, out var retained) && retained == original,
+                        "Losing layout with a flyout open erased or moved the strip.");
+                Require(!Resolve(anchor, null, false, out _) && !Resolve(anchor, null, true, out _),
+                    "Reopening a flyout reused coordinates after layout had been lost outside it.");
+
+                var movedIcons = new Rect(200, 1000, 330, 48);
+                var movedTray = new Rect(830, 1000, 170, 48);
+                var recovered = layout with { Icons = movedIcons, Tray = movedTray, Occupied = [movedIcons, movedTray] };
+                Require(Resolve(anchor, recovered, false, out var current) && current != original,
+                    "After dismissing a flyout, a fresh taskbar layout did not move the strip.");
+                Require(!Resolve(anchor, recovered with { Occupied = [movedIcons, movedTray, current] }, true, out _) &&
+                    !Resolve(anchor, null, true, out _), "Fresh evidence of a collision must invalidate the last placement.");
+
+                foreach (var invalidated in new[] { anchor with { Host = new IntPtr(2) },
+                    anchor with { Bounds = new Rect(0, 1001, 1000, 48) }, anchor with { Edge = 1 },
+                    anchor with { Dpi = 1.25 }, anchor with { ContentSize = new Size(75, 40) },
+                    anchor with { PinToTray = !pinned }, anchor with { IconOffset = 8 } })
+                {
+                    Require(Resolve(anchor, layout, false, out _), "Could not obtain a new taskbar position.");
+                    Require(!Resolve(invalidated, null, true, out _), "A changed taskbar or display configuration reused old coordinates.");
+                }
+            }
+        }
+        finally { window.Close(); }
+    }
+
     internal static void LiveLayout()
     {
         var type = typeof(TaskbarPlacement).Assembly.GetType("MouseDock.Services.TaskbarLayoutReader")!;
