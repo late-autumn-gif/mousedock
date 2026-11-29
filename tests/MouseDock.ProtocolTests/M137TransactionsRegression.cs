@@ -31,7 +31,7 @@ internal static class M137TransactionsRegression
         Check(link.Requests.Select(p => p[4]).SequenceEqual(new byte[] { 0, 1, 2, 3 }),
             "Prepared SET and GET buffers retain the official sequence order");
 
-        foreach (var levels in new (int First, int Second)[] { (79, 80), (80, 79), (0, 1), (99, 100), (0, 0) })
+        foreach (var levels in new (int First, int Second)[] { (79, 80), (80, 79), (0, 1), (99, 100) })
         {
             var changing = new Link(Frame("M137", levels.First), Frame("M137", levels.Second));
             var updated = changing.Read();
@@ -43,9 +43,12 @@ internal static class M137TransactionsRegression
         var transientZero = new Link(Frame("M137", 72), Frame("M137", 0), Frame("M137", 71));
         Check(transientZero.Read() is { Level: 71, Identity: "M137" } && transientZero.Sets == 3,
             "A lone SC580 zero must be rechecked using a fresh GetInfo transaction");
-        var confirmedZero = new Link(Frame("M137", 1), Frame("M137", 0), Frame("M137", 0));
-        Check(confirmedZero.Read() is { Level: 0, Identity: "M137" } && confirmedZero.Sets == 3,
-            "Two consecutive zero readings must still be accepted");
+        var repeatedZero = new Link(Frame("M137", 1), Frame("M137", 0), Frame("M137", 0));
+        Check(repeatedZero.Read() is { Level: -1, Identity: "M137", Status: ReferenceBatteryProtocol.State.Invalid } &&
+              repeatedZero.Sets == 3, "Repeating zero in the same poll does not resolve an ambiguous reading");
+        var allZero = new Link(Frame("M137", 0), Frame("M137", 0));
+        Check(allZero.Read() is { Level: -1, Identity: "M137", Model: "狼蛛 SC580", Status: ReferenceBatteryProtocol.State.Invalid } &&
+              allZero.Sets == 2, "An all-zero poll preserves the device identity with an unknown battery");
         Check(new Link(Frame("M137", 72), Frame("M137", 0)).Read().Level == -1,
             "A timeout while confirming zero must not publish a live percentage");
         Check(new Link(Frame("M137", 72), Frame("M137", 0), Frame("M139", 0)).Read().Level == -1,
@@ -81,7 +84,10 @@ internal static class M137TransactionsRegression
             Path = path, Vid = 0x248A, Pid = 0x5B2F, Product = product,
             UsagePage = 0xFF00, Usage = 1, Input = 0, Output = 0, Feature = 33
         };
-        var bucket = new HidDiscovery.Bucket { InstanceId = instance, Vid = 0x248A, Pid = 0x5B2F, Product = product };
+        var bucket = new HidDiscovery.Bucket
+        {
+            InstanceId = instance, Vid = 0x248A, Pid = 0x5B2F, Product = product, Kind = DeviceKind.Mouse
+        };
         var aliases = new Dictionary<string, string>();
         var previousScan = BatteryReplay.Current;
         string file = Path.Combine(Path.GetTempPath(), $"mousedock-sc580-{Guid.NewGuid():N}.zip");
@@ -112,6 +118,14 @@ internal static class M137TransactionsRegression
             check(reads.Select(s => Convert.FromHexString(s.Hex!)[18]).SequenceEqual(new byte[] { 72, 0, 71 }) &&
                 Convert.FromHexString(reads[0].Hex!).AsSpan(19).IndexOfAnyExcept((byte)0) < 0 &&
                 reads.All(s => s.At.HasValue), "Replies preserve all battery samples and omit private bytes");
+            var zeros = Capture(new Link(Frame("M137", 0), Frame("M137", 0)));
+            var zeroQuery = zeros.Queries.Single();
+            check(bucket.ToDevice() is { Level: -1, ConfirmedModel: "狼蛛 SC580" } &&
+                zeroQuery is { Status: "Invalid", ObservedPercent: null } &&
+                zeroQuery.Samples.Where(s => s.Stage == "get-feature").Select(s => Convert.FromHexString(s.Hex!)[18])
+                    .SequenceEqual(new byte[] { 0, 0 }) &&
+                BatteryReplay.Replay(zeroQuery with { Status = "Online", ObservedPercent = 0 }, zeros.Collections).Percent == null,
+                "Discovery, diagnostics and replay must not publish ambiguous zero; diagnostics retain the two raw battery bytes");
             var unknown = Capture(new Link(first, Frame("M137", 0)));
             var failure = unknown.Queries.Single();
             check(failure.ObservedPercent == null &&
@@ -169,7 +183,7 @@ internal static class M137TransactionsRegression
                     "Report retains within-poll and between-poll transitions without repeating stable zero");
                 check(history[0].GetProperty("FinalPercent").ValueKind == JsonValueKind.Null &&
                     history[1].GetProperty("FinalPercent").GetInt32() == 71 &&
-                    history[2].GetProperty("FinalPercent").GetInt32() == 0 &&
+                    history[2].GetProperty("FinalPercent").ValueKind == JsonValueKind.Null &&
                     history[3].GetProperty("FinalPercent").GetInt32() == 69,
                     "The historical records preserve the outcome of each individual poll");
                 check(!history.GetRawText().Contains(instance) && !history.GetRawText().Contains("PRIVATE"),

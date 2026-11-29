@@ -10,6 +10,7 @@ using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using MouseDock.Models;
 using MouseDock.Services;
+using MouseDock.Services.Detection;
 using MouseDock.Views;
 
 // Regression checks promoted from the original diagnostic probes.
@@ -833,6 +834,39 @@ internal static class AuditChecks
         Require(battery.Devices.Single().Level == 64 && !battery.Devices.Single().IsStale,
             "A successful reading must replace the cached level and clear stale state.");
         }
+    }
+
+    internal static void Sc580TaskbarReading()
+    {
+        using var battery = EmptyService(out _);
+        var source = new SharedSource();
+        source.Device.Name = source.Device.ConfirmedModel = "狼蛛 SC580";
+        SetSource(battery, source);
+
+        void Poll(byte percent)
+        {
+            source.Reading = M137FeatureProtocol.Read(_ => true, reply =>
+            {
+                "M137"u8.CopyTo(reply.AsSpan(8));
+                reply[18] = percent;
+                return true;
+            }, _ => { }, () => 0).Level;
+            Wait(battery.PollAsync());
+        }
+
+        Poll(0);
+        var strip = new TaskbarBatteryStrip(battery.Devices, "card", true, false, Brushes.White, 20);
+        var card = (Border)((StackPanel)strip.Child).Children[0];
+        Require(card.ToolTip is string unknown && unknown.Contains(" · — · "),
+            "Without a live sample or history, the SC580 taskbar tooltip must show unknown.");
+        Poll(72);
+        Poll(0);
+        Poll(0);
+        Require(card.ToolTip is string cached && cached.Contains(" · 72% · ") && cached.EndsWith("上次读数"),
+            "Repeated zero polls must keep the previous taskbar reading clearly marked as cached.");
+        Poll(71);
+        Require(card.ToolTip is string fresh && fresh.Contains(" · 71% · ") && !fresh.EndsWith("上次读数"),
+            "The next nonzero poll must refresh the taskbar tooltip and clear the cached flag.");
     }
 
     internal static void FifthMiniCell()

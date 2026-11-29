@@ -71,6 +71,10 @@ internal static partial class M137FeatureProtocol
                 return ReferenceBatteryProtocol.Reading.Failed("M137 事务未取得有效身份帧；最近RX=" + hex);
         }
         string model = ModelForIdentity(identity) ?? DisplayForIdentity(identity);
+        if (identity == "M137" && level == 0)
+            return new(-1, false, false, ReferenceBatteryProtocol.State.Invalid,
+                "SC580 GetInfo 返回 0%，该响应无法区分真实耗尽和异常零值，本轮电量未知", model, identity);
+
         string source = transactionCount == 3
             ? "M137 GetInfo SC580 跳零复核，采用第三次同型号电量"
             : "M137 GetInfo 两次有效同型号事务，采用第二次电量";
