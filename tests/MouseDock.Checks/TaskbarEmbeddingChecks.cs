@@ -65,7 +65,8 @@ internal static class TaskbarEmbeddingChecks
                 GetWindowRect(source.Handle, out var r) &&
                 new Rect(r.Left, r.Top, r.Right - r.Left, r.Bottom - r.Top) == bounds);
 
-        using (var overlay = new TaskbarGlassOverlay(Dispatcher.CurrentDispatcher))
+        var pointer = (Pressed: false, Position: new Point(point.X, point.Y));
+        using (var overlay = new TaskbarGlassOverlay(Dispatcher.CurrentDispatcher, () => pointer))
         {
             Pump(850);
             var handle = FixtureWindow()?.Handle ?? IntPtr.Zero;
@@ -79,9 +80,14 @@ internal static class TaskbarEmbeddingChecks
             var visual = HwndSource.FromHwnd(handle)!.RootVisual!;
             var dpi = VisualTreeHelper.GetDpi(visual);
             int width = (int)bounds.Width, height = (int)bounds.Height;
-            var pixels = new System.Windows.Media.Imaging.RenderTargetBitmap(
-                width, height, dpi.PixelsPerInchX, dpi.PixelsPerInchY, PixelFormats.Pbgra32);
-            pixels.Render(visual);
+            System.Windows.Media.Imaging.RenderTargetBitmap Render()
+            {
+                var image = new System.Windows.Media.Imaging.RenderTargetBitmap(
+                    width, height, dpi.PixelsPerInchX, dpi.PixelsPerInchY, PixelFormats.Pbgra32);
+                image.Render(visual);
+                return image;
+            }
+            var pixels = Render();
             bool vertical = height > width;
             byte Alpha(int length, int cross)
             {
@@ -92,14 +98,20 @@ internal static class TaskbarEmbeddingChecks
             }
             int center = (int)((vertical ? height : width) * .15);
             var iconBoxes = TaskbarLayoutReader.GlassIconBounds(FindWindow("Shell_TrayWnd", null), bounds, dpi.DpiScaleX);
-            int drawn = iconBoxes.Count(box =>
+            int DrawnIcons() => iconBoxes.Count(box =>
             {
                 int x = (int)(box.X - bounds.X), y = (int)(box.Y - bounds.Y);
                 for (int dy = 0; dy < (int)box.Height; dy++)
                 for (int dx = 0; dx < (int)box.Width; dx++)
-                    if ((vertical ? Alpha(y + dy, x + dx) : Alpha(x + dx, y + dy)) >= 225) return true;
+                {
+                    int cross = vertical ? x + dx : y + dy;
+                    int thickness = vertical ? width : height;
+                    if (cross < thickness * .34 || cross > thickness * .66) continue;
+                    if ((vertical ? Alpha(y + dy, cross) : Alpha(x + dx, cross)) >= 225) return true;
+                }
                 return false;
             });
+            int drawn = DrawnIcons();
             Console.WriteLine($"Glass icon silhouettes: {drawn}/{iconBoxes.Length} candidates.");
             Require(iconBoxes.Length > 0 && drawn > 0,
                 "Native app and tray icon silhouettes must appear in the material overlay.");
@@ -122,6 +134,22 @@ internal static class TaskbarEmbeddingChecks
                 graphics.CopyFromScreen((int)bounds.Left, (int)bounds.Top, 0, 0, bitmap.Size);
                 bitmap.Save(path, System.Drawing.Imaging.ImageFormat.Png);
             }
+            pointer.Pressed = true;
+            Pump(65);
+            pixels = Render();
+            Require(DrawnIcons() == 0 && Alpha(center, span / 2) >= 70,
+                "Pressing the taskbar must immediately remove stale glass icons and keep the background.");
+            pointer.Position = new Point(bounds.Left - 30, bounds.Top - 30);
+            Pump(580);
+            pixels = Render();
+            Require(DrawnIcons() == 0, "Dragging off the bar must not restore old icon silhouettes.");
+            pointer.Pressed = false;
+            Pump(125);
+            pixels = Render();
+            Require(DrawnIcons() == 0, "Released icons must stay native while Explorer settles.");
+            Pump(950);
+            pixels = Render();
+            Require(DrawnIcons() > 0, "Stable taskbar icons must get their glass material back.");
         }
         Require(FixtureWindow() == null, "Disabling glass must remove the coverage window.");
     }

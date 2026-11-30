@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
@@ -12,10 +13,15 @@ namespace MouseDock.Views;
 internal sealed class TaskbarGlassOverlay : IDisposable
 {
     private readonly Dictionary<IntPtr, GlassWindow> _windows = new();
-    private readonly DispatcherTimer _timer, _frames;
+    private readonly DispatcherTimer _timer, _frames, _pointer;
     private readonly TaskbarChangeMonitor _monitor;
+    private bool _pointerDragging, _pointerWasOnBar;
+    [DllImport("user32.dll")] private static extern short GetAsyncKeyState(int key);
+    [DllImport("user32.dll")] private static extern bool GetCursorPos(out NativePoint point);
+    [StructLayout(LayoutKind.Sequential)]
+    private struct NativePoint { public int X, Y; }
 
-    internal TaskbarGlassOverlay(Dispatcher dispatcher)
+    internal TaskbarGlassOverlay(Dispatcher dispatcher, Func<(bool Pressed, Point Position)> readPointer = null)
     {
         _timer = new DispatcherTimer(TimeSpan.FromMilliseconds(500), DispatcherPriority.Background,
             (_, _) => Refresh(), dispatcher);
@@ -25,9 +31,14 @@ internal sealed class TaskbarGlassOverlay : IDisposable
         };
         _frames.Tick += (_, _) =>
         {
-            foreach (var window in _windows.Values) window.RefreshRefraction();
+            foreach (var window in _windows.Values) window.RefreshRefraction(_pointerDragging);
         };
-        _monitor = new TaskbarChangeMonitor(dispatcher, Refresh);
+        _pointer = new DispatcherTimer(DispatcherPriority.Input, dispatcher)
+        {
+            Interval = TimeSpan.FromMilliseconds(16)
+        };
+        _pointer.Tick += (_, _) => UpdatePointer((readPointer ?? ReadPointer)());
+        _monitor = new TaskbarChangeMonitor(dispatcher, Refresh, InvalidateIcons);
         Refresh();
     }
 
@@ -49,15 +60,42 @@ internal sealed class TaskbarGlassOverlay : IDisposable
                 _windows.Add(host, window);
                 window.Show();
             }
-            window.Update(host, bounds, light);
+            window.Update(host, bounds, light, _pointerDragging);
         }
-        _frames.IsEnabled = _windows.Values.Any(window => window.Opacity == 1);
+        bool visible = _windows.Values.Any(window => window.Opacity == 1);
+        _frames.IsEnabled = visible;
+        _pointer.IsEnabled = visible || _pointerDragging;
+    }
+
+    private static (bool Pressed, Point Position) ReadPointer()
+    {
+        bool pressed = GetAsyncKeyState(1) < 0 || GetAsyncKeyState(2) < 0;
+        return GetCursorPos(out var pointer) ? (pressed, new Point(pointer.X, pointer.Y))
+            : (pressed, new Point(double.NaN, double.NaN));
+    }
+
+    private void UpdatePointer((bool Pressed, Point Position) pointer)
+    {
+        bool onBar = _windows.Values.Any(window => window.ContainsPointer(pointer.Position));
+        bool dragging = pointer.Pressed && (_pointerDragging || _pointerWasOnBar || onBar);
+        if (_pointerDragging != dragging)
+        {
+            _pointerDragging = dragging;
+            InvalidateIcons();
+        }
+        _pointerWasOnBar = onBar;
+    }
+
+    private void InvalidateIcons()
+    {
+        foreach (var window in _windows.Values) window.InvalidateIcons();
     }
 
     public void Dispose()
     {
         _timer.Stop();
         _frames.Stop();
+        _pointer.Stop();
         _monitor.Dispose();
         foreach (var window in _windows.Values)
             if (window.IsLoaded) window.Close();
@@ -93,7 +131,7 @@ internal sealed class TaskbarGlassOverlay : IDisposable
             Closed += (_, _) => _refraction.Dispose();
         }
 
-        internal void Update(IntPtr host, Rect bounds, bool light)
+        internal void Update(IntPtr host, Rect bounds, bool light, bool pointerDragging)
         {
             bool vertical = bounds.Height > bounds.Width;
             var appearance = (light, vertical);
@@ -103,7 +141,7 @@ internal sealed class TaskbarGlassOverlay : IDisposable
                 _appearance = appearance;
             }
 
-            if (_bounds != bounds || _host != host) _iconFrame = null;
+            if (_bounds != bounds || _host != host) InvalidateIcons();
             _host = host;
             _bounds = bounds;
             var screen = System.Windows.Forms.Screen.FromHandle(host).Bounds;
@@ -113,21 +151,30 @@ internal sealed class TaskbarGlassOverlay : IDisposable
                 TaskbarAnchor.EnsureOrder(this, false, false, bounds, host);
             if (Opacity == (visible ? 1 : 0)) return;
             Opacity = visible ? 1 : 0;
-            if (visible) RefreshRefraction();
+            if (visible) RefreshRefraction(pointerDragging);
             else
             {
                 _refraction.Dispose();
-                _iconFrame = null;
+                InvalidateIcons();
                 _glass.SetMaterial(null, null, false, null);
             }
         }
 
-        internal void RefreshRefraction()
+        internal bool ContainsPointer(Point point) => Opacity == 1 && _bounds.Contains(point);
+
+        internal void InvalidateIcons()
+        {
+            _icons.Invalidate();
+            _iconFrame = null;
+            _glass.ClearIcons();
+        }
+
+        internal void RefreshRefraction(bool pointerDragging)
         {
             if (Opacity != 1) return;
             double dpi = VisualTreeHelper.GetDpi(this).DpiScaleX;
             var (body, lens) = _refraction.Update(_bounds, _screen, dpi, out bool leading);
-            _iconFrame = _icons.Refresh(_host, _bounds, dpi, _iconFrame);
+            if (!pointerDragging) _iconFrame = _icons.Refresh(_host, _bounds, dpi, _iconFrame);
             _glass.SetMaterial(body, lens, leading, _iconFrame);
         }
     }
@@ -140,6 +187,13 @@ internal sealed class TaskbarGlassOverlay : IDisposable
         private LinearGradientBrush _reflection;
         private BitmapSource _body, _image, _icons;
         private bool _leading;
+
+        internal void ClearIcons()
+        {
+            if (_icons == null) return;
+            _icons = null;
+            InvalidateVisual();
+        }
 
         internal void SetMaterial(BitmapSource body, BitmapSource image, bool leading, BitmapSource icons)
         {

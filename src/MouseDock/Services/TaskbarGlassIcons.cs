@@ -20,12 +20,20 @@ internal sealed class TaskbarGlassIcons
     private Task<BitmapSource> _capture;
     private Rect _captureBounds;
     private long _nextFrame;
+    private int _layoutRevision = -1, _revision, _captureRevision;
+
+    internal void Invalidate()
+    {
+        _revision++;
+        _nextFrame = Environment.TickCount64 + 320;
+    }
 
     internal BitmapSource Refresh(IntPtr host, Rect bounds, double dpi, BitmapSource current)
     {
         if (_capture is { IsCompleted: true })
         {
-            current = _captureBounds == bounds && _capture.IsCompletedSuccessfully ? _capture.Result : null;
+            current = _captureRevision == _revision && _captureBounds == bounds &&
+                _capture.IsCompletedSuccessfully ? _capture.Result : null;
             if (_capture.IsFaulted) _ = _capture.Exception;
             _capture = null;
         }
@@ -33,17 +41,18 @@ internal sealed class TaskbarGlassIcons
         {
             _nextFrame = Environment.TickCount64 + 500;
             _captureBounds = bounds;
+            int revision = _captureRevision = _revision;
             if (ActiveCaptures.TryAdd(host, 0))
                 _capture = Task.Run(() =>
                 {
-                    try { return Render(host, bounds, dpi); }
+                    try { return Render(host, bounds, dpi, revision); }
                     finally { ActiveCaptures.TryRemove(host, out _); }
                 });
         }
         return current;
     }
 
-    private BitmapSource Render(IntPtr host, Rect bounds, double dpi)
+    private BitmapSource Render(IntPtr host, Rect bounds, double dpi, int revision)
     {
         int width = (int)bounds.Width, height = (int)bounds.Height;
         if (width <= 0 || height <= 0 || (long)width * height > 2_000_000 ||
@@ -51,10 +60,11 @@ internal sealed class TaskbarGlassIcons
             native.Top != (int)bounds.Top || native.Right - native.Left != width || native.Bottom - native.Top != height)
             return null;
 
-        if (_layoutBounds != bounds || Environment.TickCount64 >= _layoutExpires)
+        if (_layoutRevision != revision || _layoutBounds != bounds || Environment.TickCount64 >= _layoutExpires)
         {
             _icons = TaskbarLayoutReader.GlassIconBounds(host, bounds, dpi);
             _layoutBounds = bounds;
+            _layoutRevision = revision;
             _layoutExpires = Environment.TickCount64 + 1000;
         }
         if (_icons.Length == 0) return null;
