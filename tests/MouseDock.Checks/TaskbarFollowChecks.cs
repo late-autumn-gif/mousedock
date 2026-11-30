@@ -359,6 +359,11 @@ internal static class TaskbarFollowChecks
             Require(edge.IsVisible && window.IsVisible && fixture.Settings.SurfaceMode == "taskbar",
                 "Overflow must keep the taskbar controller alive without changing the saved surface.");
             Require(fixture.Settings.EdgeStyle == "card", "Overflow changed the user's right-edge style.");
+            fixture.Settings.TaskbarStyle = "character";
+            edge.UpdateDevices();
+            var stack = (StackPanel)((Viewbox)edge.Content).Child;
+            Require(stack.Children[0] is TaskbarBatteryStrip { StyleName: "character" },
+                "A character taskbar must retain its artwork in the fallback.");
             for (int i = 0; i < 20; i++) setOverflow.Invoke(window, [true]);
             Require(new WindowInteropHelper(window).Handle == handle,
                 "Repeated layout updates recreated the taskbar window.");
@@ -383,6 +388,8 @@ internal static class TaskbarFollowChecks
             setOverflow.Invoke(window, [true]);
             MouseDock.App.SetSurface("edge");
             Require(edge.IsVisible && !window.IsVisible, "Explicit edge mode was hidden by taskbar cleanup.");
+            Require(stack.Children[0] is TaskbarBatteryStrip { StyleName: "card" },
+                "Explicit right-edge mode must restore its own saved style.");
             MouseDock.App.SetSurface("taskbar");
             Require(!edge.IsVisible && window.IsVisible, "Manual taskbar mode left duplicate battery surfaces.");
         }
@@ -514,10 +521,10 @@ internal static class TaskbarFollowChecks
             var icons = new Rect(200, 1000, 300, 48);
             var tray = new Rect(850, 1000, 150, 48);
             var layout = new TaskbarLayoutSnapshot(bounds, 3, icons, [icons, tray], DateTime.UtcNow) { Tray = tray };
+            long now = 1000;
             foreach (bool pinned in new[] { true, false })
             {
                 var anchor = new TaskbarWindow.MeasuredAnchor(new IntPtr(1), bounds, 3, 1, new Size(70, 40), pinned, 0);
-                long now = 1000;
                 DateTime UtcNow() => layout.CapturedUtc.AddMilliseconds(now);
                 bool overflow = false;
                 bool Resolve(TaskbarWindow.MeasuredAnchor context, TaskbarLayoutSnapshot? snapshot,
@@ -581,6 +588,20 @@ internal static class TaskbarFollowChecks
                 now += TaskbarWindow.LayoutRecoveryMilliseconds;
                 Require(!Resolve(anchor, null, false, out _) && overflow,
                     "A persistent layout read failure must still allow the right-edge fallback.");
+
+                Require(Resolve(anchor, layout, false, out original), "Could not place the strip before opening settings.");
+                window.OnSettingsOpening(now);
+                Require(Resolve(anchor, null, false, out _) && !overflow, "Opening settings discarded the last valid placement.");
+                now += TaskbarWindow.LayoutRecoveryMilliseconds;
+                Require(Resolve(anchor, null, false, out var whileOpening) && whileOpening == original && !overflow,
+                    "A brief Explorer layout gap when opening settings must keep the strip on the taskbar.");
+                now += TaskbarWindow.SettingsLayoutGraceMilliseconds - TaskbarWindow.LayoutRecoveryMilliseconds;
+                Require(Resolve(anchor, layout, false, out _) && !overflow,
+                    "A fresh layout must recover normally while settings remains open.");
+                window.OnSettingsOpening(now);
+                Require(Resolve(anchor, null, false, out _) && !overflow, "The next settings opening lost its layout immediately.");
+                now += TaskbarWindow.SettingsLayoutGraceMilliseconds;
+                Require(!Resolve(anchor, null, false, out _) && overflow, "A persistent settings-time failure must still fall back.");
 
                 foreach (var invalidated in new[] { anchor with { Host = new IntPtr(2) },
                     anchor with { Bounds = new Rect(0, 1001, 1000, 48) }, anchor with { Edge = 1 },

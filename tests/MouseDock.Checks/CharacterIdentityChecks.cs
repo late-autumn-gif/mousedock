@@ -27,7 +27,7 @@ internal static class CharacterIdentityChecks
     {
         var settings = new AppSettings();
         var devices = Pair();
-        CharacterAssignments.Ensure(settings, devices);
+        CharacterAssignments.SetForDevice(settings, devices[1].Id, "asuka");
         var initial = Artwork(Strip(devices, settings));
         Require(initial.Values.Distinct().Count() == 2, "The two devices still use identical characters.");
         var options = new JsonSerializerOptions { NumberHandling = JsonNumberHandling.AllowNamedFloatingPointLiterals };
@@ -74,9 +74,9 @@ internal static class CharacterIdentityChecks
                 }
             }
 
-            CheckArtwork("rei", "asuka");
+            CheckArtwork("rei", "rei");
             choices.Single(choice => Equals(choice.Tag, "asuka")).IsChecked = true;
-            CheckArtwork("asuka", "peek");
+            CheckArtwork("asuka", "asuka");
             CharacterAssignments.SetForDevice(fixture.Settings, "MOUSE-A", "rei");
             choices.Single(choice => Equals(choice.Tag, "peek")).IsChecked = true;
             CheckArtwork("peek", "rei");
@@ -160,6 +160,7 @@ internal static class CharacterIdentityChecks
         fixture.Battery.VisibleDevices.Clear();
         var devices = Pair();
         foreach (var device in devices) fixture.Battery.VisibleDevices.Add(device);
+        CharacterAssignments.SetForDevice(fixture.Settings, devices[1].Id, "asuka");
         var icon = new IconWindow();
         fixture.Set("Icon", icon);
         icon.ApplyStyle("character", false);
@@ -197,7 +198,6 @@ internal static class CharacterIdentityChecks
         fixture.Battery.VisibleDevices.Clear();
         var devices = Pair();
         foreach (var device in devices) fixture.Battery.VisibleDevices.Add(device);
-        CharacterAssignments.Ensure(fixture.Settings, devices);
         var initial = Artwork(Strip(devices, fixture.Settings));
         var editor = new CharacterEditorWindow(fixture.Settings);
         try
@@ -220,6 +220,11 @@ internal static class CharacterIdentityChecks
             artworkChoice.SelectedItem = artworkChoice.Items.OfType<ComboBoxItem>().Single(i => (string)i.Tag == "asuka");
             Require(TaskbarBatteryStrip.AppearanceKey(fixture.Settings, ThemePreset.ById("dusk")) == key,
                 "Applying a draft shares its mutable character map with saved settings.");
+            deviceChoice.SelectedIndex = 1;
+            artworkChoice.SelectedItem = artworkChoice.Items.OfType<ComboBoxItem>().Single(i => (string)i.Tag == "default");
+            editor.ApplyTo(fixture.Settings);
+            Require(Artwork(Strip(devices, fixture.Settings))[devices[1].Id] == "rei",
+                "Following the default must clear the device override.");
         }
         finally { editor.Close(); }
     }

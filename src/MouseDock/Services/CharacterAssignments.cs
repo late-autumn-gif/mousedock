@@ -14,58 +14,40 @@ public static class CharacterAssignments
     public static bool SetDefault(AppSettings settings, string character)
     {
         if (!Valid(character) || settings.ReferenceCharacter == character) return false;
-        int previous = Math.Max(0, Array.IndexOf(Characters, settings.ReferenceCharacter));
-        int offset = Array.IndexOf(Characters, character) - previous + Characters.Length;
-        var manual = new HashSet<string>(settings.ManualCharacterDeviceIds ?? new(), StringComparer.OrdinalIgnoreCase);
-        var assignments = settings.DeviceCharacters;
-        if (assignments != null)
-        {
-            foreach (var pair in assignments.ToArray())
-            {
-                int index = Array.IndexOf(Characters, pair.Value);
-                if (index >= 0 && !manual.Contains(pair.Key))
-                    assignments[pair.Key] = Characters[(index + offset) % Characters.Length];
-            }
-        }
         settings.ReferenceCharacter = character;
         return true;
     }
 
     public static void SetForDevice(AppSettings settings, string deviceId, string character)
     {
+        ResetForDevice(settings, deviceId);
+        settings.DeviceCharacters ??= new(StringComparer.OrdinalIgnoreCase);
         settings.DeviceCharacters[deviceId] = character;
         settings.ManualCharacterDeviceIds ??= new(StringComparer.OrdinalIgnoreCase);
         settings.ManualCharacterDeviceIds.Add(deviceId);
     }
 
-    public static bool Ensure(AppSettings settings, IEnumerable<DeviceInfo> devices)
+    internal static string DeviceOverride(AppSettings settings, DeviceInfo device) =>
+        !string.IsNullOrWhiteSpace(device?.Id) &&
+        settings.ManualCharacterDeviceIds?.Contains(device.Id, StringComparer.OrdinalIgnoreCase) == true
+            ? settings.DeviceCharacters?.FirstOrDefault(p =>
+                string.Equals(p.Key, device.Id, StringComparison.OrdinalIgnoreCase) && Valid(p.Value)).Value
+            : null;
+
+    internal static void ResetForDevice(AppSettings settings, string deviceId)
     {
-        var saved = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-        foreach (var pair in settings.DeviceCharacters ?? new())
-            if (!string.IsNullOrWhiteSpace(pair.Key) && Valid(pair.Value)) saved[pair.Key] = pair.Value;
-        bool changed = saved.Count != (settings.DeviceCharacters?.Count ?? 0);
-        settings.DeviceCharacters = saved;
-        var items = devices.Where(d => !string.IsNullOrWhiteSpace(d.Id))
-            .DistinctBy(d => d.Id, StringComparer.OrdinalIgnoreCase).ToArray();
-        var order = Characters.OrderBy(c => c == settings.ReferenceCharacter ? 0 : 1).ToArray();
-        var usage = Characters.ToDictionary(c => c,
-            c => items.Count(d => saved.TryGetValue(d.Id, out var character) && character == c));
-        foreach (var device in items.OrderBy(d => d.Id, StringComparer.OrdinalIgnoreCase))
-        {
-            if (saved.ContainsKey(device.Id)) continue;
-            string character = order.OrderBy(c => usage[c]).First();
-            saved[device.Id] = character;
-            usage[character]++;
-            changed = true;
-        }
-        return changed;
+        settings.ManualCharacterDeviceIds?.RemoveWhere(id => string.Equals(id, deviceId, StringComparison.OrdinalIgnoreCase));
+        if (settings.DeviceCharacters == null) return;
+        foreach (var id in settings.DeviceCharacters.Keys.Where(id =>
+            string.Equals(id, deviceId, StringComparison.OrdinalIgnoreCase)).ToArray())
+            settings.DeviceCharacters.Remove(id);
     }
 
-    public static string Resolve(AppSettings settings, DeviceInfo device) =>
-        device?.Id != null && settings.DeviceCharacters != null &&
-        settings.DeviceCharacters.TryGetValue(device.Id, out var character) && Valid(character)
-            ? character : Valid(settings.ReferenceCharacter) ? settings.ReferenceCharacter : "rei";
+    public static string Resolve(AppSettings settings, DeviceInfo device) => DeviceOverride(settings, device) ??
+        (Valid(settings.ReferenceCharacter) ? settings.ReferenceCharacter : "rei");
 
     public static string CacheKey(AppSettings settings) => JsonSerializer.Serialize(
-        (settings.DeviceCharacters ?? new()).OrderBy(p => p.Key, StringComparer.OrdinalIgnoreCase));
+        (settings.DeviceCharacters ?? new()).Where(p =>
+            settings.ManualCharacterDeviceIds?.Contains(p.Key, StringComparer.OrdinalIgnoreCase) == true)
+        .OrderBy(p => p.Key, StringComparer.OrdinalIgnoreCase));
 }

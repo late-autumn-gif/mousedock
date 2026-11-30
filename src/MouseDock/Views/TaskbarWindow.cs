@@ -31,7 +31,9 @@ namespace MouseDock.Views
         public event EventHandler OverflowChanged;
         public bool UsesScreenEdge { get; private set; }
         internal const long LayoutRecoveryMilliseconds = 2000;
+        internal const long SettingsLayoutGraceMilliseconds = 2 * LayoutRecoveryMilliseconds;
         private long? _layoutUnavailableSince;
+        private long? _settingsOpenedAt;
         internal readonly record struct MeasuredAnchor(IntPtr Host, Rect Bounds, uint Edge, double Dpi,
             Size ContentSize, bool PinToTray, double IconOffset);
         private (MeasuredAnchor Anchor, Rect Placement)? _lastMeasuredPlacement;
@@ -71,6 +73,7 @@ namespace MouseDock.Views
                 {
                     _anchorTimer.Stop();
                     _layoutUnavailableSince = null;
+                    _settingsOpenedAt = null;
                     _lastMeasuredPlacement = null;
                     ResetFlyoutRecovery();
                     if (!App.Settings.AlwaysOnTop) TaskbarAnchor.ClearOverlayTopmost(this);
@@ -155,8 +158,6 @@ namespace MouseDock.Views
         {
             _vertical = IsVerticalTaskbar();
             var devices = App.Battery.VisibleDevices.ToArray();
-            if (App.Settings.TaskbarStyle == "character" && CharacterAssignments.Ensure(App.Settings, devices))
-                App.SaveSettings();
             var foreground = SystemForeground();
             var presentation = (App.Settings.TaskbarStyle, _vertical,
                 foreground, App.Settings.LowBatteryWarn, App.Settings.TaskbarTextColor,
@@ -264,7 +265,8 @@ namespace MouseDock.Views
 
             // Missing or rejected snapshots cannot end recovery. Explorer may still be rebuilding its tree.
             _firstRecoveredLayout = null;
-            overflow = ShouldUseOverflow(allowOverflow: true, _flyoutAnchor.HasValue, now);
+            overflow = ShouldUseOverflow(allowOverflow: true, _flyoutAnchor.HasValue, now,
+                waitForSettingsLayout: snapshot == null);
             if (!overflow && _lastMeasuredPlacement is { } last && last.Anchor == anchor &&
                 (snapshot == null || TaskbarPlacement.CanKeep(last.Placement, snapshot, anchor.PinToTray)))
             {
@@ -295,7 +297,7 @@ namespace MouseDock.Views
             => SuspendPlacement(ShouldUseOverflow(allowOverflow,
                 allowOverflow && TaskbarAnchor.IsShellFlyoutForeground(), Environment.TickCount64));
 
-        private bool ShouldUseOverflow(bool allowOverflow, bool shellFlyout, long now)
+        private bool ShouldUseOverflow(bool allowOverflow, bool shellFlyout, long now, bool waitForSettingsLayout = false)
         {
             if (!allowOverflow || shellFlyout)
             {
@@ -303,8 +305,12 @@ namespace MouseDock.Views
                 return false;
             }
             _layoutUnavailableSince ??= now;
-            return now - _layoutUnavailableSince.Value >= LayoutRecoveryMilliseconds;
+            return now - _layoutUnavailableSince.Value >= LayoutRecoveryMilliseconds &&
+                (!waitForSettingsLayout || !_settingsOpenedAt.HasValue ||
+                    now - _settingsOpenedAt.Value >= SettingsLayoutGraceMilliseconds);
         }
+
+        internal void OnSettingsOpening(long now) => _settingsOpenedAt = now;
 
         internal void ApplyTopmostPreference()
         {

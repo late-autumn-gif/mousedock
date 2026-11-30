@@ -443,8 +443,6 @@ namespace MouseDock.Views
         {
             ReferenceIcons.Children.Clear();
             var shown = devices.Take(CharacterBatteryIcon.MaximumPhotoDevices).ToList();
-            if (_activeStyle == "character" && CharacterAssignments.Ensure(App.Settings, shown))
-                App.SaveSettings();
             ReferenceIcons.Columns = _activeStyle is "character" or "portrait" ? Math.Min(2, Math.Max(1, shown.Count)) : 1;
             if (_activeStyle is "character" or "portrait")
             {

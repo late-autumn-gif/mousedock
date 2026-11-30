@@ -845,6 +845,7 @@ namespace MouseDock
         {
             Settings.TaskbarStyle = Controls.TaskbarBatteryStrip.NormalizeStyle(style);
             Taskbar?.UpdateDevices();
+            UpdateTaskbarOverflow();
             SaveSettings();
             SettingsView?.SyncSharedStyleSelection();
         }
@@ -875,6 +876,8 @@ namespace MouseDock
         public static void ShowSettings(Window owner)
         {
             _trayHover?.Pin();
+            if (Settings.SurfaceMode == "taskbar" && SettingsView?.IsVisible != true)
+                Taskbar?.OnSettingsOpening(Environment.TickCount64);
             if (SettingsView == null)
             {
                 SettingsView = new SettingsWindow();

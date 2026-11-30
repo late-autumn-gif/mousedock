@@ -79,11 +79,6 @@ public sealed class TaskbarBatteryStrip : Border
             ? new SolidColorBrush(theme.Text) : foreground);
         var batteryBrush = ResolveBrush(batteryColor, themeAccent);
         var items = devices.ToArray();
-        if (StyleName == "character")
-        {
-            appearance = appearance.Clone();
-            CharacterAssignments.Ensure(appearance, items);
-        }
         DeviceCount = items.Length;
         Background = Brushes.Transparent;
         // 矢量绘制：不做位图缩放，任务栏尺寸下文字与图标保持清晰。

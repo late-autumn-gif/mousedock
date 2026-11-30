@@ -119,8 +119,8 @@ internal static class CharacterEditorChecks
             fixture.Settings.SurfaceMode = surface;
             fixture.Settings.IconStyle = "portrait";
             fixture.Settings.TaskbarStyle = fixture.Settings.EdgeStyle = "character";
-            fixture.Settings.DeviceCharacters[first.Id] = "asuka";
-            fixture.Settings.DeviceCharacters[second.Id] = "rei";
+            CharacterAssignments.SetForDevice(fixture.Settings, first.Id, "asuka");
+            CharacterAssignments.SetForDevice(fixture.Settings, second.Id, "rei");
             var editor = new CharacterEditorWindow(fixture.Settings);
             try
             {

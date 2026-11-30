@@ -60,7 +60,6 @@ public sealed class CharacterEditorWindow : Window
             VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
         _preview = new CharacterBatteryIcon { Width = 120, Height = 120, Level = 76, Cursor = Cursors.SizeAll };
         var devices = App.Battery?.VisibleDevices.Take(CharacterBatteryIcon.MaximumPhotoDevices).ToList();
-        CharacterAssignments.Ensure(Draft, devices ?? new());
         _previewHost = new Viewbox { Width = 320, Height = 300, Stretch = Stretch.Uniform };
         panel.Children.Add(new Border { Child = _previewHost,
             Background = new SolidColorBrush(theme.Surface), CornerRadius = new CornerRadius(8) });
@@ -71,11 +70,12 @@ public sealed class CharacterEditorWindow : Window
         };
         panel.Children.Add(_deviceChoices);
         _characters = new ComboBox { Name = "CharacterArtworkChoices", Margin = new Thickness(0, 12, 0, 6) };
+        if (devices?.Any(device => !string.IsNullOrWhiteSpace(device.Id)) == true)
+            _characters.Items.Add(new ComboBoxItem { Tag = "default", Content = "跟随默认角色" });
         foreach (var (key, label) in new[] { ("rei", "星蓝"), ("asuka", "橘焰"), ("peek", "薄荷芽"), ("photo", "我的照片") })
             _characters.Items.Add(new ComboBoxItem { Tag = key, Content = label });
         _characters.SelectedItem = _characters.Items.OfType<ComboBoxItem>().FirstOrDefault(item =>
-            (string)item.Tag == (Draft.IconStyle == "portrait" ? "photo" :
-                CharacterAssignments.Resolve(Draft, _deviceChoices.SelectedItem as DeviceInfo))) ?? _characters.Items[0];
+            (string)item.Tag == SelectedArtwork()) ?? _characters.Items[0];
         _characters.SelectionChanged += (_, __) =>
         {
             if (_switchingDevice) return;
@@ -84,8 +84,11 @@ public sealed class CharacterEditorWindow : Window
             else
             {
                 Draft.IconStyle = "character";
-                if (_deviceChoices.SelectedItem is DeviceInfo device && !string.IsNullOrWhiteSpace(device.Id))
-                    CharacterAssignments.SetForDevice(Draft, device.Id, key);
+                if (SelectedDevice is DeviceInfo device && !string.IsNullOrWhiteSpace(device.Id))
+                {
+                    if (key == "default") CharacterAssignments.ResetForDevice(Draft, device.Id);
+                    else CharacterAssignments.SetForDevice(Draft, device.Id, key);
+                }
                 else CharacterAssignments.SetDefault(Draft, key);
             }
             Refresh();
@@ -95,7 +98,7 @@ public sealed class CharacterEditorWindow : Window
             _switchingDevice = true;
             try
             {
-                string key = Draft.IconStyle == "portrait" ? "photo" : CharacterAssignments.Resolve(Draft, SelectedDevice);
+                string key = SelectedArtwork();
                 _characters.SelectedItem = _characters.Items.OfType<ComboBoxItem>().Single(item => (string)item.Tag == key);
             }
             finally { _switchingDevice = false; }
@@ -165,6 +168,10 @@ public sealed class CharacterEditorWindow : Window
         panel.Children.Add(actions);
         Refresh();
     }
+
+    private string SelectedArtwork() => Draft.IconStyle == "portrait" ? "photo" :
+        string.IsNullOrWhiteSpace(SelectedDevice?.Id) ? CharacterAssignments.Resolve(Draft, null) :
+        CharacterAssignments.DeviceOverride(Draft, SelectedDevice) ?? "default";
 
     public void ApplyTo(AppSettings settings)
     {
