@@ -435,7 +435,7 @@
                             </Grid>
                             <StackPanel x:Name="TaskbarStylePanel" Margin="0,14,0,0">
                                 <CheckBox x:Name="TaskbarGlassOverlayBox" Content="玻璃任务栏" Margin="0,0,0,8"
-                                          Click="OnTaskbarGlassOverlayClick" ToolTip="在整条 Windows 任务栏上覆盖半透明玻璃外观。"/>
+                                          Click="OnTaskbarGlassOverlayClick" ToolTip="为整条 Windows 任务栏加上清透玻璃边缘。"/>
                                 <CheckBox x:Name="TaskbarGlassBox" Content="玻璃任务栏电量" Margin="0,0,0,8"
                                           Click="OnTaskbarGlassClick" ToolTip="套用玻璃电量卡片。关闭后恢复所选电量样式。"/>
                                 <TextBlock Text="普通电量样式" FontWeight="SemiBold"/>

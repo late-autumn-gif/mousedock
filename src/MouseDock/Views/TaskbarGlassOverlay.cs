@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Windows;
-using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Threading;
 using MouseDock.Services;
@@ -56,7 +55,7 @@ internal sealed class TaskbarGlassOverlay : IDisposable
 
     private sealed class GlassWindow : Window
     {
-        private readonly Border _glass = new();
+        private readonly GlassRim _glass = new();
         private (bool Light, bool Vertical)? _appearance;
 
         internal GlassWindow()
@@ -83,18 +82,7 @@ internal sealed class TaskbarGlassOverlay : IDisposable
             var appearance = (light, vertical);
             if (_appearance != appearance)
             {
-                var tint = light ? Colors.White : Color.FromRgb(26, 41, 59);
-                var wash = new LinearGradientBrush { StartPoint = new Point(0, 0),
-                    EndPoint = vertical ? new Point(1, 0) : new Point(0, 1) };
-                wash.GradientStops.Add(new GradientStop(Palette.WithAlpha(tint, 72), 0));
-                wash.GradientStops.Add(new GradientStop(Palette.WithAlpha(tint, 38), .48));
-                wash.GradientStops.Add(new GradientStop(Palette.WithAlpha(tint, 67), 1));
-                wash.Freeze();
-                _glass.Background = wash;
-                var edge = new SolidColorBrush(Palette.WithAlpha(Colors.White, light ? (byte)99 : (byte)57));
-                edge.Freeze();
-                _glass.BorderBrush = edge;
-                _glass.BorderThickness = vertical ? new Thickness(1, 0, 1, 0) : new Thickness(0, 1, 0, 1);
+                _glass.SetAppearance(light, vertical);
                 _appearance = appearance;
             }
 
@@ -102,6 +90,55 @@ internal sealed class TaskbarGlassOverlay : IDisposable
             bool visible = !SystemParameters.HighContrast &&
                 TaskbarAnchor.EnsureOrder(this, false, false, bounds, host);
             if (Opacity != (visible ? 1 : 0)) Opacity = visible ? 1 : 0;
+        }
+    }
+
+    private sealed class GlassRim : FrameworkElement
+    {
+        private const double RimThickness = 5;
+        private LinearGradientBrush _near;
+        private LinearGradientBrush _far;
+
+        internal void SetAppearance(bool light, bool vertical)
+        {
+            var axis = vertical ? new Point(1, 0) : new Point(0, 1);
+            var white = Colors.White;
+            var blue = Color.FromRgb(165, 218, 249);
+            var shadow = Color.FromRgb(16, 30, 44);
+            _near = CreateBrush(axis,
+                new GradientStop(Palette.WithAlpha(shadow, light ? (byte)15 : (byte)32), 0),
+                new GradientStop(Palette.WithAlpha(white, light ? (byte)150 : (byte)128), .16),
+                new GradientStop(Palette.WithAlpha(blue, light ? (byte)54 : (byte)60), .34),
+                new GradientStop(Palette.WithAlpha(shadow, light ? (byte)22 : (byte)37), .61),
+                new GradientStop(Palette.WithAlpha(shadow, 0), 1));
+            _far = CreateBrush(axis,
+                new GradientStop(Palette.WithAlpha(shadow, 0), 0),
+                new GradientStop(Palette.WithAlpha(shadow, light ? (byte)23 : (byte)46), .49),
+                new GradientStop(Palette.WithAlpha(blue, light ? (byte)62 : (byte)73), .79),
+                new GradientStop(Palette.WithAlpha(white, light ? (byte)114 : (byte)96), 1));
+            InvalidateVisual();
+        }
+
+        private static LinearGradientBrush CreateBrush(Point axis, params GradientStop[] stops)
+        {
+            var brush = new LinearGradientBrush(new GradientStopCollection(stops), new Point(0, 0), axis);
+            brush.Freeze();
+            return brush;
+        }
+
+        protected override void OnRender(DrawingContext drawingContext)
+        {
+            var size = RenderSize;
+            bool vertical = size.Height > size.Width;
+            double rim = Math.Min(RimThickness, (vertical ? size.Width : size.Height) / 2);
+            if (_near == null || rim <= 0) return;
+
+            // Draw only the two long bevels. The center has no paint.
+            var near = vertical ? new Rect(0, 0, rim, size.Height) : new Rect(0, 0, size.Width, rim);
+            var far = vertical ? new Rect(size.Width - rim, 0, rim, size.Height)
+                : new Rect(0, size.Height - rim, size.Width, rim);
+            drawingContext.DrawRectangle(_near, null, near);
+            drawingContext.DrawRectangle(_far, null, far);
         }
     }
 }

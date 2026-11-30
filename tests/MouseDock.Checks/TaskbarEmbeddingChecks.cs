@@ -44,6 +44,25 @@ internal static class TaskbarEmbeddingChecks
                 "The glass window must be layered, non-activating and click-through.");
             Require(WindowFromPoint(point) == target && target != handle,
                 "Native hit testing must still reach the same taskbar target.");
+            var visual = HwndSource.FromHwnd(handle)!.RootVisual!;
+            var dpi = VisualTreeHelper.GetDpi(visual);
+            int width = (int)bounds.Width, height = (int)bounds.Height;
+            var pixels = new System.Windows.Media.Imaging.RenderTargetBitmap(
+                width, height, dpi.PixelsPerInchX, dpi.PixelsPerInchY, PixelFormats.Pbgra32);
+            pixels.Render(visual);
+            bool vertical = height > width;
+            byte Alpha(int length, int cross)
+            {
+                var sample = new byte[4];
+                pixels.CopyPixels(vertical ? new Int32Rect(cross, length, 1, 1)
+                    : new Int32Rect(length, cross, 1, 1), sample, 4, 0);
+                return sample[3];
+            }
+            int center = vertical ? height / 2 : width / 2;
+            int span = vertical ? width : height;
+            Require(Alpha(center, span / 2) == 0 &&
+                Alpha(center, 1) > 0 && Alpha(center, span - 2) > 0,
+                "Clear glass must leave the center unpainted and draw both bevels.");
             if (Environment.GetEnvironmentVariable("MOUSEDOCK_FULL_GLASS_PREVIEW") is { Length: > 0 } path)
             {
                 using var bitmap = new System.Drawing.Bitmap((int)bounds.Width, (int)bounds.Height);
