@@ -297,6 +297,7 @@ internal static class ReferenceStyleChecks
                     .All(t => ((SolidColorBrush)t.Foreground).Color == ThemePreset.C("#1E2230")),
                     "Theme changes left a taskbar or edge appearance using the previous palette.");
             }
+            settings.SurfaceMode = "edge";
             foreach (var theme in new[] { ThemePreset.ById("dusk"), ThemePreset.ById("cloud") })
             {
                 properties[^1].SetValue(null, theme);
@@ -350,6 +351,12 @@ internal static class ReferenceStyleChecks
             .Concat(Children<CharacterBatteryIcon>(surface).Select(i => i.Accent));
         Require(brushes.All(b => b is SolidColorBrush solid && solid.Color == expected),
             $"{style} edge progress ignores its effective color.");
+        if (style == "character")
+        {
+            Require(!Children<TextBlock>(surface).Any(t => t.Name is "BatteryNumber" or "CharacterDeviceName"),
+                "Character battery must keep its color without displaying a caption.");
+            return;
+        }
         var number = Children<TextBlock>(surface).First(t => t.Name == "BatteryNumber");
         Require(Children<DeviceGlyph>(surface).Where(g => g.IsVisible).All(g => ((SolidColorBrush)g.GlyphBrush).Color == ((SolidColorBrush)number.Foreground).Color),
             $"{style} edge device glyph must use the number color.");

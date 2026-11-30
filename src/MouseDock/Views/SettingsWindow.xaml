@@ -32,14 +32,14 @@
         </Style>
         <SolidColorBrush x:Key="ThemeChoiceBrush" Color="#293A35"/>
 
-        <Style x:Key="DisplayChoice" TargetType="RadioButton">
+        <Style x:Key="DisplayChoice" TargetType="ToggleButton">
             <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
             <Setter Property="Margin" Value="0,0,8,8"/>
             <Setter Property="Cursor" Value="Hand"/>
             <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
             <Setter Property="Template">
                 <Setter.Value>
-                    <ControlTemplate TargetType="RadioButton">
+                    <ControlTemplate TargetType="ToggleButton">
                         <Border x:Name="Tile" Background="{DynamicResource ControlFillBrush}"
                                 BorderBrush="Transparent" BorderThickness="1" CornerRadius="10" Padding="7,5">
                             <Grid>
@@ -350,31 +350,31 @@
                                 <DockPanel Margin="0,12,0,8">
                                     <Button x:Name="EditCharacterButton" DockPanel.Dock="Right" Content="编辑角色与照片…"
                                             Style="{StaticResource GhostButton}" Click="OnEditCharacter" Margin="8,0,0,0"/>
-                                    <TextBlock x:Name="ReferenceCharacterLabel" Text="默认角色" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                                    <TextBlock x:Name="ReferenceCharacterLabel" Text="电量角色（可多选）" FontWeight="SemiBold" VerticalAlignment="Center"/>
                                 </DockPanel>
                                 <UniformGrid x:Name="ReferenceCharacterChoices" Columns="3" Margin="0,0,-8,-8"
                                              AutomationProperties.LabeledBy="{Binding ElementName=ReferenceCharacterLabel}">
-                                    <RadioButton GroupName="ReferenceCharacter" Tag="rei" Style="{StaticResource DisplayChoice}"
-                                                 Checked="OnReferenceCharacterChanged" AutomationProperties.Name="星蓝">
+                                    <CheckBox Tag="rei" Style="{StaticResource DisplayChoice}"
+                                              Click="OnReferenceCharacterChanged" AutomationProperties.Name="星蓝">
                                         <StackPanel Margin="0,2">
                                             <Image Width="36" Height="36" Source="../Assets/Characters/widget-blue.png"/>
                                             <TextBlock Text="星蓝" HorizontalAlignment="Center" Margin="0,4,0,0"/>
                                         </StackPanel>
-                                    </RadioButton>
-                                    <RadioButton GroupName="ReferenceCharacter" Tag="asuka" Style="{StaticResource DisplayChoice}"
-                                                 Checked="OnReferenceCharacterChanged" AutomationProperties.Name="橘焰">
+                                    </CheckBox>
+                                    <CheckBox Tag="asuka" Style="{StaticResource DisplayChoice}"
+                                              Click="OnReferenceCharacterChanged" AutomationProperties.Name="橘焰">
                                         <StackPanel Margin="0,2">
                                             <Image Width="36" Height="36" Source="../Assets/Characters/widget-orange.png"/>
                                             <TextBlock Text="橘焰" HorizontalAlignment="Center" Margin="0,4,0,0"/>
                                         </StackPanel>
-                                    </RadioButton>
-                                    <RadioButton GroupName="ReferenceCharacter" Tag="peek" Style="{StaticResource DisplayChoice}"
-                                                 Checked="OnReferenceCharacterChanged" AutomationProperties.Name="薄荷芽">
+                                    </CheckBox>
+                                    <CheckBox Tag="peek" Style="{StaticResource DisplayChoice}"
+                                              Click="OnReferenceCharacterChanged" AutomationProperties.Name="薄荷芽">
                                         <StackPanel Margin="0,2">
                                             <Image Width="36" Height="36" Source="../Assets/Characters/widget-mint.png"/>
                                             <TextBlock Text="薄荷芽" HorizontalAlignment="Center" Margin="0,4,0,0"/>
                                         </StackPanel>
-                                    </RadioButton>
+                                    </CheckBox>
                                 </UniformGrid>
                             </StackPanel>
                             <StackPanel x:Name="TaskbarPositionChoiceRow" Margin="0,16,0,0">

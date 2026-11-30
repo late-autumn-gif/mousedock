@@ -633,7 +633,7 @@ internal static class TaskbarFollowChecks
             var tray = new Rect(2127, 1528, 433, 72);
             var apps = new Rect(949, 1528, 662, 72);
             var settingsButton = new Rect(apps.Right, bar.Top, 66, bar.Height);
-            var fullSize = new Size(3 * (76 + 15), 40);
+            var fullSize = new Size(5 * (CharacterDeviceBadge.CompactArtworkCell + 15), CharacterDeviceBadge.CompactArtworkCell);
             var preferred = TaskbarPlacement.ScaleContent(fullSize, 150);
             var minimum = TaskbarPlacement.ScaleContent(fullSize, 50);
             var anchor = new TaskbarWindow.MeasuredAnchor(new IntPtr(1), bar, 3, 1.5, preferred, true, 0, minimum);
@@ -642,8 +642,8 @@ internal static class TaskbarFollowChecks
                 window.TryResolveMeasuredPlacement(anchor, snapshot, 0, false, elapsed, snapshot.CapturedUtc,
                     out position, out overflow);
 
-            Require(Resolve(layout, 1000, out var full, out _) && full.Width == 491,
-                "Three characters must use their preferred size while the fixed position has space.");
+            Require(Resolve(layout, 1000, out var full, out _) && full.Width == 495,
+                "Five characters must use their preferred size while the fixed position has space.");
             var open = layout with { Occupied = [apps, settingsButton, tray] };
             Require(!TaskbarPlacement.TryPinToTray(bar, 3, preferred, 1.5, tray, open.Occupied, out _),
                 "The added taskbar button must reproduce the previous failure at 150%.");

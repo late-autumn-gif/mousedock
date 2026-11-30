@@ -99,9 +99,9 @@ namespace MouseDock.Views
 
         public void UpdateDevices()
         {
-            var devices = App.Battery.VisibleDevices.Take(5).ToArray();
             var style = App.Settings.SurfaceMode == "taskbar" && App.Settings.TaskbarStyle == "character"
                 ? "character" : TaskbarBatteryStrip.NormalizeStyle(App.Settings.EdgeStyle);
+            var devices = App.Battery.VisibleDevices.Take(style == "character" ? BatteryService.DisplayDeviceLimit : 5).ToArray();
             var color = ResolveForeground(App.Settings, App.Theme);
             var battery = ResolveBatteryBrush(App.Settings, App.Theme);
             var presentation = (style, color, battery?.ToString() ?? "", App.Settings.LowBatteryWarn,

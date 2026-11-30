@@ -419,13 +419,13 @@ namespace MouseDock.Views
         }
 
         internal static CharacterDeviceBadge CreateCharacterBadge(string style, DeviceInfo device,
-            AppSettings settings, ThemePreset palette)
+            AppSettings settings, ThemePreset palette, int deviceIndex = 0)
         {
             var photo = PhotoAssignments.Resolve(settings, device);
             var ink = new SolidColorBrush(palette.Text);
             var artwork = new CharacterBatteryIcon
             {
-                Character = style == "portrait" ? "photo" : CharacterAssignments.Resolve(settings, device),
+                Character = style == "portrait" ? "photo" : CharacterAssignments.Resolve(settings, deviceIndex),
                 PhotoPath = photo.Path, PhotoZoom = photo.Zoom, PhotoOffsetX = photo.OffsetX, PhotoOffsetY = photo.OffsetY,
                 CompactPhotoBar = style == "portrait",
                 Accent = new SolidColorBrush(palette.Accent),
@@ -451,10 +451,11 @@ namespace MouseDock.Views
                 for (int i = 0; i < count; i++)
                 {
                     var item = i < shown.Count ? shown[i] : null;
-                    Attach(CreateCharacterBadge(_activeStyle, item, App.Settings, palette), item);
+                    Attach(CreateCharacterBadge(_activeStyle, item, App.Settings, palette, i), item);
                 }
-                RootGrid.Width = ReferenceIcons.Columns * 120;
-                RootGrid.Height = Math.Ceiling(count / (double)ReferenceIcons.Columns) * 158;
+                RootGrid.Width = ReferenceIcons.Columns * CharacterDeviceBadge.FloatingArtworkCell;
+                double rowHeight = _activeStyle == "character" ? CharacterDeviceBadge.FloatingArtworkCell : 158;
+                RootGrid.Height = Math.Ceiling(count / (double)ReferenceIcons.Columns) * rowHeight;
                 return;
             }
             var size = IconComposition.Measure(_activeStyle, shown.Count);

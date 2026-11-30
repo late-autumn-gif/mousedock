@@ -45,6 +45,13 @@ internal static class BatteryColorChecks
                 var strip = new TaskbarBatteryStrip(new[] { device }, style, true, vertical, Brushes.White, 20);
                 Snapshot(strip);
                 var reading = FindText(strip, "≈95");
+                if (style == "character")
+                {
+                    var item = (FrameworkElement)((StackPanel)strip.Child).Children[0];
+                    Require(reading == null && item.ToolTip is string detail && detail.Contains("≈95%"),
+                        "Character mode must keep an estimated value available on hover without drawing it.");
+                    continue;
+                }
                 Require(reading != null && reading.ActualWidth >= reading.DesiredSize.Width,
                     $"Estimated battery label missing or clipped for {style} (vertical={vertical}).");
             }

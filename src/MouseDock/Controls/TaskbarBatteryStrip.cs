@@ -26,7 +26,7 @@ public sealed class TaskbarBatteryStrip : Border
         _ => "ring"
     };
     public static string AppearanceKey(AppSettings settings, ThemePreset theme) =>
-        $"{settings.ReferenceCharacter}|{settings.IconBackground}|{settings.PhotoAsset}|{settings.PhotoZoom}|" +
+        $"{settings.IconBackground}|{settings.PhotoAsset}|{settings.PhotoZoom}|" +
         $"{settings.PhotoOffsetX}|{settings.PhotoOffsetY}|{settings.IconHideBackground}|{settings.IconFollowTheme}|" +
         $"{settings.CharacterTransparentBackground}|{settings.CharacterBackgroundColor}|{settings.ContinuousBatteryRing}|" +
         $"{CharacterAssignments.CacheKey(settings)}|" +
@@ -98,7 +98,8 @@ public sealed class TaskbarBatteryStrip : Border
             "pill" => vertical ? new Size(40, 64) : new Size(68, 40),
             "battery" => vertical ? new Size(40, 60) : new Size(64, 40),
             "plain" => vertical ? new Size(40, 52) : new Size(64, 40),
-            "character" or "portrait" => vertical ? new Size(40, 68) : new Size(76, 40),
+            "character" => new Size(CharacterDeviceBadge.CompactArtworkCell, CharacterDeviceBadge.CompactArtworkCell),
+            "portrait" => vertical ? new Size(40, 68) : new Size(76, 40),
             _ => new Size(40, 40)
         };
         // 每张卡片占「本体 + 15px 间隔」，首尾各多出半个间隔，所以整体再加一个间隔。
@@ -131,7 +132,7 @@ public sealed class TaskbarBatteryStrip : Border
                     taskbarGlass, foreground is SolidColorBrush { Color: var ink } && ink == Colors.Black));
                 continue;
             }
-            stack.Children.Add(CreateBadge(items[i], StyleName, cell, showNumber, vertical, foreground,
+            stack.Children.Add(CreateBadge(items[i], i, StyleName, cell, showNumber, vertical, foreground,
                 lowThreshold, textBrush, batteryBrush, appearance, theme));
         }
     }
@@ -260,7 +261,7 @@ public sealed class TaskbarBatteryStrip : Border
         return new SolidColorBrush(ColorContrast.Legible(ink, backgrounds));
     }
 
-    private static Grid CreateBadge(DeviceInfo device, string style, Size cell, bool showNumber, bool vertical,
+    private static Grid CreateBadge(DeviceInfo device, int deviceIndex, string style, Size cell, bool showNumber, bool vertical,
         Brush foreground, int lowThreshold, Brush textBrush, Brush batteryBrush, AppSettings appearance, ThemePreset theme)
     {
         bool panel = style == "panel";
@@ -280,7 +281,7 @@ public sealed class TaskbarBatteryStrip : Border
             var photo = PhotoAssignments.Resolve(appearance, device);
             var portrait = new CharacterBatteryIcon
             {
-                Width = 36, Height = 36, Character = style == "portrait" ? "photo" : CharacterAssignments.Resolve(appearance, device),
+                Width = 36, Height = 36, Character = style == "portrait" ? "photo" : CharacterAssignments.Resolve(appearance, deviceIndex),
                 PhotoPath = photo.Path, PhotoZoom = photo.Zoom, PhotoOffsetX = photo.OffsetX, PhotoOffsetY = photo.OffsetY,
                 ShowNumber = false, ShowGlyph = false, CompactPhotoBar = style == "portrait", Accent = batteryBrush ?? foreground,
                 CompactLowBatteryThreshold = lowThreshold,

@@ -10,31 +10,38 @@ namespace MouseDock.Controls;
 
 public sealed class CharacterDeviceBadge : Grid
 {
+    internal const double CompactArtworkCell = 40;
+    internal const double FloatingArtworkCell = 120;
+    internal bool ArtworkOnly { get; }
+
     public CharacterDeviceBadge(DeviceInfo device, CharacterBatteryIcon artwork, Brush ink,
         bool compact = false, bool vertical = false, bool showNumber = true)
     {
         DataContext = device;
         Background = Brushes.Transparent;
-        Width = compact ? vertical ? 40 : 76 : 120;
-        Height = compact ? vertical ? 68 : 40 : 158;
-        double artHeight = compact ? vertical ? 36 : 18 : 112;
+        ArtworkOnly = artwork.Character != "photo";
+        Width = compact ? ArtworkOnly || vertical ? CompactArtworkCell : 76 : FloatingArtworkCell;
+        Height = compact ? ArtworkOnly || !vertical ? CompactArtworkCell : 68 : ArtworkOnly ? FloatingArtworkCell : 158;
+        double artHeight = compact ? ArtworkOnly || vertical ? 36 : 18 : 112;
         double nameHeight = compact ? vertical ? 12 : 10 : 18;
         double readingHeight = Height - artHeight - nameHeight;
-        RowDefinitions.Add(new RowDefinition { Height = new GridLength(artHeight) });
-        RowDefinitions.Add(new RowDefinition { Height = new GridLength(nameHeight) });
-        RowDefinitions.Add(new RowDefinition { Height = new GridLength(readingHeight) });
         SetBinding(OpacityProperty, new Binding(nameof(DeviceInfo.ValueOpacity)));
 
         artwork.DataContext = device;
         artwork.Width = artwork.Height = artHeight;
         artwork.ShowNumber = artwork.ShowGlyph = false;
         artwork.HorizontalAlignment = HorizontalAlignment.Center;
+        artwork.VerticalAlignment = VerticalAlignment.Center;
         artwork.SetBinding(CharacterBatteryIcon.LevelProperty, new Binding(nameof(DeviceInfo.Level)));
         artwork.SetBinding(CharacterBatteryIcon.ChargingProperty, new Binding(nameof(DeviceInfo.IsChargingActive)));
         artwork.SetBinding(CharacterBatteryIcon.FullProperty, new Binding(nameof(DeviceInfo.IsFullActive)));
         artwork.SetBinding(CharacterBatteryIcon.KindProperty, new Binding(nameof(DeviceInfo.Kind)));
         Children.Add(artwork);
 
+        if (ArtworkOnly) return;
+        RowDefinitions.Add(new RowDefinition { Height = new GridLength(artHeight) });
+        RowDefinitions.Add(new RowDefinition { Height = new GridLength(nameHeight) });
+        RowDefinitions.Add(new RowDefinition { Height = new GridLength(readingHeight) });
         var name = new TextBlock
         {
             Name = "CharacterDeviceName", FontFamily = new FontFamily("Segoe UI, Microsoft YaHei UI"),

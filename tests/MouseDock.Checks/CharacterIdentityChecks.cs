@@ -25,35 +25,35 @@ internal static class CharacterIdentityChecks
 
     internal static void Assignments()
     {
-        var settings = new AppSettings();
-        var devices = Pair();
-        CharacterAssignments.SetForDevice(settings, devices[1].Id, "asuka");
-        var initial = Artwork(Strip(devices, settings));
-        Require(initial.Values.Distinct().Count() == 2, "The two devices still use identical characters.");
+        var settings = new AppSettings { ReferenceCharacter = "asuka" };
+        var devices = Pair().Concat(new[] {
+            new DeviceInfo { Id = "mouse-c", Name = "Third", Level = 56 },
+            new DeviceInfo { Id = "headset-d", Name = "Fourth", Level = 26 }
+        }).ToArray();
+        Require(Artwork(Strip(devices, settings)).Values.All(c => c == "asuka"),
+            "A saved single character must apply to every device.");
+        CharacterAssignments.SetSelected(settings, "rei", true);
+        Require(Artwork(Strip(devices, settings)).Values.SequenceEqual(new[] { "asuka", "rei", "asuka", "rei" }),
+            "Two selected characters must repeat in selection order.");
+        CharacterAssignments.SetSelected(settings, "peek", true);
         var options = new JsonSerializerOptions { NumberHandling = JsonNumberHandling.AllowNamedFloatingPointLiterals };
         var restored = JsonSerializer.Deserialize<AppSettings>(JsonSerializer.Serialize(settings.Clone(), options), options)!;
-        devices[0].Name = "Renamed mouse";
-        var reordered = Artwork(Strip(devices.Reverse().ToArray(), restored));
-        Require(initial.All(pair => reordered[pair.Key] == pair.Value),
-            "Reordering or renaming devices swaps their saved characters.");
-        devices[1].Id = "KEYBOARD-B";
-        Require(Artwork(Strip(new[] { devices[1] }, restored))[devices[1].Id] == initial["keyboard-b"],
-            "A reconnect with different ID casing loses the saved character.");
-        Require(Artwork(Strip(new[] { devices[0] }, restored))[devices[0].Id] == initial[devices[0].Id],
-            "A temporarily absent device causes the remaining character to change.");
+        Require(Artwork(Strip(devices, restored)).Values.SequenceEqual(new[] { "asuka", "rei", "peek", "asuka" }),
+            "The selection order must survive restart and cycle for extra devices.");
+        Require(Artwork(Strip(devices.Take(2).ToArray(), restored)).Values.SequenceEqual(new[] { "asuka", "rei" }),
+            "Two visible devices must use the first two selected characters.");
     }
 
     internal static void DefaultSelection()
     {
         using var fixture = new AppearanceFixture();
         fixture.Battery.VisibleDevices.Clear();
-        var devices = Pair();
+        var devices = Pair().Append(new DeviceInfo { Id = "headset-c", Name = "Headset", Level = 60 }).ToArray();
         foreach (var device in devices) fixture.Battery.VisibleDevices.Add(device);
         fixture.Settings.SurfaceMode = "taskbar";
         fixture.Settings.TaskbarStyle = fixture.Settings.EdgeStyle = "character";
-        // Old settings saved automatic and manual choices in the same map.
-        fixture.Settings.DeviceCharacters[devices[1].Id] = "rei";
         fixture.Settings.DeviceCharacters[devices[0].Id] = "asuka";
+        fixture.Settings.ManualCharacterDeviceIds.Add(devices[0].Id);
         var settings = new SettingsWindow();
         var taskbar = new TaskbarWindow();
         var edge = new ScreenEdgeWindow();
@@ -61,30 +61,39 @@ internal static class CharacterIdentityChecks
         fixture.Set("Edge", edge);
         try
         {
-            var choices = ((Panel)settings.FindName("ReferenceCharacterChoices")).Children.OfType<RadioButton>();
-            var surfaces = new[] { (FrameworkElement)taskbar.Content, (FrameworkElement)edge.Content };
-            void CheckArtwork(string keyboard, string mouse)
+            settings.Reload();
+            var choices = ((Panel)settings.FindName("ReferenceCharacterChoices")).Children.OfType<CheckBox>().ToArray();
+            void Toggle(string key, bool value)
             {
-                foreach (var surface in surfaces)
+                var choice = choices.Single(c => Equals(c.Tag, key));
+                choice.IsChecked = value;
+                choice.RaiseEvent(new RoutedEventArgs(CheckBox.ClickEvent));
+            }
+            void CheckArtwork(params string[] expected)
+            {
+                foreach (var surface in new[] { (FrameworkElement)taskbar.Content, (FrameworkElement)edge.Content })
                 {
                     Arrange(surface);
-                    var artwork = Artwork(surface);
-                    Require(artwork[devices[1].Id] == keyboard && artwork[devices[0].Id] == mouse,
-                        "The active battery surface still renders the wrong device artwork.");
+                    Require(Artwork(surface).Values.SequenceEqual(expected), "The visible character order differs from the selection.");
                 }
             }
 
-            CheckArtwork("rei", "rei");
-            choices.Single(choice => Equals(choice.Tag, "asuka")).IsChecked = true;
-            CheckArtwork("asuka", "asuka");
-            CharacterAssignments.SetForDevice(fixture.Settings, "MOUSE-A", "rei");
-            choices.Single(choice => Equals(choice.Tag, "peek")).IsChecked = true;
-            CheckArtwork("peek", "rei");
-            var restored = SettingsStore.Load();
-            CharacterAssignments.SetDefault(restored, "rei");
-            var restoredArtwork = Artwork(Strip(devices, restored));
-            Require(restoredArtwork[devices[1].Id] == "rei" && restoredArtwork[devices[0].Id] == "rei",
-                "Restart loses the default character or the manual choice.");
+            CheckArtwork("rei", "rei", "rei");
+            Toggle("rei", false);
+            Require(choices.Single(c => Equals(c.Tag, "rei")).IsChecked == true, "The last character was cleared.");
+            Toggle("asuka", true);
+            CheckArtwork("rei", "asuka", "rei");
+            Toggle("peek", true);
+            CheckArtwork("rei", "asuka", "peek");
+            Toggle("peek", false);
+            Toggle("rei", false);
+            CheckArtwork("asuka", "asuka", "asuka");
+            Toggle("peek", true);
+            CheckArtwork("asuka", "peek", "asuka");
+            settings.Reload();
+            Require(choices.Count(c => c.IsChecked == true) == 2 &&
+                SettingsStore.Load().SelectedCharacters.SequenceEqual(new[] { "asuka", "peek" }),
+                "Checkboxes did not reload the ordered selection.");
         }
         finally { settings.Close(); taskbar.Close(); edge.Close(); }
     }
@@ -108,50 +117,36 @@ internal static class CharacterIdentityChecks
         }
     }
 
-    internal static void Captions()
+    internal static void ArtworkOnly()
     {
         var gallery = new StackPanel { Background = Brushes.DimGray };
         foreach (bool vertical in new[] { false, true })
         {
             var devices = Pair();
-            var strip = Strip(devices, new AppSettings(), vertical);
+            devices[1].Level = 30;
+            var strip = Strip(devices, new AppSettings { SelectedCharacters = ["rei", "asuka"] }, vertical);
             Arrange(strip);
             var arts = Children<CharacterBatteryIcon>(strip).ToArray();
-            var names = Children<TextBlock>(strip).Where(t => t.Name == "CharacterDeviceName").ToArray();
-            var numbers = Children<TextBlock>(strip).Where(t => t.Name == "BatteryNumber").ToArray();
-            Require(names.Select(t => t.Text).SequenceEqual(devices.Select(d => d.Name)),
-                "Each character needs a visible name bound to its own device.");
-            Require(numbers.Select(t => t.Text).SequenceEqual(new[] { "90", "90" }), "Character readings were lost.");
-            for (int i = 0; i < 2; i++)
-            {
-                var image = Bounds(arts[i], strip);
-                var name = Bounds(names[i], strip);
-                var number = Bounds(numbers[i], strip);
-                Require(image.Bottom <= name.Top + .1 && name.Bottom <= number.Top + .1,
-                    "A name or battery number overlaps its character.");
-                Require(new Rect(strip.RenderSize).Contains(number) && new Rect(strip.RenderSize).Contains(name),
-                    $"A compact character caption extends beyond its strip: vertical={vertical}, strip={strip.RenderSize}, name={name}, number={number}.");
-                Require(!arts[i].ShowNumber, "Battery numbers still repeat inside the character image.");
-            }
+            Require(arts.Length == 2 && arts.All(art => !art.ShowNumber && !art.ShowGlyph &&
+                new Rect(strip.RenderSize).Contains(Bounds(art, strip))) && !Children<TextBlock>(strip).Any(),
+                "The compact strip must contain only artwork and bars within its bounds.");
+            Require(arts.Select(art => art.Level).SequenceEqual(new[] { 90, 30 }), "Each bar needs its own live level.");
             devices[0].Level = -1;
             devices[1].Level = 0;
-            devices[1].Name = "Renamed keyboard";
             devices[0].Charging = true;
             devices[0].IsStale = true;
             Arrange(strip);
-            Require(numbers[0].Text == "\u2014" && numbers[1].Text == "0" && names[1].Text == devices[1].Name,
-                "Character name or battery updates affect the wrong device.");
-            Require(Children<TextBlock>(strip).Where(t => t.Name == "ChargingMark").All(t => t.Visibility == Visibility.Collapsed),
-                "Stale character data retains a live charging mark.");
+            Require(arts.Select(art => art.Level).SequenceEqual(new[] { -1, 0 }) && !arts[0].Charging,
+                "Live unknown, zero or stale charging state failed to update the artwork.");
+            devices[0].IsStale = false;
+            devices[0].Charging = false;
+            devices[0].Level = 90;
+            devices[1].Level = 30;
             foreach (double dpi in new[] { 1d, 1.5, 2, 3 })
-                Save(strip, $"compact-{vertical}-{dpi}", dpi);
-            var hidden = Strip(devices, new AppSettings(), vertical, false);
-            Arrange(hidden);
-            Require(Children<TextBlock>(hidden).Where(t => t.Name == "BatteryNumber").All(t => t.Visibility == Visibility.Collapsed),
-                "Character captions ignore the number visibility setting.");
+                Save(strip, $"artwork-only-{vertical}-{dpi}", dpi);
             gallery.Children.Add(strip);
         }
-        Save(gallery, "compact-gallery", 3);
+        Save(gallery, "artwork-only-gallery", 3);
     }
 
     internal static void Floating()
@@ -160,36 +155,30 @@ internal static class CharacterIdentityChecks
         fixture.Battery.VisibleDevices.Clear();
         var devices = Pair();
         foreach (var device in devices) fixture.Battery.VisibleDevices.Add(device);
-        CharacterAssignments.SetForDevice(fixture.Settings, devices[1].Id, "asuka");
+        CharacterAssignments.SetSelected(fixture.Settings, "asuka", true);
         var icon = new IconWindow();
         fixture.Set("Icon", icon);
-        icon.ApplyStyle("character", false);
-        var root = (FrameworkElement)icon.FindName("RootGrid");
-        Arrange(root);
-        var initial = Artwork(root);
-        Require(initial.Values.Distinct().Count() == 2, "Floating characters still have identical artwork.");
-        var names = Children<TextBlock>(root).Where(t => t.Name == "CharacterDeviceName").ToArray();
-        var numbers = Children<TextBlock>(root).Where(t => t.Name == "BatteryNumber").ToArray();
-        Require(names.Select(t => t.Text).SequenceEqual(devices.Select(d => d.Name)) &&
-            numbers.Select(t => t.Text).SequenceEqual(new[] { "90%", "90%" }),
-            "Floating characters do not show their own names and percentages underneath.");
-        foreach (var art in Children<CharacterBatteryIcon>(root))
+        try
         {
-            var number = numbers.Single(n => ReferenceEquals(n.DataContext, art.DataContext));
-            Require(Bounds(art, root).Bottom <= Bounds(number, root).Top,
-                "A floating battery number overlaps its character.");
+            icon.ApplyStyle("character", false);
+            var root = (FrameworkElement)icon.FindName("RootGrid");
+            Arrange(root);
+            var badges = Children<CharacterDeviceBadge>(root).ToArray();
+            Require(badges.Length == 2 && badges.All(badge => !Children<TextBlock>(badge).Any()),
+                "The floating characters have visible captions.");
+            var initial = Artwork(root);
+            Require(Artwork(Strip(devices, fixture.Settings)).Values.SequenceEqual(initial.Values),
+                "Compact and floating artwork must agree for the same device order.");
+            fixture.Battery.VisibleDevices.Move(0, 1);
+            icon.UpdateValue();
+            Arrange(root);
+            Require(Artwork(root)[devices[1].Id] == "rei", "Characters must follow the displayed device order.");
+            devices[0].Level = 42;
+            Require(Children<CharacterBatteryIcon>(root).Single(t => ReferenceEquals(t.DataContext, devices[0])).Level == 42,
+                "Floating battery bars no longer update their own live levels.");
+            Save(root, "artwork-only-floating", 2);
         }
-        Save(root, "floating-pair", 2);
-        var compact = Artwork(Strip(devices.Reverse().ToArray(), fixture.Settings));
-        Require(initial.All(pair => compact[pair.Key] == pair.Value), "Surface selection changes a device's character.");
-        fixture.Battery.VisibleDevices.Move(0, 1);
-        icon.UpdateValue();
-        Arrange(root);
-        Require(initial.All(pair => Artwork(root)[pair.Key] == pair.Value), "Floating refresh swaps characters by list index.");
-        devices[0].Level = 42;
-        Arrange(root);
-        Require(Children<TextBlock>(root).Single(t => t.Name == "BatteryNumber" &&
-            ReferenceEquals(t.DataContext, devices[0])).Text == "42%", "Floating battery no longer updates live.");
+        finally { icon.Close(); }
     }
 
     internal static void Editor()
@@ -198,33 +187,29 @@ internal static class CharacterIdentityChecks
         fixture.Battery.VisibleDevices.Clear();
         var devices = Pair();
         foreach (var device in devices) fixture.Battery.VisibleDevices.Add(device);
-        var initial = Artwork(Strip(devices, fixture.Settings));
+        fixture.Settings.SelectedCharacters = ["asuka", "peek"];
         var editor = new CharacterEditorWindow(fixture.Settings);
         try
         {
-            Arrange((FrameworkElement)editor.Content);
-            var selectors = Children<ComboBox>(editor.Content as DependencyObject ?? editor).ToArray();
-            var deviceChoice = selectors.SingleOrDefault(c => c.Name == "CharacterDeviceChoices");
-            var artworkChoice = selectors.SingleOrDefault(c => c.Name == "CharacterArtworkChoices");
-            Require(deviceChoice != null && artworkChoice != null, "Character editing cannot target a particular device.");
-            deviceChoice!.SelectedIndex = 1;
-            artworkChoice!.SelectedItem = artworkChoice.Items.OfType<ComboBoxItem>().Single(i => (string)i.Tag == "peek");
-            Require(Artwork(Strip(devices, fixture.Settings)).All(pair => initial[pair.Key] == pair.Value),
-                "Changing a draft leaks into saved device assignments.");
-            editor.ApplyTo(fixture.Settings);
-            var applied = Artwork(Strip(devices, fixture.Settings));
-            Require(applied[devices[0].Id] == initial[devices[0].Id] && applied[devices[1].Id] == "peek",
-                "Changing one device's character changes another device.");
-            string key = TaskbarBatteryStrip.AppearanceKey(fixture.Settings, ThemePreset.ById("dusk"));
-            deviceChoice.SelectedIndex = 0;
-            artworkChoice.SelectedItem = artworkChoice.Items.OfType<ComboBoxItem>().Single(i => (string)i.Tag == "asuka");
-            Require(TaskbarBatteryStrip.AppearanceKey(fixture.Settings, ThemePreset.ById("dusk")) == key,
-                "Applying a draft shares its mutable character map with saved settings.");
+            var root = (FrameworkElement)editor.Content;
+            Arrange(root);
+            var selectors = Children<ComboBox>(root).ToArray();
+            var deviceChoice = selectors.Single(c => c.Name == "CharacterDeviceChoices");
+            var artworkChoice = selectors.Single(c => c.Name == "CharacterArtworkChoices");
             deviceChoice.SelectedIndex = 1;
-            artworkChoice.SelectedItem = artworkChoice.Items.OfType<ComboBoxItem>().Single(i => (string)i.Tag == "default");
+            Require(Children<CharacterBatteryIcon>(root).Single().Character == "peek",
+                "The editor must preview the character assigned to the second device.");
+            artworkChoice.SelectedIndex = 1;
+            Require(Children<CharacterBatteryIcon>(root).Single().Character == "photo" &&
+                Children<TextBlock>(root).Any(t => t.Name == "CharacterDeviceName"),
+                "Switching to photo must restore the photo caption layout.");
+            artworkChoice.SelectedIndex = 0;
+            Require(Children<CharacterBatteryIcon>(root).Single().Character == "peek" &&
+                !Children<TextBlock>(root).Any(t => t.Name == "CharacterDeviceName"),
+                "Switching back must return to the checked characters without captions.");
             editor.ApplyTo(fixture.Settings);
-            Require(Artwork(Strip(devices, fixture.Settings))[devices[1].Id] == "rei",
-                "Following the default must clear the device override.");
+            Require(fixture.Settings.SelectedCharacters.SequenceEqual(new[] { "asuka", "peek" }),
+                "Photo and character appearance editing must preserve the checked characters.");
         }
         finally { editor.Close(); }
     }

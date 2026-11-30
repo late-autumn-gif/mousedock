@@ -20,12 +20,11 @@ internal static class CharacterEditorChecks
         var settings = new AppSettings { IconStyle = "ring", ReferenceCharacter = "rei", PhotoZoom = 1.4, TaskbarOffset = 47 };
         var editor = (Window)Activator.CreateInstance(type!, [settings])!;
         var draft = (AppSettings)type!.GetProperty("Draft")!.GetValue(editor)!;
-        draft.ReferenceCharacter = "asuka";
         draft.PhotoZoom = 2.2;
         editor.Close();
         Require(settings.ReferenceCharacter == "rei" && settings.PhotoZoom == 1.4, "Canceling character editing changes saved settings.");
         type.GetMethod("ApplyTo")!.Invoke(editor, [settings]);
-        Require(settings.ReferenceCharacter == "asuka" && settings.PhotoZoom == 2.2 && settings.TaskbarOffset == 47,
+        Require(settings.ReferenceCharacter == "rei" && settings.PhotoZoom == 2.2 && settings.TaskbarOffset == 47,
             "Applying character editing loses unrelated preferences or ignores the draft.");
     }
 
@@ -72,13 +71,16 @@ internal static class CharacterEditorChecks
             settings.ShowInTaskbar = false;
             settings.Show();
             var characters = (Panel)settings.FindName("ReferenceCharacterChoices");
-            var choices = characters.Children.OfType<RadioButton>().ToArray();
+            var choices = characters.Children.OfType<CheckBox>().ToArray();
             Require(choices.Length == 3 && choices.All(choice => choice.Focusable && choice.IsTabStop),
                 "The default character choices are missing or inaccessible.");
-            choices.Single(choice => Equals(choice.Tag, "asuka")).IsChecked = true;
+            var orange = choices.Single(choice => Equals(choice.Tag, "asuka"));
+            orange.IsChecked = true;
+            orange.RaiseEvent(new RoutedEventArgs(CheckBox.ClickEvent));
             settings.Reload();
-            Require(choices.Single(choice => choice.IsChecked == true).Tag as string == "asuka" &&
-                SettingsStore.Load().ReferenceCharacter == "asuka", "The default character did not persist.");
+            Require(choices.Count(choice => choice.IsChecked == true) == 2 &&
+                SettingsStore.Load().SelectedCharacters.SequenceEqual(new[] { "rei", "asuka" }),
+                "The selected characters did not persist.");
             var button = (Button)settings.FindName("EditCharacterButton");
             characters.BringIntoView();
             TaskbarEmbeddingChecks.Pump(220);
@@ -119,8 +121,7 @@ internal static class CharacterEditorChecks
             fixture.Settings.SurfaceMode = surface;
             fixture.Settings.IconStyle = "portrait";
             fixture.Settings.TaskbarStyle = fixture.Settings.EdgeStyle = "character";
-            CharacterAssignments.SetForDevice(fixture.Settings, first.Id, "asuka");
-            CharacterAssignments.SetForDevice(fixture.Settings, second.Id, "rei");
+            fixture.Settings.SelectedCharacters = ["asuka", "rei"];
             var editor = new CharacterEditorWindow(fixture.Settings);
             try
             {
@@ -129,17 +130,15 @@ internal static class CharacterEditorChecks
                 var preview = Children<CharacterBatteryIcon>((DependencyObject)editor.Content).Single();
                 Require(preview.Character == "asuka", $"{surface} character editing opens the unrelated floating photo style.");
                 var devices = Children<ComboBox>((DependencyObject)editor.Content).Single(c => c.Name == "CharacterDeviceChoices");
-                var characters = Children<ComboBox>((DependencyObject)editor.Content).Single(c => c.Name == "CharacterArtworkChoices");
                 devices.SelectedIndex = 1;
-                characters.SelectedItem = characters.Items.OfType<ComboBoxItem>().Single(item => (string)item.Tag == "peek");
-                Require(fixture.Settings.DeviceCharacters[second.Id] == "rei", "Compact character drafts leak before completion.");
+                Require(preview.Character == "rei", "The preview did not follow the checked character order.");
                 editor.ApplyTo(fixture.Settings);
                 Require(fixture.Settings.IconStyle == "portrait", $"{surface} character editing overwrites the floating photo style.");
                 var strip = new TaskbarBatteryStrip(new[] { first, second }, "character", true, surface == "edge",
                     Brushes.White, 20, "", "", null, fixture.Settings, ThemePreset.ById("dusk"));
                 var artwork = Children<CharacterBatteryIcon>(strip).ToDictionary(i => ((DeviceInfo)i.DataContext).Id, i => i.Character);
-                Require(artwork[first.Id] == "asuka" && artwork[second.Id] == "peek",
-                    $"{surface} cannot independently apply the selected device's character.");
+                Require(artwork[first.Id] == "asuka" && artwork[second.Id] == "rei",
+                    $"{surface} must preserve the checked character order.");
                 Save(root, surface + "-character-editor");
             }
             finally { editor.Close(); }

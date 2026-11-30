@@ -119,8 +119,9 @@ namespace MouseDock.Views
                 SyncMiniAppearance();
                 IconFollowThemeBox.IsChecked=s.IconFollowTheme;
                 IconHideBackgroundBox.IsChecked=s.IconHideBackground;
-                var choices = ReferenceCharacterChoices.Children.OfType<RadioButton>();
-                (choices.FirstOrDefault(choice => Equals(choice.Tag, s.ReferenceCharacter)) ?? choices.First()).IsChecked = true;
+                var selectedCharacters = CharacterAssignments.Selected(s);
+                foreach (var choice in ReferenceCharacterChoices.Children.OfType<CheckBox>())
+                    choice.IsChecked = selectedCharacters.Contains((string)choice.Tag);
                 RingContinuous.IsChecked = s.ContinuousBatteryRing;
                 RingSegmented.IsChecked = !s.ContinuousBatteryRing;
                 SyncIconScale();
@@ -790,8 +791,12 @@ namespace MouseDock.Views
 
         private void OnReferenceCharacterChanged(object sender, RoutedEventArgs e)
         {
-            if (_loading || sender is not RadioButton { Tag: string kind }) return;
-            if (!CharacterAssignments.SetDefault(App.Settings, kind)) return;
+            if (_loading || sender is not CheckBox { Tag: string kind } choice) return;
+            if (!CharacterAssignments.SetSelected(App.Settings, kind, choice.IsChecked == true))
+            {
+                choice.IsChecked = CharacterAssignments.Selected(App.Settings).Contains(kind);
+                return;
+            }
             App.RefreshDeviceViews();
             App.SaveSettings();
             RebuildIconStyles(); RebuildTaskbarStyles(); RebuildEdgeStyles();

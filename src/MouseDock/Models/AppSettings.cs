@@ -41,6 +41,7 @@ namespace MouseDock.Models
         public string CharacterAsset { get; set; } = "";
         public string AnimatedCharacter { get; set; } = "otter";
         public string ReferenceCharacter { get; set; } = "rei";
+        public string[] SelectedCharacters { get; set; } = System.Array.Empty<string>();
         public Dictionary<string, string> DeviceCharacters { get; set; } = new();
         public HashSet<string> ManualCharacterDeviceIds { get; set; } = new(System.StringComparer.OrdinalIgnoreCase);
         public bool CharacterTransparentBackground { get; set; } = true;
@@ -199,6 +200,7 @@ namespace MouseDock.Models
                 PhotoAsset = PhotoAsset,
                 AnimatedCharacter = AnimatedCharacter,
                 ReferenceCharacter = ReferenceCharacter,
+                SelectedCharacters = SelectedCharacters == null ? System.Array.Empty<string>() : [.. SelectedCharacters],
                 DeviceCharacters = new(DeviceCharacters ?? new(), System.StringComparer.OrdinalIgnoreCase),
                 ManualCharacterDeviceIds = new(ManualCharacterDeviceIds ?? new(), System.StringComparer.OrdinalIgnoreCase),
                 CharacterTransparentBackground = CharacterTransparentBackground,
