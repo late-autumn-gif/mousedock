@@ -13,6 +13,7 @@ internal static class TaskbarEmbeddingChecks
 {
     [DllImport("user32.dll", CharSet = CharSet.Unicode)]
     private static extern IntPtr FindWindow(string className, string? title);
+    [DllImport("user32.dll")] private static extern IntPtr GetForegroundWindow();
     [DllImport("user32.dll")] private static extern IntPtr GetParent(IntPtr window);
     [DllImport("user32.dll")] private static extern int GetWindowLong(IntPtr window, int index);
     [DllImport("user32.dll")] private static extern bool GetWindowRect(IntPtr window, out NativeRect rect);
@@ -222,14 +223,24 @@ internal static class TaskbarEmbeddingChecks
         // Capture actual desktop pixels from the native child or the top-level overlay.
         IntPtr taskbar = FindWindow("Shell_TrayWnd", null);
         Require(taskbar != IntPtr.Zero, "A Windows taskbar is required.");
-        GetWindowRect(taskbar, out var bar);
-        var target = new Rect(bar.Left + 320, bar.Top + 4, 120, 36);
+        Require(TaskbarAnchor.TryGet(out var bounds, out _, out double dpi), "The native taskbar bounds must be available.");
+        bool vertical = bounds.Height > bounds.Width;
+        double thickness = vertical ? bounds.Width : bounds.Height;
+        double span = Math.Floor(Math.Min(120 * dpi, vertical ? bounds.Height : bounds.Width));
+        double side = Math.Min(40, thickness / dpi);
+        var foreground = GetForegroundWindow();
+        var target = new[] { .15, .3, .5, .7, .85 }
+            .Select(position => Math.Floor(((vertical ? bounds.Height : bounds.Width) - span) * position))
+            .Select(offset => vertical ? new Rect(bounds.Left, bounds.Top + offset, thickness, span)
+                : new Rect(bounds.Left + offset, bounds.Top, span, thickness))
+            .FirstOrDefault(rect => !TaskbarAnchor.ForegroundCoversPlacement(foreground, IntPtr.Zero, taskbar, rect));
+        Require(target != default, "The foreground window covers all test regions of the native taskbar.");
         Pump(150);
         using var before = Capture(target);
-        var strip = new Window { Width = 80, Height = 40, WindowStyle = WindowStyle.None,
+        var strip = new Window { Width = target.Width / dpi, Height = target.Height / dpi, WindowStyle = WindowStyle.None,
             AllowsTransparency = true, Background = Brushes.Transparent, ShowInTaskbar = false,
-            ShowActivated = false, Content = new DeviceBatteryRing { Width = 40, Height = 40,
-                Kind = DeviceKind.Keyboard, Level = 66 } };
+            ShowActivated = false, Content = new DeviceBatteryRing { Width = side, Height = side,
+                BatteryBrush = Brushes.Lime, Kind = DeviceKind.Keyboard, Level = 66 } };
         try
         {
             strip.Show();
@@ -237,12 +248,14 @@ internal static class TaskbarEmbeddingChecks
             bool attached = (bool)type.GetMethod("Attach")!.Invoke(null, [strip, taskbar])!;
             Require(attached || Environment.OSVersion.Version.Build >= 22000, "Attachment failed on the classic taskbar.");
             type.GetMethod("Move")!.Invoke(null, [strip, target]);
-            TaskbarAnchor.EnsureOrder(strip, attached, false, target);
+            strip.UpdateLayout();
             int ink = 0, clear = 0;
             long deadline = Environment.TickCount64 + 3000;
             do
             {
+                bool ordered = TaskbarAnchor.EnsureOrder(strip, attached, false, target);
                 Pump(150);
+                if (!ordered) continue;
                 using var after = Capture(target);
                 ink = clear = 0;
                 for (int y = 0; y < after.Height; y++)
@@ -251,8 +264,10 @@ internal static class TaskbarEmbeddingChecks
                         var a = after.GetPixel(x, y);
                         var b = before.GetPixel(x, y);
                         int delta = Math.Abs(a.R - b.R) + Math.Abs(a.G - b.G) + Math.Abs(a.B - b.B);
-                        if (x >= 30 && x < 90 && a.G > a.R + 60 && a.G > a.B + 25 && delta > 45) ink++;
-                        if (delta < 36 && (x < 20 || x >= 100)) clear++;
+                        int along = vertical ? y : x;
+                        if (along >= span * .25 && along < span * .75 &&
+                            a.G > a.R + 60 && a.G > a.B + 25 && delta > 45) ink++;
+                        if (delta < 36 && (along < span / 6 || along >= span * 5 / 6)) clear++;
                     }
             } while ((ink <= 30 || clear <= 100) && Environment.TickCount64 < deadline);
             Console.WriteLine($"Taskbar composition: native child={attached}, painted pixels={ink}, transparent pixels={clear}.");
