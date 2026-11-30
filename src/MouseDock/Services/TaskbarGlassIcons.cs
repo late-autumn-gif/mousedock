@@ -110,26 +110,67 @@ internal sealed class TaskbarGlassIcons
         int Ink(int p) => Math.Max(Math.Abs(source[p] - blue),
             Math.Max(Math.Abs(source[p + 1] - green), Math.Abs(source[p + 2] - red)));
 
+        bool hasGlyph = false;
+        int count = 0, tintBlue = 0, tintGreen = 0, tintRed = 0;
         for (int y = top; y < bottom; y++)
         for (int x = left; x < right; x++)
         {
             int pixel = 4 * (y * stride + x);
-            int ink = Ink(pixel);
-            if (ink < 27) continue;
-            double mask = Math.Min(1, (ink - 26) / 49d);
-            double falloff = (y - top) / (double)(bottom - top - 1);
-            double bevel = Math.Clamp((ink - Ink(pixel - 4 * stride) + ink - Ink(pixel - 4)) / 230d, 0, 1);
-            double shade = Math.Clamp((ink - Ink(pixel + 4 * stride)) / 160d, 0, 1);
-            double reflection = Math.Clamp(.52 - .28 * falloff + .52 * bevel - .17 * shade, .12, .93);
-            int alpha = (int)(mask * (204 + 46 * bevel));
-            output[pixel] = Channel(245, source[pixel], reflection, alpha);
-            output[pixel + 1] = Channel(235, source[pixel + 1], reflection, alpha);
-            output[pixel + 2] = Channel(215, source[pixel + 2], reflection, alpha);
-            output[pixel + 3] = (byte)alpha;
+            int maximum = Math.Max(source[pixel], Math.Max(source[pixel + 1], source[pixel + 2]));
+            int minimum = Math.Min(source[pixel], Math.Min(source[pixel + 1], source[pixel + 2]));
+            if (Ink(pixel) < 65) continue;
+            hasGlyph = true;
+            if (maximum - minimum < 35) continue;
+            tintBlue += source[pixel];
+            tintGreen += source[pixel + 1];
+            tintRed += source[pixel + 2];
+            count++;
         }
+        // Pull color from the logo, with a neutral blue-gray for system glyphs.
+        int faceBlue = count == 0 ? 168 : tintBlue / count;
+        int faceGreen = count == 0 ? 146 : tintGreen / count;
+        int faceRed = count == 0 ? 130 : tintRed / count;
 
-        static byte Channel(int light, int original, double reflection, int alpha) =>
-            (byte)((original * (1 - reflection) + light * reflection) * alpha / 255);
+        if (!hasGlyph) return;
+
+        double halfWidth = (right - left) / 2d, halfHeight = (bottom - top) / 2d;
+        double radius = Math.Min(halfWidth, halfHeight) * .55;
+        double bevelWidth = Math.Max(1.5, radius * .53);
+        for (int y = top; y < bottom; y++)
+        for (int x = left; x < right; x++)
+        {
+            int pixel = 4 * (y * stride + x);
+            double nx = (x - left + .5) / (2 * halfWidth);
+            double ny = (y - top + .5) / (2 * halfHeight);
+            double dx = Math.Abs((nx - .5) * 2 * halfWidth) - halfWidth + radius + .7;
+            double dy = Math.Abs((ny - .5) * 2 * halfHeight) - halfHeight + radius + .7;
+            double distance = Math.Sqrt(Math.Max(dx, 0) * Math.Max(dx, 0) + Math.Max(dy, 0) * Math.Max(dy, 0))
+                + Math.Min(Math.Max(dx, dy), 0) - radius;
+            double coverage = Math.Clamp(.5 - distance, 0, 1);
+            int ink = Ink(pixel);
+            if (coverage == 0 && ink < 27) continue;
+
+            // A curved shoulder carries a broad upper reflection and a bright lower lip.
+            double bevel = Math.Clamp(1 + distance / bevelWidth, 0, 1);
+            double highlight = .56 * Math.Exp(-Math.Pow((ny - .16 - .08 * nx) / .14, 2)) * (1 - .58 * nx);
+            double lip = Math.Clamp((ny - .67) * 3.8, 0, 1);
+            double shine = Math.Clamp(highlight + bevel * (.13 + .68 * lip), 0, .94);
+            double logo = Math.Clamp((ink - 26) / 62d, 0, 1);
+            int alpha = (int)Math.Max(coverage * (174 + 65 * bevel), logo * 244);
+
+            output[pixel] = Channel(faceBlue, source[pixel], 248);
+            output[pixel + 1] = Channel(faceGreen, source[pixel + 1], 244 + 9 * lip);
+            output[pixel + 2] = Channel(faceRed, source[pixel + 2], 240 + 15 * nx * lip);
+            output[pixel + 3] = (byte)alpha;
+
+            byte Channel(int tint, int original, double reflection)
+            {
+                double face = 28 + tint * (.43 + .23 * lip);
+                double mark = 25 + original * .78;
+                double material = face + (mark - face) * logo * .84;
+                return (byte)((material + (reflection - material) * shine) * alpha / 255);
+            }
+        }
     }
 
     [StructLayout(LayoutKind.Sequential)]

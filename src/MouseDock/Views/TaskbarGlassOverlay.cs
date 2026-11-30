@@ -181,7 +181,7 @@ internal sealed class TaskbarGlassOverlay : IDisposable
 
     private sealed class GlassRim : FrameworkElement
     {
-        private const double RimThickness = 5;
+        private const double RimThickness = 7;
         private LinearGradientBrush _near;
         private LinearGradientBrush _far;
         private LinearGradientBrush _reflection;
@@ -211,22 +211,26 @@ internal sealed class TaskbarGlassOverlay : IDisposable
             var white = Colors.White;
             var blue = Color.FromRgb(165, 218, 249);
             var shadow = Color.FromRgb(16, 30, 44);
+            var pearl = Color.FromRgb(231, 243, 252);
             _reflection = CreateBrush(axis,
-                new GradientStop(Palette.WithAlpha(white, light ? (byte)37 : (byte)27), 0),
-                new GradientStop(Palette.WithAlpha(white, 7), .32),
-                new GradientStop(Palette.WithAlpha(shadow, light ? (byte)10 : (byte)20), .76),
-                new GradientStop(Palette.WithAlpha(white, 15), 1));
+                new GradientStop(Palette.WithAlpha(white, light ? (byte)85 : (byte)65), 0),
+                new GradientStop(Palette.WithAlpha(pearl, light ? (byte)48 : (byte)34), .17),
+                new GradientStop(Palette.WithAlpha(pearl, 9), .37),
+                new GradientStop(Palette.WithAlpha(shadow, light ? (byte)8 : (byte)27), .69),
+                new GradientStop(Palette.WithAlpha(blue, 31), .91),
+                new GradientStop(Palette.WithAlpha(pearl, 46), 1));
             _near = CreateBrush(axis,
-                new GradientStop(Palette.WithAlpha(shadow, light ? (byte)15 : (byte)32), 0),
-                new GradientStop(Palette.WithAlpha(white, light ? (byte)150 : (byte)128), .16),
-                new GradientStop(Palette.WithAlpha(blue, light ? (byte)54 : (byte)60), .34),
-                new GradientStop(Palette.WithAlpha(shadow, light ? (byte)22 : (byte)37), .61),
-                new GradientStop(Palette.WithAlpha(shadow, 0), 1));
+                new GradientStop(Palette.WithAlpha(shadow, 63), 0),
+                new GradientStop(Palette.WithAlpha(white, 171), .15),
+                new GradientStop(Palette.WithAlpha(pearl, 101), .3),
+                new GradientStop(Palette.WithAlpha(blue, 32), .56),
+                new GradientStop(Palette.WithAlpha(pearl, 0), 1));
             _far = CreateBrush(axis,
                 new GradientStop(Palette.WithAlpha(shadow, 0), 0),
-                new GradientStop(Palette.WithAlpha(shadow, light ? (byte)23 : (byte)46), .49),
-                new GradientStop(Palette.WithAlpha(blue, light ? (byte)62 : (byte)73), .79),
-                new GradientStop(Palette.WithAlpha(white, light ? (byte)114 : (byte)96), 1));
+                new GradientStop(Palette.WithAlpha(shadow, 48), .35),
+                new GradientStop(Palette.WithAlpha(blue, 94), .62),
+                new GradientStop(Palette.WithAlpha(pearl, 143), .79),
+                new GradientStop(Palette.WithAlpha(shadow, 86), 1));
             InvalidateVisual();
         }
 
@@ -246,8 +250,6 @@ internal sealed class TaskbarGlassOverlay : IDisposable
 
             var surface = new Rect(size);
             if (_body != null) drawingContext.DrawImage(_body, surface);
-            drawingContext.DrawRectangle(_reflection, null, surface);
-
             if (_image != null)
             {
                 // Source and target are already aligned in physical monitor pixels.
@@ -260,7 +262,9 @@ internal sealed class TaskbarGlassOverlay : IDisposable
                 drawingContext.DrawImage(_image, lens);
             }
 
-            // Draw the narrow bevels last.
+            drawingContext.DrawRectangle(_reflection, null, surface);
+
+            // Draw the upper shoulder and lower glass lip over the transmitted color.
             var near = vertical ? new Rect(0, 0, rim, size.Height) : new Rect(0, 0, size.Width, rim);
             var far = vertical ? new Rect(size.Width - rim, 0, rim, size.Height)
                 : new Rect(0, size.Height - rim, size.Width, rim);
