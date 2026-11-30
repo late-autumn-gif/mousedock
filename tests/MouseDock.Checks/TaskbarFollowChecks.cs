@@ -623,6 +623,57 @@ internal static class TaskbarFollowChecks
         finally { window.Close(); }
     }
 
+    internal static void PinnedCharacters()
+    {
+        using var fixture = new Fixture();
+        var window = new TaskbarWindow();
+        try
+        {
+            var bar = new Rect(0, 1528, 2560, 72);
+            var tray = new Rect(2127, 1528, 433, 72);
+            var apps = new Rect(949, 1528, 662, 72);
+            var settingsButton = new Rect(apps.Right, bar.Top, 66, bar.Height);
+            var fullSize = new Size(3 * (76 + 15), 40);
+            var preferred = TaskbarPlacement.ScaleContent(fullSize, 150);
+            var minimum = TaskbarPlacement.ScaleContent(fullSize, 50);
+            var anchor = new TaskbarWindow.MeasuredAnchor(new IntPtr(1), bar, 3, 1.5, preferred, true, 0, minimum);
+            var layout = new TaskbarLayoutSnapshot(bar, 3, apps, [apps, tray], DateTime.UtcNow) { Tray = tray };
+            bool Resolve(TaskbarLayoutSnapshot snapshot, long elapsed, out Rect position, out bool overflow) =>
+                window.TryResolveMeasuredPlacement(anchor, snapshot, 0, false, elapsed, snapshot.CapturedUtc,
+                    out position, out overflow);
+
+            Require(Resolve(layout, 1000, out var full, out _) && full.Width == 491,
+                "Three characters must use their preferred size while the fixed position has space.");
+            var open = layout with { Occupied = [apps, settingsButton, tray] };
+            Require(!TaskbarPlacement.TryPinToTray(bar, 3, preferred, 1.5, tray, open.Occupied, out _),
+                "The added taskbar button must reproduce the previous failure at 150%.");
+            Require(Resolve(open, 6000, out var compact, out bool overflow) && !overflow &&
+                compact.Left == settingsButton.Right && compact.Right == tray.Left && compact.Height < full.Height,
+                "The actual taskbar placement must retain all characters in the narrower gap.");
+            Require(Resolve(layout, 8000, out var restored, out _) && restored == full,
+                "Closing settings must restore the preferred size without changing the saved size.");
+
+            var floatingButton = new Rect(2010, bar.Top, 66, bar.Height);
+            var divided = layout with { Occupied = [apps, floatingButton, tray] };
+            Require(Resolve(divided, 9000, out var nextGap, out _) && nextGap.Right == floatingButton.Left,
+                "A small blocked tray gap must use the nearest viable free interval.");
+            var crowded = layout with { Occupied = [bar] };
+            Require(!Resolve(crowded, 10000, out _, out _) &&
+                !Resolve(crowded, 12000, out _, out overflow) && overflow,
+                "A fully occupied taskbar must still use the existing fallback.");
+
+            var verticalBar = new Rect(-72, 0, 72, 2560);
+            var verticalTray = new Rect(-72, 2127, 72, 433);
+            var verticalApps = new Rect(-72, 949, 72, 728);
+            var verticalLayout = new TaskbarLayoutSnapshot(verticalBar, 0, verticalApps, [verticalApps, verticalTray],
+                layout.CapturedUtc) { Tray = verticalTray };
+            Require(TaskbarPlacement.TryFitNearTray(verticalLayout, preferred, minimum, 1.5, 8, out var vertical) &&
+                vertical.Top >= verticalApps.Bottom + 12 && vertical.Bottom == verticalTray.Top &&
+                verticalBar.Contains(vertical), "The constrained size must fit the vertical taskbar and reserve.");
+        }
+        finally { window.Close(); }
+    }
+
     internal static void LiveLayout()
     {
         var type = typeof(TaskbarPlacement).Assembly.GetType("MouseDock.Services.TaskbarLayoutReader")!;

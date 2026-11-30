@@ -86,6 +86,43 @@ namespace MouseDock.Services
                 snapshot.Occupied.Append(pinToTray ? snapshot.Tray : snapshot.Icons));
         }
 
+        internal static bool TryFitNearTray(TaskbarLayoutSnapshot snapshot, Size preferred, Size minimum,
+            double dpi, double extraSpace, out Rect placement)
+        {
+            placement = Rect.Empty;
+            var taskbar = snapshot.Taskbar;
+            var tray = snapshot.Tray;
+            if (!Valid(taskbar) || !Valid(Rect.Intersect(taskbar, tray))) return false;
+
+            bool vertical = snapshot.Edge is 0 or 2;
+            double start = Math.Ceiling(vertical ? taskbar.Top : taskbar.Left);
+            double end = Math.Floor(vertical ? tray.Top : tray.Left);
+            double thickness = vertical ? taskbar.Width : taskbar.Height;
+            double reserve = Math.Ceiling(extraSpace * dpi);
+            double minLength = Math.Floor(minimum.Width * Math.Min(dpi, thickness / minimum.Height));
+            double preferredLength = Math.Floor(preferred.Width * Math.Min(dpi, thickness / preferred.Height));
+            var obstacles = snapshot.Occupied.Select(rect => Rect.Intersect(taskbar, rect)).Where(Valid)
+                .Select(rect => (Start: Math.Floor(vertical ? rect.Top : rect.Left),
+                    End: Math.Ceiling(vertical ? rect.Bottom : rect.Right)))
+                .OrderByDescending(span => span.End).Append((Start: start, End: start));
+
+            foreach (var obstacle in obstacles)
+            {
+                if (obstacle.Start >= end) continue;
+                double length = Math.Min(preferredLength, end - obstacle.End - reserve);
+                if (length >= Math.Max(1, minLength))
+                {
+                    double height = length * preferred.Height / preferred.Width;
+                    placement = vertical
+                        ? new Rect(taskbar.Left + (thickness - height) / 2, end - length, height, length)
+                        : new Rect(end - length, taskbar.Top + (thickness - height) / 2, length, height);
+                    return true;
+                }
+                end = obstacle.Start;
+            }
+            return false;
+        }
+
         private static bool IsClear(Rect taskbar, bool vertical, double start, double end, IEnumerable<Rect> occupied)
         {
             foreach (var rect in occupied)

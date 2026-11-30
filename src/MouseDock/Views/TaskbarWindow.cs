@@ -35,7 +35,7 @@ namespace MouseDock.Views
         private long? _layoutUnavailableSince;
         private long? _settingsOpenedAt;
         internal readonly record struct MeasuredAnchor(IntPtr Host, Rect Bounds, uint Edge, double Dpi,
-            Size ContentSize, bool PinToTray, double IconOffset);
+            Size ContentSize, bool PinToTray, double IconOffset, Size MinimumPinSize = default);
         private (MeasuredAnchor Anchor, Rect Placement)? _lastMeasuredPlacement;
         private MeasuredAnchor? _flyoutAnchor;
         private DateTime? _flyoutClosedAt, _firstRecoveredLayout;
@@ -200,6 +200,8 @@ namespace MouseDock.Views
                 return;
             }
             var contentSize = _vertical ? new Size(_strip.Height, _strip.Width) : new Size(_strip.Width, _strip.Height);
+            var minimumPinSize = pinToTray && _strip.StyleName == "character"
+                ? TaskbarPlacement.ScaleContent(contentSize, 50) : default;
             contentSize = TaskbarPlacement.ScaleContent(contentSize, App.Settings.TaskbarSizePercent);
             Rect placement;
             if (useMeasuredLayout)
@@ -207,7 +209,7 @@ namespace MouseDock.Views
                 _layout?.Request();
                 double reserve = UsesScreenEdge ? 8 : 0;
                 var anchor = new MeasuredAnchor(host, bounds, edge, dpi, contentSize, pinToTray,
-                    pinToTray ? 0 : TaskbarPlacement.NormalizeIconOffset(App.Settings.TaskbarIconOffset));
+                    pinToTray ? 0 : TaskbarPlacement.NormalizeIconOffset(App.Settings.TaskbarIconOffset), minimumPinSize);
                 TaskbarLayoutSnapshot snapshot = null;
                 _layout?.TryGet(bounds, edge, out snapshot, pinToTray);
                 if (!TryResolveMeasuredPlacement(anchor, snapshot, reserve, TaskbarAnchor.IsShellFlyoutForeground(),
@@ -248,7 +250,9 @@ namespace MouseDock.Views
             placement = Rect.Empty;
             if (snapshot != null && (anchor.PinToTray
                 ? TaskbarPlacement.TryPinToTray(anchor.Bounds, anchor.Edge, anchor.ContentSize, anchor.Dpi,
-                    snapshot.Tray, snapshot.Occupied, out placement, reserve)
+                    snapshot.Tray, snapshot.Occupied, out placement, reserve) ||
+                  (anchor.MinimumPinSize.Width > 0 && TaskbarPlacement.TryFitNearTray(snapshot, anchor.ContentSize,
+                    anchor.MinimumPinSize, anchor.Dpi, reserve, out placement))
                 : TaskbarPlacement.TryFollow(anchor.Bounds, anchor.Edge, anchor.ContentSize, anchor.Dpi,
                     snapshot.Icons, snapshot.Occupied, out placement, reserve, anchor.IconOffset)))
             {
