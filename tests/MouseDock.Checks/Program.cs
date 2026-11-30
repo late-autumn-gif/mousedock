@@ -248,7 +248,7 @@ internal static class Program
             ("Settings can reopen after a system close", AuditChecks.ClosedSettings),
             ("Merged channels preserve charging status", AuditChecks.ChargingMerge),
             ("Failed polls preserve the last reading and recover", AuditChecks.CachedReading),
-            ("SC580 ambiguous zero stays unknown or cached in the taskbar", AuditChecks.Sc580TaskbarReading),
+            ("SC580 taskbar zero requires three scans over five seconds", AuditChecks.Sc580TaskbarReading),
             ("Unknown devices respect the chosen poll interval", AuditChecks.PollInterval),
             ("All five mini cells stay inside the window", AuditChecks.FifthMiniCell),
             ("Clearing custom backgrounds restores the theme", AuditChecks.ClearBackground),

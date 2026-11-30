@@ -11,6 +11,8 @@ internal static class ReferenceBatteryProtocol
         string Diagnostic, string Model = null, string Identity = null)
     {
         internal bool IsBatteryEstimated { get; init; }
+        // A final SC580 zero may carry a validated nonzero response from earlier in the same scan.
+        internal int? Sc580ZeroCandidate { get; init; }
         internal MouseDpiState Dpi { get; init; }
         /// <summary>与电量同一次会话顺带读到的硬件 DPI；-1 表示这次没读或设备不提供。</summary>
         internal int DpiValue { get; init; } = -1;

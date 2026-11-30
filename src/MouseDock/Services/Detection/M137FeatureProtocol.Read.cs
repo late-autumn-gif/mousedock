@@ -11,6 +11,7 @@ internal static partial class M137FeatureProtocol
     {
         byte sequence = 0;
         int level = -1;
+        int beforeZero = 0;
         string identity = null, hex = "";
         int transactionCount = 2;
         for (int transaction = 0; transaction < transactionCount; transaction++)
@@ -62,7 +63,10 @@ internal static partial class M137FeatureProtocol
                     return ReferenceBatteryProtocol.Reading.Failed(
                         "M137 事务间型号不一致，未采用；最近RX=" + hex);
                 if (recheckZero)
+                {
                     transactionCount = 3;
+                    beforeZero = level;
+                }
                 level = current;
                 identity = currentIdentity;
                 accepted = 1;
@@ -73,7 +77,8 @@ internal static partial class M137FeatureProtocol
         string model = ModelForIdentity(identity) ?? DisplayForIdentity(identity);
         if (identity == "M137" && level == 0)
             return new(-1, false, false, ReferenceBatteryProtocol.State.Invalid,
-                "SC580 GetInfo 返回 0%，该响应无法区分真实耗尽和异常零值，本轮电量未知", model, identity);
+                "SC580 GetInfo 返回 0%，该响应无法区分真实耗尽和异常零值，等待跨轮确认", model, identity)
+                { Sc580ZeroCandidate = beforeZero };
 
         string source = transactionCount == 3
             ? "M137 GetInfo SC580 跳零复核，采用第三次同型号电量"

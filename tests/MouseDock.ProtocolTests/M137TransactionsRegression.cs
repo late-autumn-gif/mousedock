@@ -44,10 +44,10 @@ internal static class M137TransactionsRegression
         Check(transientZero.Read() is { Level: 71, Identity: "M137" } && transientZero.Sets == 3,
             "A lone SC580 zero must be rechecked using a fresh GetInfo transaction");
         var repeatedZero = new Link(Frame("M137", 1), Frame("M137", 0), Frame("M137", 0));
-        Check(repeatedZero.Read() is { Level: -1, Identity: "M137", Status: ReferenceBatteryProtocol.State.Invalid } &&
+        Check(repeatedZero.Read() is { Level: -1, Identity: "M137", Status: ReferenceBatteryProtocol.State.Invalid, Sc580ZeroCandidate: 1 } &&
               repeatedZero.Sets == 3, "Repeating zero in the same poll does not resolve an ambiguous reading");
         var allZero = new Link(Frame("M137", 0), Frame("M137", 0));
-        Check(allZero.Read() is { Level: -1, Identity: "M137", Model: "狼蛛 SC580", Status: ReferenceBatteryProtocol.State.Invalid } &&
+        Check(allZero.Read() is { Level: -1, Identity: "M137", Model: "狼蛛 SC580", Status: ReferenceBatteryProtocol.State.Invalid, Sc580ZeroCandidate: 0 } &&
               allZero.Sets == 2, "An all-zero poll preserves the device identity with an unknown battery");
         Check(new Link(Frame("M137", 72), Frame("M137", 0)).Read().Level == -1,
             "A timeout while confirming zero must not publish a live percentage");
@@ -120,7 +120,7 @@ internal static class M137TransactionsRegression
                 reads.All(s => s.At.HasValue), "Replies preserve all battery samples and omit private bytes");
             var zeros = Capture(new Link(Frame("M137", 0), Frame("M137", 0)));
             var zeroQuery = zeros.Queries.Single();
-            check(bucket.ToDevice() is { Level: -1, ConfirmedModel: "狼蛛 SC580" } &&
+            check(bucket.ToDevice() is { Level: -1, ConfirmedModel: "狼蛛 SC580", Sc580ZeroCandidate: 0 } &&
                 zeroQuery is { Status: "Invalid", ObservedPercent: null } &&
                 zeroQuery.Samples.Where(s => s.Stage == "get-feature").Select(s => Convert.FromHexString(s.Hex!)[18])
                     .SequenceEqual(new byte[] { 0, 0 }) &&

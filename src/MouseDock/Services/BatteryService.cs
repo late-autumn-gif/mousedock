@@ -298,6 +298,10 @@ namespace MouseDock.Services
     public sealed class BatteryService : IDisposable
     {
         private readonly DispatcherTimer _timer;
+        private readonly DispatcherTimer _sc580Timer;
+        private const long Sc580ConfirmationStepMs = 2500;
+        private readonly Dictionary<string, (string Transport, string Detail, long First, int Count)> _sc580Zeros = new();
+        private long _sc580NextDue;
         private IBatterySource _source;
         private readonly List<DeviceInfo> _mirror = new List<DeviceInfo>();
         private readonly Dictionary<string, int> _misses = new Dictionary<string, int>();
@@ -346,6 +350,17 @@ namespace MouseDock.Services
             _refreshSeconds = Math.Max(5, settings.RefreshSeconds);
             _timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(_refreshSeconds) };
             _timer.Tick += (_, __) => Poll();
+            _sc580Timer = new DispatcherTimer();
+            _sc580Timer.Tick += (_, __) =>
+            {
+                _sc580Timer.Stop();
+                if (Environment.TickCount64 < _sc580NextDue)
+                {
+                    ScheduleSc580Confirmation();
+                    return;
+                }
+                Poll();
+            };
             if (start) { _timer.Start(); Poll(); }
         }
 
@@ -357,6 +372,8 @@ namespace MouseDock.Services
             if (changedSettings || _source == null || _source.Key != key)
             {
                 _source = CreateSource(settings, _preferences);
+                _sc580Zeros.Clear();
+                _sc580Timer.Stop();
                 foreach (var d in Devices) d.PropertyChanged -= OnDeviceChanged;
                 _mirror.Clear();
                 Devices.Clear();
@@ -414,6 +431,7 @@ namespace MouseDock.Services
             string[] reset = _pendingCacheReset.ToArray();
             _pendingCacheReset.Clear();
             List<DeviceInfo> snapshot = null;
+            long scanStarted = Environment.TickCount64;
             try
             {
                 snapshot = await System.Threading.Tasks.Task.Run(() =>
@@ -425,7 +443,7 @@ namespace MouseDock.Services
                         DpiCapturedAt = d.Dpi > 0 && !d.IsStale ? DateTimeOffset.UtcNow : default,
                         Id = d.Id, Name = d.Name, Kind = d.Kind, Source = d.Source,
                         Transport = d.Transport, Detail = d.Detail, Note = d.Note, DpiSettings = d.DpiSettings,
-                        Connected = d.Connected, Level = d.Level, IsBatteryEstimated = d.IsBatteryEstimated, BatteryBand = d.BatteryBand, Charging = d.Charging, ChargeFull = d.ChargeFull,
+                        Connected = d.Connected, Level = d.Level, Sc580ZeroCandidate = d.Sc580ZeroCandidate, IsBatteryEstimated = d.IsBatteryEstimated, BatteryBand = d.BatteryBand, Charging = d.Charging, ChargeFull = d.ChargeFull,
                         Selected = d.Selected, IsStale = d.IsStale,
                         DetectionIds = d.DetectionIds?.ToArray()
                     }).ToList();
@@ -434,13 +452,19 @@ namespace MouseDock.Services
             catch { }
             if (_disposed || !ReferenceEquals(source, _source)) return;
             if (generation != _preferences.Generation) { _refreshRequested = true; return; }
-            if (snapshot == null) return;
+            if (snapshot == null)
+            {
+                _sc580Zeros.Clear();
+                _sc580Timer.Stop();
+                return;
+            }
 
             bool migratedPreferences = _preferences.MigrateLegacyIds(snapshot);
             foreach (var incoming in snapshot)
             {
                 _preferences.Apply(incoming);
                 if (!incoming.RecognitionEnabled) { incoming.Level = -1; incoming.IsBatteryEstimated = false; incoming.BatteryBand = ""; incoming.Charging = false; incoming.ChargeFull = false; incoming.IsStale = false; incoming.Dpi = -1; incoming.DpiSettings = null; }
+                bool confirmedSc580Zero = ApplySc580ZeroConfirmation(incoming, scanStarted);
                 var existing = _mirror.FirstOrDefault(x => x.Id == incoming.Id);
                 if (!incoming.Connected)
                 {
@@ -496,7 +520,8 @@ namespace MouseDock.Services
                 {
                     _misses[incoming.Id] = 0;
                     incoming.IsStale = false;
-                    _lastKnown[incoming.Id] = (incoming.Level, incoming.IsBatteryEstimated, DateTime.UtcNow);
+                    if (confirmedSc580Zero) _lastKnown.Remove(incoming.Id);
+                    else _lastKnown[incoming.Id] = (incoming.Level, incoming.IsBatteryEstimated, DateTime.UtcNow);
                 }
 
                 _absent[incoming.Id] = 0;
@@ -545,6 +570,9 @@ namespace MouseDock.Services
 
             // 只保留本轮快照里还存在的设备：拔掉/断开的立即从界面移除
             var alive = new HashSet<string>(snapshot.Select(d => d.Id));
+            foreach (var id in _sc580Zeros.Keys.Where(id => !alive.Contains(id)).ToArray())
+                _sc580Zeros.Remove(id);
+            ScheduleSc580Confirmation();
             for (int i = Devices.Count - 1; i >= 0; i--)
             {
                 if (alive.Contains(Devices[i].Id)) continue;
@@ -626,6 +654,8 @@ namespace MouseDock.Services
 
         public void Reidentify(DeviceInfo device)
         {
+            _sc580Zeros.Remove(device.Id);
+            ScheduleSc580Confirmation();
             _preferences.Enable(device, forceRefresh: true);
             foreach (string key in DevicePreferences.Keys(device)) _pendingCacheReset.Add(key);
             // Query again without deleting the last real percentage or confirmed
@@ -643,6 +673,8 @@ namespace MouseDock.Services
 
         private void ClearReading(DeviceInfo device)
         {
+            _sc580Zeros.Remove(device.Id);
+            ScheduleSc580Confirmation();
             _lastKnown.Remove(device.Id);
             _misses.Remove(device.Id);
             device.Level = -1;
@@ -651,6 +683,54 @@ namespace MouseDock.Services
             device.Charging = false;
             device.ChargeFull = false;
             device.IsStale = false;
+        }
+
+        private bool ApplySc580ZeroConfirmation(DeviceInfo incoming, long scanStarted)
+        {
+            bool candidate = incoming.Connected && incoming.RecognitionEnabled && !incoming.IsStale &&
+                incoming.ConfirmedModel == Detection.M137FeatureProtocol.ModelForIdentity("M137") &&
+                (incoming.Sc580ZeroCandidate.HasValue || incoming.Level == 0 && !incoming.IsBatteryEstimated);
+            if (!candidate)
+            {
+                _sc580Zeros.Remove(incoming.Id);
+                return false;
+            }
+
+            if (!_sc580Zeros.TryGetValue(incoming.Id, out var state) ||
+                state.Transport != incoming.Transport || state.Detail != incoming.Detail)
+                state = (incoming.Transport, incoming.Detail, Environment.TickCount64, 1);
+            else if (incoming.Sc580ZeroCandidate is > 0)
+            {
+                _sc580Zeros.Remove(incoming.Id);
+                incoming.Level = incoming.Sc580ZeroCandidate.Value;
+                incoming.Note = "SC580 零值复核读到了新的非零电量。";
+                return false;
+            }
+            else if (state.Count < 3 && scanStarted - state.First >= state.Count * Sc580ConfirmationStepMs)
+                state.Count++;
+            _sc580Zeros[incoming.Id] = state;
+
+            if (state.Count == 3)
+            {
+                incoming.Level = 0;
+                incoming.Note = "SC580 经过至少 5 秒的三轮读取确认 0%。";
+                return true;
+            }
+
+            incoming.Level = -1;
+            incoming.Charging = incoming.ChargeFull = false;
+            incoming.Note = $"SC580 的 0% 正在确认（{state.Count}/3）。";
+            return false;
+        }
+
+        private void ScheduleSc580Confirmation()
+        {
+            _sc580Timer.Stop();
+            _sc580NextDue = _sc580Zeros.Values.Where(state => state.Count < 3)
+                .Select(state => state.First + state.Count * Sc580ConfirmationStepMs).DefaultIfEmpty().Min();
+            if (_sc580NextDue == 0) return;
+            _sc580Timer.Interval = TimeSpan.FromMilliseconds(Math.Max(1, _sc580NextDue - Environment.TickCount64));
+            _sc580Timer.Start();
         }
 
         private void RefreshVisible()
@@ -671,6 +751,7 @@ namespace MouseDock.Services
         {
             _disposed = true;
             _timer?.Stop();
+            _sc580Timer.Stop();
             foreach (var d in Devices) d.PropertyChanged -= OnDeviceChanged;
         }
     }

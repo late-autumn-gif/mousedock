@@ -843,15 +843,35 @@ internal static class AuditChecks
         source.Device.Name = source.Device.ConfirmedModel = "狼蛛 SC580";
         SetSource(battery, source);
 
-        void Poll(byte percent)
+        void SetReading(params byte[] percentages)
         {
-            source.Reading = M137FeatureProtocol.Read(_ => true, reply =>
+            int index = 0;
+            var reading = M137FeatureProtocol.Read(_ => true, reply =>
             {
                 "M137"u8.CopyTo(reply.AsSpan(8));
-                reply[18] = percent;
+                reply[18] = percentages[Math.Min(index++, percentages.Length - 1)];
                 return true;
-            }, _ => { }, () => 0).Level;
+            }, _ => { }, () => 0);
+            source.Reading = reading.Level;
+            source.Device.Sc580ZeroCandidate = reading.Sc580ZeroCandidate;
+        }
+
+        void Poll(byte percent)
+        {
+            SetReading(percent);
             Wait(battery.PollAsync());
+        }
+
+        void WaitForRefresh(Func<bool> received)
+        {
+            var next = new TaskCompletionSource();
+            void Refreshed(object? _, EventArgs __)
+            {
+                if (received()) next.TrySetResult();
+            }
+            battery.Refreshed += Refreshed;
+            try { Wait(next.Task.WaitAsync(TimeSpan.FromSeconds(8))); }
+            finally { battery.Refreshed -= Refreshed; }
         }
 
         Poll(0);
@@ -864,9 +884,22 @@ internal static class AuditChecks
         Poll(0);
         Require(card.ToolTip is string cached && cached.Contains(" · 72% · ") && cached.EndsWith("上次读数"),
             "Repeated zero polls must keep the previous taskbar reading clearly marked as cached.");
-        Poll(71);
+        SetReading(71, 0, 0);
+        WaitForRefresh(() => battery.Devices.Single().Level == 71);
         Require(card.ToolTip is string fresh && fresh.Contains(" · 71% · ") && !fresh.EndsWith("上次读数"),
             "The next nonzero poll must refresh the taskbar tooltip and clear the cached flag.");
+
+        long started = Environment.TickCount64;
+        Poll(0);
+        Poll(0);
+        WaitForRefresh(() => battery.Devices.Single().Note.Contains("2/3"));
+        Require(battery.Devices.Single() is { Level: 71, IsStale: true },
+            "The middle scheduled zero must retain the last valid percentage.");
+        WaitForRefresh(() => battery.Devices.Single().Level == 0);
+        Require(Environment.TickCount64 - started >= 5000 &&
+            battery.Devices.Single() is { Level: 0, IsStale: false } &&
+            card.ToolTip is string zero && zero.Contains(" · 0% · "),
+            "Only the third spaced zero may update the taskbar after five seconds.");
     }
 
     internal static void FifthMiniCell()

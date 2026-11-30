@@ -19,6 +19,7 @@ public static partial class HidDiscovery
             if (!M137FeatureProtocol.IsCandidate(b.Vid, b.Pid, b.Product)) continue;
             b.HandledBy = HandledBy.M137;
             b.M137Model = null;
+            b.Sc580ZeroCandidate = null;
             b.Battery = -1; b.Charging = false; b.ReadStale = false; b.Identity = ""; b.BatterySource = "";
 
             var scan = BatteryReplay.Current;
@@ -68,6 +69,7 @@ public static partial class HidDiscovery
             if (result?.Model != null)
             {
                 b.M137Model = result.Model;
+                b.Sc580ZeroCandidate = result.Sc580ZeroCandidate;
                 b.Identity = result.Identity ?? "";
                 if (result.Level is >= 0 and <= 100)
                 {

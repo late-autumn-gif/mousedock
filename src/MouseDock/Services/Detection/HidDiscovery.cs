@@ -1472,6 +1472,7 @@ namespace MouseDock.Services.Detection
             public string AulaModel, Sc630Product;
             /// <summary>248A:5B2F 官方 GetInfo 返回的型号名与身份串。</summary>
             public string M137Model;
+            public int? Sc580ZeroCandidate;
             /// <summary>MCHOSE 官方 0x12 0x67 读到的 DPI；-1 表示未知。</summary>
             public int Dpi = -1;
             public MouseDpiState DpiSettings;
@@ -1785,6 +1786,7 @@ namespace MouseDock.Services.Detection
                     Detail = $"{Vid:X4}:{Pid:X4}",
                     PhysicalKey = InstanceId,
                     HandledBy = HandledBy,
+                    Sc580ZeroCandidate = Sc580ZeroCandidate,
                     Note = HandledBy is HandledBy.RogScope or HandledBy.RogOmniMouse ? BatterySource :
                         RogScopeModel == VendorProtocol.RogScopeRxWired ? "有线键盘，无电池" : unresolved ? "已发现8K复合接收器，外设类型与型号尚未确认；不按辅助接口数量定型" : Battery < 0 && StandardBatteryNote != null
                         ? StandardBatteryNote : Battery < 0 &&
