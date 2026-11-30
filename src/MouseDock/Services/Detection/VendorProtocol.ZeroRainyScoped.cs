@@ -8,6 +8,7 @@ internal static partial class VendorProtocol
         bool readDpi = false, MouseDpiChange dpiChange = null)
     {
         if(InstanceScope.Current==null || !InstanceScope.Allows(path))return ReferenceBatteryProtocol.Reading.Failed("缺少精确设备实例");
+        bool a9 = ZeroRainyProtocol.IsAtkA9Receiver(vid, pid);
         readDpi = readDpi && IsAtkZeroBitMouse(vid, pid);
         return ReferenceQueryGate.Run(path,()=>
         {
@@ -17,21 +18,28 @@ internal static partial class VendorProtocol
             try
             {
                 var a=new HIDD_ATTRIBUTES{Size=Marshal.SizeOf<HIDD_ATTRIBUTES>()};var c=Caps(h);string product=HidDiscovery.ReadHidProduct(h,path);
-                if(!HidD_GetAttributes(h,ref a) || a.VendorID!=vid || a.ProductID!=pid || !ZeroRainyProtocol.Channel(vid,pid,product,c.UsagePage,c.Usage,c.InputReportByteLength,c.OutputReportByteLength,c.FeatureReportByteLength))throw new IOException("ZERO/Rainy实际属性/集合不符");
+                if(!HidD_GetAttributes(h,ref a) || a.VendorID!=vid || a.ProductID!=pid || !ZeroRainyProtocol.Channel(path,vid,pid,product,c.UsagePage,c.Usage,c.InputReportByteLength,c.OutputReportByteLength,c.FeatureReportByteLength))throw new IOException("ZERO/Rainy实际属性/集合不符");
                 if(!HidD_GetPreparsedData(h,out var prep))throw new IOException("无法核对报告能力");
                 bool dpiReports = false;
                 try
                 {
-                    byte expected=IsAtkZeroBitMouse(vid,pid)?(byte)8:(byte)4;
-                    bool Check(int type,ushort values,ushort buttons)=>values+buttons==0 ||
+                    byte expected=a9 || IsAtkZeroBitMouse(vid,pid)?(byte)8:(byte)4;
+                    bool Check(int type,ushort values,ushort buttons)=> (!a9 && values+buttons==0) ||
                         (TryGetReportId(prep,type,values,buttons,out byte id)&&id==expected);
-                    if(!Check(0,c.NumberInputValueCaps,c.NumberInputButtonCaps)||!Check(1,c.NumberOutputValueCaps,c.NumberOutputButtonCaps))throw new IOException("报告编号与协议不符或不唯一");
+                    if(!Check(0,c.NumberInputValueCaps,c.NumberInputButtonCaps)||!Check(1,c.NumberOutputValueCaps,c.NumberOutputButtonCaps))
+                        throw new IOException("报告编号与协议不符或不唯一");
                     dpiReports = c.NumberInputValueCaps + c.NumberInputButtonCaps > 0 &&
                         c.NumberOutputValueCaps + c.NumberOutputButtonCaps > 0;
                 }
                 finally{HidD_FreePreparsedData(prep);}
                 ev=CreateEvent(IntPtr.Zero,true,false,IntPtr.Zero);if(ev==IntPtr.Zero)throw new IOException("事件创建失败");
-                return ZeroRainyProtocol.Read(new ZeroRainyLink(h,ev),vid,pid,product,readDpi && dpiReports,dpiChange);
+                var scan = a9 ? BatteryReplay.Current : null;
+                var evidence = scan == null ? null : new BatteryReplay.Trace();
+                var reading = ZeroRainyProtocol.Read(new ZeroRainyLink(h,ev),vid,pid,product,
+                    readDpi && dpiReports,dpiChange,evidence);
+                scan?.AddQuery(InstanceScope.Current, path, ZeroRainyProtocol.AtkA9Reader,
+                    reading.Status.ToString(), reading.Model, reading.Level, evidence);
+                return reading;
             }
             finally{if(ev!=IntPtr.Zero)CloseHandle(ev);CloseHandle(h);}
         },readDpi ? 8000 : 5500);

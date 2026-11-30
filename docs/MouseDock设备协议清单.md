@@ -1182,7 +1182,7 @@
 | Mouse 0x373B:0x1369 | 有线直连 | 该行仅列 DPI | 待核对 |
 | Mouse 0x373B:0x1367 | 有线直连 | 该行仅列 DPI | 待核对 |
 | Wireless mouse 8k dongle-L1 0x373B:0x1155 | 接收器 | 该行仅列 DPI | 待核对 |
-| NK mouse 8K NANO dongle 0x373B:0x11DC | 接收器 | 该行仅列 DPI | 待核对 |
+| ATK A9 Pro Max 2.0 NK / NK mouse 8K NANO dongle 0x373B:0x11DC | 2.4G 接收器 | BitMouse 电量和充电，按配对身份确认型号 | 离线通过，待实机 |
 | NK mouse NANO dongle 0x373B:0x1216 | 接收器 | 该行仅列 DPI | 待核对 |
 | Wireless mouse 8k dongle-L0 0x373B:0x124F | 接收器 | 该行仅列 DPI | 待核对 |
 | Wireless mouse 8k dongle-M1 0x373B:0x1290 | 接收器 | 该行仅列 DPI | 待核对 |
