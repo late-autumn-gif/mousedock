@@ -399,6 +399,7 @@ internal static class TaskbarFollowChecks
     internal static void GlassControls()
     {
         using var fixture = new Fixture();
+        fixture.Settings.SurfaceMode = "icon";
         fixture.Settings.TaskbarStyle = "pill";
         var settings = new SettingsWindow();
         var taskbar = new TaskbarWindow();
@@ -407,29 +408,31 @@ internal static class TaskbarFollowChecks
         try
         {
             settings.Reload();
-            var box = (CheckBox)settings.FindName("TaskbarGlassBox");
-            TaskbarBatteryStrip Strip() => (TaskbarBatteryStrip)((Viewbox)taskbar.Content).Child;
             var backdrop = (CheckBox)settings.FindName("TaskbarGlassOverlayBox");
-            MenuItem Menu(string label) => MouseDock.App.CreateQuickMenu(taskbar).Items.OfType<MenuItem>()
-                .Single(item => Equals(item.Header, label));
-            Require(backdrop.IsChecked == false && !box.IsEnabled && !Menu("玻璃任务栏").IsChecked && Strip().StyleName == "pill",
-                "Both entries must show full-width glass off for an existing profile.");
+            TaskbarBatteryStrip Strip() => (TaskbarBatteryStrip)((Viewbox)taskbar.Content).Child;
+            var stylePanel = (FrameworkElement)settings.FindName("TaskbarStylePanel");
+            Require(stylePanel.Visibility == Visibility.Collapsed && !backdrop.IsDescendantOf(stylePanel),
+                "The glass control must be available outside taskbar battery mode.");
+            MenuItem Menu() => MouseDock.App.CreateQuickMenu(settings).Items.OfType<MenuItem>()
+                .Single(item => Equals(item.Header, "玻璃任务栏"));
+            Require(backdrop.IsChecked == false && !Menu().IsChecked && Strip().StyleName == "pill",
+                "The full-width glass setting must start disabled for an existing profile.");
+            var originalStrip = Strip();
             backdrop.IsChecked = true;
             backdrop.RaiseEvent(new RoutedEventArgs(CheckBox.ClickEvent));
-            Require(Menu("玻璃任务栏").IsChecked && box.IsEnabled && Strip().StyleName == "pill" &&
-                SettingsStore.Load().TaskbarGlassOverlay, "Full-width glass should retain the current battery style.");
-            box.IsChecked = true;
-            box.RaiseEvent(new RoutedEventArgs(CheckBox.ClickEvent));
-            var option = Menu("玻璃任务栏电量");
-            Require(option.IsChecked && Strip().StyleName == "glass" && SettingsStore.Load().TaskbarGlass,
-                "Settings must immediately update the visible style, menu and saved preference.");
-            var backgroundOption = Menu("玻璃任务栏");
-            backgroundOption.IsChecked = false;
-            backgroundOption.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+            var menu = Menu();
+            Require(menu.IsChecked && ReferenceEquals(originalStrip, Strip()) && SettingsStore.Load().TaskbarGlassOverlay && fixture.Settings.SurfaceMode == "icon",
+                "Enabling glass must retain the existing battery controls and save the background setting.");
+            Require(settings.FindName("TaskbarGlassBox") == null &&
+                !MouseDock.App.CreateQuickMenu(taskbar).Items.OfType<MenuItem>()
+                    .Any(item => Equals(item.Header, "玻璃任务栏电量")),
+                "There must be only the full-width glass option.");
+            menu.IsChecked = false;
+            menu.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
             var saved = SettingsStore.Load();
-            Require(backdrop.IsChecked == false && !box.IsEnabled && Strip().StyleName == "pill" &&
-                !saved.TaskbarGlassOverlay && saved.TaskbarGlass && saved.TaskbarStyle == "pill",
-                "Turning glass off in the menu must sync settings and restore the selected style.");
+            Require(backdrop.IsChecked == false && ReferenceEquals(originalStrip, Strip()) &&
+                !saved.TaskbarGlassOverlay && saved.TaskbarStyle == "pill" && saved.SurfaceMode == "icon",
+                "Turning glass off in the menu must sync settings while preserving the battery style.");
         }
         finally
         {

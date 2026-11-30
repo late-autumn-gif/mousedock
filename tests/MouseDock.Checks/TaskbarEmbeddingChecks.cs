@@ -48,6 +48,10 @@ internal static class TaskbarEmbeddingChecks
             int edge = Pixel(0);
             Require(output[edge + 3] > 0 && output[edge + 1] > output[edge] && output[edge] > 0 &&
                 output[Pixel(lens - 1) + 3] == 0, "Glass must displace and disperse sample pixels with a clear inner edge.");
+            var body = new byte[4 * 3 * 4];
+            TaskbarGlassRefraction.PaintBody(input, body, length, depth, 4, 3, verticalSource, leading, 1);
+            Require(body[3] is >= 70 and <= 100 && body[0] > 0 && body[0] < body[3],
+                "The base glass must transmit the sampled colors at partial opacity.");
         }
 
         var bars = TaskbarAnchor.VisibleTaskbars();
@@ -83,15 +87,16 @@ internal static class TaskbarEmbeddingChecks
             }
             int center = vertical ? height / 2 : width / 2;
             int span = vertical ? width : height;
-            Require(Alpha(center, span / 2) == 0 &&
-                Alpha(center, 1) > 0 && Alpha(center, span - 2) > 0,
-                "Clear glass must leave the center unpainted and draw both bevels.");
+            byte bodyAlpha = Alpha(center, span / 2);
+            Require(bodyAlpha is >= 70 and <= 130 &&
+                Alpha(center, 1) > bodyAlpha && Alpha(center, span - 2) > bodyAlpha,
+                "Glass must fill the bar with a translucent body and retain brighter bevels.");
             var monitor = System.Windows.Forms.Screen.FromHandle(FindWindow("Shell_TrayWnd", null)).Bounds;
             bool leadingEdge = vertical ? bounds.Left + bounds.Width / 2 > monitor.Left + monitor.Width / 2
                 : bounds.Top + bounds.Height / 2 > monitor.Top + monitor.Height / 2;
             int insideBevel = (int)Math.Ceiling(7 * (vertical ? dpi.DpiScaleX : dpi.DpiScaleY));
             if (insideBevel < span / 3 - 1)
-                Require(Alpha(center, leadingEdge ? insideBevel : span - 1 - insideBevel) > 0,
+                Require(Alpha(center, leadingEdge ? insideBevel : span - 1 - insideBevel) > bodyAlpha,
                     "The real desktop sample must extend into the lens beyond the painted highlights.");
             if (Environment.GetEnvironmentVariable("MOUSEDOCK_FULL_GLASS_PREVIEW") is { Length: > 0 } path)
             {

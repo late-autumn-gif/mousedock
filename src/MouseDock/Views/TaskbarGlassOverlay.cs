@@ -112,7 +112,7 @@ internal sealed class TaskbarGlassOverlay : IDisposable
             else
             {
                 _refraction.Dispose();
-                _glass.SetRefraction(null, false);
+                _glass.SetMaterial(null, null, false);
             }
         }
 
@@ -120,8 +120,8 @@ internal sealed class TaskbarGlassOverlay : IDisposable
         {
             if (Opacity != 1) return;
             double dpi = VisualTreeHelper.GetDpi(this).DpiScaleX;
-            var image = _refraction.Update(_bounds, _screen, dpi, out bool leading);
-            _glass.SetRefraction(image, leading);
+            var (body, lens) = _refraction.Update(_bounds, _screen, dpi, out bool leading);
+            _glass.SetMaterial(body, lens, leading);
         }
     }
 
@@ -130,12 +130,14 @@ internal sealed class TaskbarGlassOverlay : IDisposable
         private const double RimThickness = 5;
         private LinearGradientBrush _near;
         private LinearGradientBrush _far;
-        private BitmapSource _image;
+        private LinearGradientBrush _reflection;
+        private BitmapSource _body, _image;
         private bool _leading;
 
-        internal void SetRefraction(BitmapSource image, bool leading)
+        internal void SetMaterial(BitmapSource body, BitmapSource image, bool leading)
         {
-            if (ReferenceEquals(_image, image) && _leading == leading) return;
+            if (ReferenceEquals(_body, body) && ReferenceEquals(_image, image) && _leading == leading) return;
+            _body = body;
             _image = image;
             _leading = leading;
             InvalidateVisual();
@@ -147,6 +149,11 @@ internal sealed class TaskbarGlassOverlay : IDisposable
             var white = Colors.White;
             var blue = Color.FromRgb(165, 218, 249);
             var shadow = Color.FromRgb(16, 30, 44);
+            _reflection = CreateBrush(axis,
+                new GradientStop(Palette.WithAlpha(white, light ? (byte)37 : (byte)27), 0),
+                new GradientStop(Palette.WithAlpha(white, 7), .32),
+                new GradientStop(Palette.WithAlpha(shadow, light ? (byte)10 : (byte)20), .76),
+                new GradientStop(Palette.WithAlpha(white, 15), 1));
             _near = CreateBrush(axis,
                 new GradientStop(Palette.WithAlpha(shadow, light ? (byte)15 : (byte)32), 0),
                 new GradientStop(Palette.WithAlpha(white, light ? (byte)150 : (byte)128), .16),
@@ -175,6 +182,10 @@ internal sealed class TaskbarGlassOverlay : IDisposable
             double rim = Math.Min(RimThickness, (vertical ? size.Width : size.Height) / 2);
             if (_near == null || rim <= 0) return;
 
+            var surface = new Rect(size);
+            if (_body != null) drawingContext.DrawImage(_body, surface);
+            drawingContext.DrawRectangle(_reflection, null, surface);
+
             if (_image != null)
             {
                 // Source and target are already aligned in physical monitor pixels.
@@ -187,7 +198,7 @@ internal sealed class TaskbarGlassOverlay : IDisposable
                 drawingContext.DrawImage(_image, lens);
             }
 
-            // Draw the two long bevels over the lens. The center has no paint.
+            // Draw the narrow bevels last.
             var near = vertical ? new Rect(0, 0, rim, size.Height) : new Rect(0, 0, size.Width, rim);
             var far = vertical ? new Rect(size.Width - rim, 0, rim, size.Height)
                 : new Rect(0, size.Height - rim, size.Width, rim);

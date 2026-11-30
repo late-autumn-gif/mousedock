@@ -457,6 +457,9 @@ namespace MouseDock
             menu.Items.Add(picker);
             menu.Items.Add(new WinForms.ToolStripSeparator());
             menu.Items.Add(CreateTrayAppearanceMenu());
+            var glass = new WinForms.ToolStripMenuItem("玻璃任务栏") { Checked = Settings.TaskbarGlassOverlay };
+            glass.Click += (_, _) => SetTaskbarGlassOverlay(!Settings.TaskbarGlassOverlay);
+            menu.Items.Add(glass);
             var pin = new WinForms.ToolStripMenuItem("始终置顶");
             pin.Click += (_, _) => { Settings.AlwaysOnTop = !Settings.AlwaysOnTop; ApplyWindowBehavior(); SaveSettings(); SettingsView?.Reload(); };
             menu.Items.Add(pin);
@@ -477,6 +480,7 @@ namespace MouseDock
             {
                 _trayClickTimer?.Stop();
                 picker.Refresh(Theme, Settings.SurfaceMode);
+                glass.Checked = Settings.TaskbarGlassOverlay;
                 pin.Checked = Settings.AlwaysOnTop;
                 through.Checked = Settings.ClickThrough;
                 TrayMenuRenderer.Apply(menu, Theme);
@@ -870,18 +874,6 @@ namespace MouseDock
             if (Settings.TaskbarGlassOverlay == enabled) return;
             Settings.TaskbarGlassOverlay = enabled;
             UpdateTaskbarGlassOverlay();
-            Taskbar?.UpdateDevices();
-            UpdateTaskbarOverflow();
-            SaveSettings();
-            SettingsView?.SyncTaskbarGlass();
-        }
-
-        internal static void SetTaskbarGlass(bool enabled)
-        {
-            if (Settings.TaskbarGlass == enabled) return;
-            Settings.TaskbarGlass = enabled;
-            Taskbar?.UpdateDevices();
-            UpdateTaskbarOverflow();
             SaveSettings();
             SettingsView?.SyncTaskbarGlass();
         }
@@ -927,26 +919,14 @@ namespace MouseDock
             AddSurfaceChoices(menu.Items);
             menu.Items.Add(new Separator());
             menu.Items.Add(CreateAppearanceMenu());
-            if (owner is TaskbarWindow)
+            var overlay = new MenuItem
             {
-                var overlay = new MenuItem
-                {
-                    Header = "玻璃任务栏",
-                    IsCheckable = true,
-                    IsChecked = Settings.TaskbarGlassOverlay
-                };
-                overlay.Click += (_, _) => SetTaskbarGlassOverlay(overlay.IsChecked);
-                menu.Items.Add(overlay);
-                var glass = new MenuItem
-                {
-                    Header = "玻璃任务栏电量",
-                    IsEnabled = Settings.TaskbarGlassOverlay,
-                    IsCheckable = true,
-                    IsChecked = Settings.TaskbarGlass
-                };
-                glass.Click += (_, _) => SetTaskbarGlass(glass.IsChecked);
-                menu.Items.Add(glass);
-            }
+                Header = "玻璃任务栏",
+                IsCheckable = true,
+                IsChecked = Settings.TaskbarGlassOverlay
+            };
+            overlay.Click += (_, _) => SetTaskbarGlassOverlay(overlay.IsChecked);
+            menu.Items.Add(overlay);
             if (owner is DockWindow dock)
             {
                 menu.Items.Add(dock.CreateWallpaperMenu());

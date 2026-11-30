@@ -316,6 +316,8 @@
                                 <Button x:Name="SurfaceEdge" Content="屏幕右侧" Tag="edge"/>
                                 <Button x:Name="SurfacePet" Content="桌宠" Tag="pet"/>
                             </UniformGrid>
+                            <CheckBox x:Name="TaskbarGlassOverlayBox" Content="玻璃任务栏" Margin="4,10,0,0"
+                                      Click="OnTaskbarGlassOverlayClick" ToolTip="独立于电量显示方式，开启整条 Windows 任务栏的玻璃背景。"/>
                             <TextBlock Text="电量环样式" FontWeight="SemiBold" Margin="0,14,0,5"/>
                             <UniformGrid Columns="2" Margin="0,0,-8,0">
                                 <RadioButton x:Name="RingContinuous" GroupName="BatteryRing" Style="{StaticResource DisplayChoice}" Checked="OnBatteryRingStyleChanged">
@@ -434,11 +436,7 @@
                                 <TextBlock x:Name="TaskbarOffsetValue" Grid.Column="2" TextAlignment="Right" Style="{StaticResource RowText}" Opacity="0.65"/>
                             </Grid>
                             <StackPanel x:Name="TaskbarStylePanel" Margin="0,14,0,0">
-                                <CheckBox x:Name="TaskbarGlassOverlayBox" Content="玻璃任务栏" Margin="0,0,0,8"
-                                          Click="OnTaskbarGlassOverlayClick" ToolTip="为整条 Windows 任务栏加上清透玻璃边缘。"/>
-                                <CheckBox x:Name="TaskbarGlassBox" Content="玻璃任务栏电量" Margin="0,0,0,8"
-                                          Click="OnTaskbarGlassClick" ToolTip="套用玻璃电量卡片。关闭后恢复所选电量样式。"/>
-                                <TextBlock Text="普通电量样式" FontWeight="SemiBold"/>
+                                <TextBlock Text="电量样式" FontWeight="SemiBold"/>
                                 <UniformGrid x:Name="TaskbarStyleChoices" Columns="2" Margin="0,8,-8,0"/>
                                 <Grid Margin="0,10,0,0">
                                     <Grid.ColumnDefinitions>
