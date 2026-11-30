@@ -892,14 +892,18 @@ internal static class AuditChecks
         long started = Environment.TickCount64;
         Poll(0);
         Poll(0);
-        WaitForRefresh(() => battery.Devices.Single().Note.Contains("2/3"));
-        Require(battery.Devices.Single() is { Level: 71, IsStale: true },
-            "The middle scheduled zero must retain the last valid percentage.");
+        for (int count = 2; count <= 4; count++)
+        {
+            WaitForRefresh(() => battery.Devices.Single().Note.Contains($"{count}/5"));
+            Require(battery.Devices.Single() is { Level: 71, IsStale: true } &&
+                Environment.TickCount64 - started >= (count - 1) * 1250,
+                "Each intermediate zero must retain the last valid percentage and respect its scheduled time.");
+        }
         WaitForRefresh(() => battery.Devices.Single().Level == 0);
         Require(Environment.TickCount64 - started >= 5000 &&
             battery.Devices.Single() is { Level: 0, IsStale: false } &&
             card.ToolTip is string zero && zero.Contains(" · 0% · "),
-            "Only the third spaced zero may update the taskbar after five seconds.");
+            "Only the fifth spaced zero may update the taskbar after five seconds.");
     }
 
     internal static void FifthMiniCell()

@@ -299,7 +299,9 @@ namespace MouseDock.Services
     {
         private readonly DispatcherTimer _timer;
         private readonly DispatcherTimer _sc580Timer;
-        private const long Sc580ConfirmationStepMs = 2500;
+        private const int Sc580ConfirmationCount = 5;
+        private const long Sc580ConfirmationWindowMs = 5000;
+        private const long Sc580ConfirmationStepMs = Sc580ConfirmationWindowMs / (Sc580ConfirmationCount - 1);
         private readonly Dictionary<string, (string Transport, string Detail, long First, int Count)> _sc580Zeros = new();
         private long _sc580NextDue;
         private IBatterySource _source;
@@ -706,27 +708,27 @@ namespace MouseDock.Services
                 incoming.Note = "SC580 零值复核读到了新的非零电量。";
                 return false;
             }
-            else if (state.Count < 3 && scanStarted - state.First >= state.Count * Sc580ConfirmationStepMs)
+            else if (state.Count < Sc580ConfirmationCount && scanStarted - state.First >= state.Count * Sc580ConfirmationStepMs)
                 state.Count++;
             _sc580Zeros[incoming.Id] = state;
 
-            if (state.Count == 3)
+            if (state.Count == Sc580ConfirmationCount)
             {
                 incoming.Level = 0;
-                incoming.Note = "SC580 经过至少 5 秒的三轮读取确认 0%。";
+                incoming.Note = $"SC580 经过至少 {Sc580ConfirmationWindowMs / 1000} 秒的 {Sc580ConfirmationCount} 轮读取确认 0%。";
                 return true;
             }
 
             incoming.Level = -1;
             incoming.Charging = incoming.ChargeFull = false;
-            incoming.Note = $"SC580 的 0% 正在确认（{state.Count}/3）。";
+            incoming.Note = $"SC580 的 0% 正在确认（{state.Count}/{Sc580ConfirmationCount}）。";
             return false;
         }
 
         private void ScheduleSc580Confirmation()
         {
             _sc580Timer.Stop();
-            _sc580NextDue = _sc580Zeros.Values.Where(state => state.Count < 3)
+            _sc580NextDue = _sc580Zeros.Values.Where(state => state.Count < Sc580ConfirmationCount)
                 .Select(state => state.First + state.Count * Sc580ConfirmationStepMs).DefaultIfEmpty().Min();
             if (_sc580NextDue == 0) return;
             _sc580Timer.Interval = TimeSpan.FromMilliseconds(Math.Max(1, _sc580NextDue - Environment.TickCount64));
