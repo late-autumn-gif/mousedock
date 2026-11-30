@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Windows;
 using System.Windows.Media;
+using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using MouseDock.Services;
 
@@ -11,13 +12,21 @@ namespace MouseDock.Views;
 internal sealed class TaskbarGlassOverlay : IDisposable
 {
     private readonly Dictionary<IntPtr, GlassWindow> _windows = new();
-    private readonly DispatcherTimer _timer;
+    private readonly DispatcherTimer _timer, _frames;
     private readonly TaskbarChangeMonitor _monitor;
 
     internal TaskbarGlassOverlay(Dispatcher dispatcher)
     {
         _timer = new DispatcherTimer(TimeSpan.FromMilliseconds(500), DispatcherPriority.Background,
             (_, _) => Refresh(), dispatcher);
+        _frames = new DispatcherTimer(DispatcherPriority.Background, dispatcher)
+        {
+            Interval = TimeSpan.FromMilliseconds(100)
+        };
+        _frames.Tick += (_, _) =>
+        {
+            foreach (var window in _windows.Values) window.RefreshRefraction();
+        };
         _monitor = new TaskbarChangeMonitor(dispatcher, Refresh);
         Refresh();
     }
@@ -42,11 +51,13 @@ internal sealed class TaskbarGlassOverlay : IDisposable
             }
             window.Update(host, bounds, light);
         }
+        _frames.IsEnabled = _windows.Values.Any(window => window.Opacity == 1);
     }
 
     public void Dispose()
     {
         _timer.Stop();
+        _frames.Stop();
         _monitor.Dispose();
         foreach (var window in _windows.Values)
             if (window.IsLoaded) window.Close();
@@ -56,6 +67,8 @@ internal sealed class TaskbarGlassOverlay : IDisposable
     private sealed class GlassWindow : Window
     {
         private readonly GlassRim _glass = new();
+        private readonly TaskbarGlassRefraction _refraction = new();
+        private Rect _bounds, _screen;
         private (bool Light, bool Vertical)? _appearance;
 
         internal GlassWindow()
@@ -74,6 +87,7 @@ internal sealed class TaskbarGlassOverlay : IDisposable
             Opacity = 0;
             Content = _glass;
             SourceInitialized += (_, _) => TaskbarAnchor.Configure(this, clickThrough: true);
+            Closed += (_, _) => _refraction.Dispose();
         }
 
         internal void Update(IntPtr host, Rect bounds, bool light)
@@ -86,10 +100,28 @@ internal sealed class TaskbarGlassOverlay : IDisposable
                 _appearance = appearance;
             }
 
+            _bounds = bounds;
+            var screen = System.Windows.Forms.Screen.FromHandle(host).Bounds;
+            _screen = new Rect(screen.X, screen.Y, screen.Width, screen.Height);
             TaskbarAnchor.Move(this, bounds);
             bool visible = !SystemParameters.HighContrast &&
                 TaskbarAnchor.EnsureOrder(this, false, false, bounds, host);
-            if (Opacity != (visible ? 1 : 0)) Opacity = visible ? 1 : 0;
+            if (Opacity == (visible ? 1 : 0)) return;
+            Opacity = visible ? 1 : 0;
+            if (visible) RefreshRefraction();
+            else
+            {
+                _refraction.Dispose();
+                _glass.SetRefraction(null, false);
+            }
+        }
+
+        internal void RefreshRefraction()
+        {
+            if (Opacity != 1) return;
+            double dpi = VisualTreeHelper.GetDpi(this).DpiScaleX;
+            var image = _refraction.Update(_bounds, _screen, dpi, out bool leading);
+            _glass.SetRefraction(image, leading);
         }
     }
 
@@ -98,6 +130,16 @@ internal sealed class TaskbarGlassOverlay : IDisposable
         private const double RimThickness = 5;
         private LinearGradientBrush _near;
         private LinearGradientBrush _far;
+        private BitmapSource _image;
+        private bool _leading;
+
+        internal void SetRefraction(BitmapSource image, bool leading)
+        {
+            if (ReferenceEquals(_image, image) && _leading == leading) return;
+            _image = image;
+            _leading = leading;
+            InvalidateVisual();
+        }
 
         internal void SetAppearance(bool light, bool vertical)
         {
@@ -133,7 +175,19 @@ internal sealed class TaskbarGlassOverlay : IDisposable
             double rim = Math.Min(RimThickness, (vertical ? size.Width : size.Height) / 2);
             if (_near == null || rim <= 0) return;
 
-            // Draw only the two long bevels. The center has no paint.
+            if (_image != null)
+            {
+                // Source and target are already aligned in physical monitor pixels.
+                var dpi = VisualTreeHelper.GetDpi(this);
+                double width = _image.PixelWidth / dpi.DpiScaleX;
+                double height = _image.PixelHeight / dpi.DpiScaleY;
+                var lens = vertical
+                    ? new Rect(_leading ? 0 : size.Width - width, 0, width, size.Height)
+                    : new Rect(0, _leading ? 0 : size.Height - height, size.Width, height);
+                drawingContext.DrawImage(_image, lens);
+            }
+
+            // Draw the two long bevels over the lens. The center has no paint.
             var near = vertical ? new Rect(0, 0, rim, size.Height) : new Rect(0, 0, size.Width, rim);
             var far = vertical ? new Rect(size.Width - rim, 0, rim, size.Height)
                 : new Rect(0, size.Height - rim, size.Width, rim);

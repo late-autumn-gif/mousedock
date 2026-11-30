@@ -27,6 +27,29 @@ internal static class TaskbarEmbeddingChecks
 
     internal static void GlassOverlay()
     {
+        // A striped input lets the test distinguish displaced pixels from an edge tint.
+        const int length = 16, depth = 12, lens = 8;
+        foreach (bool verticalSource in new[] { false, true })
+        foreach (bool leading in new[] { false, true })
+        {
+            var input = new byte[length * depth * 4];
+            var output = new byte[length * lens * 4];
+            for (int across = 0; across < depth; across++)
+                for (int along = 0; along < length; along++)
+                {
+                    int offset = 4 * (verticalSource ? along * depth + across : across * length + along);
+                    byte value = (byte)((leading ? depth - 1 - across : across) * 20);
+                    input[offset] = input[offset + 1] = input[offset + 2] = value;
+                }
+            TaskbarGlassRefraction.BendPixels(input, output, length, depth, lens, verticalSource, leading);
+            int Pixel(int row) => 4 * (verticalSource
+                ? 5 * lens + (leading ? row : lens - 1 - row)
+                : (leading ? row : lens - 1 - row) * length + 5);
+            int edge = Pixel(0);
+            Require(output[edge + 3] > 0 && output[edge + 1] > output[edge] && output[edge] > 0 &&
+                output[Pixel(lens - 1) + 3] == 0, "Glass must displace and disperse sample pixels with a clear inner edge.");
+        }
+
         var bars = TaskbarAnchor.VisibleTaskbars();
         Require(bars.Count > 0, "The glass check requires a visible native taskbar.");
         var bounds = bars[FindWindow("Shell_TrayWnd", null)];
@@ -63,6 +86,13 @@ internal static class TaskbarEmbeddingChecks
             Require(Alpha(center, span / 2) == 0 &&
                 Alpha(center, 1) > 0 && Alpha(center, span - 2) > 0,
                 "Clear glass must leave the center unpainted and draw both bevels.");
+            var monitor = System.Windows.Forms.Screen.FromHandle(FindWindow("Shell_TrayWnd", null)).Bounds;
+            bool leadingEdge = vertical ? bounds.Left + bounds.Width / 2 > monitor.Left + monitor.Width / 2
+                : bounds.Top + bounds.Height / 2 > monitor.Top + monitor.Height / 2;
+            int insideBevel = (int)Math.Ceiling(7 * (vertical ? dpi.DpiScaleX : dpi.DpiScaleY));
+            if (insideBevel < span / 3 - 1)
+                Require(Alpha(center, leadingEdge ? insideBevel : span - 1 - insideBevel) > 0,
+                    "The real desktop sample must extend into the lens beyond the painted highlights.");
             if (Environment.GetEnvironmentVariable("MOUSEDOCK_FULL_GLASS_PREVIEW") is { Length: > 0 } path)
             {
                 using var bitmap = new System.Drawing.Bitmap((int)bounds.Width, (int)bounds.Height);
