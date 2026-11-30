@@ -46,6 +46,11 @@ internal static class Program
             return RuntimeAuditChecks.RunUpdateFixture(marker, args.Contains("--wait-for-update"));
         if (args.Contains("--taskbar-host-fixture"))
             return TaskbarEmbeddingChecks.RunHostFixture();
+        if (args is ["--taskbar-native-composition"])
+        {
+            TaskbarEmbeddingChecks.NativeComposition();
+            return 0;
+        }
         if (args.Contains("--audit"))
         {
             SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext());
@@ -204,6 +209,7 @@ internal static class Program
             ("Bluetooth late results respect changed recognition preferences", BluetoothStageChecks.PreferenceChanges),
             ("Taskbar uses native attachment or the Windows 11 overlay", TaskbarEmbeddingChecks.AttachedToTaskbar),
             ("Taskbar persistent topmost follows the saved window preference", TaskbarEmbeddingChecks.TopmostPreference),
+            ("Taskbar restores a topmost battery strip covered by the shell", TaskbarEmbeddingChecks.RestoreTopmostOrder),
             ("Embedded taskbar follows its parent without refresh", TaskbarEmbeddingChecks.FollowsParentWithoutRefresh),
             ("Taskbar retains visible alpha composition", TaskbarEmbeddingChecks.TransparentComposition),
             ("Taskbar recovers after its native host is destroyed", TaskbarEmbeddingChecks.HostLossRecovery),

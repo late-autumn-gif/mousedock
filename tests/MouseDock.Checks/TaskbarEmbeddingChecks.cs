@@ -14,12 +14,17 @@ internal static class TaskbarEmbeddingChecks
     [DllImport("user32.dll", CharSet = CharSet.Unicode)]
     private static extern IntPtr FindWindow(string className, string? title);
     [DllImport("user32.dll")] private static extern IntPtr GetParent(IntPtr window);
+    [DllImport("user32.dll")] private static extern IntPtr GetWindow(IntPtr window, uint command);
     [DllImport("user32.dll")] private static extern int GetWindowLong(IntPtr window, int index);
     [DllImport("user32.dll")] private static extern bool GetWindowRect(IntPtr window, out NativeRect rect);
+    [DllImport("user32.dll")] private static extern IntPtr SetThreadDpiAwarenessContext(IntPtr context);
+    [DllImport("user32.dll")] private static extern IntPtr WindowFromPoint(NativePoint point);
     [DllImport("user32.dll")] private static extern bool IsWindowVisible(IntPtr window);
     [DllImport("user32.dll")] private static extern bool SetWindowPos(IntPtr window, IntPtr after, int x, int y, int width, int height, uint flags);
     [StructLayout(LayoutKind.Sequential)]
     private struct NativeRect { public int Left, Top, Right, Bottom; }
+    [StructLayout(LayoutKind.Sequential)]
+    private struct NativePoint { public int X, Y; }
 
     internal static void AttachedToTaskbar()
     {
@@ -84,13 +89,27 @@ internal static class TaskbarEmbeddingChecks
         finally { strip.Close(); parent.Close(); }
     }
 
-    internal static void TransparentComposition()
+    internal static void NativeComposition()
+    {
+        var previous = SetThreadDpiAwarenessContext(new IntPtr(-4)); // Per-monitor V2
+        Require(previous != IntPtr.Zero, "Could not match the taskbar's DPI awareness.");
+        try
+        {
+            CheckComposition(requireNative: true);
+            CheckTopmostPreference(requireNative: true);
+        }
+        finally { SetThreadDpiAwarenessContext(previous); }
+    }
+
+    internal static void TransparentComposition() => CheckComposition(requireNative: false);
+
+    private static void CheckComposition(bool requireNative)
     {
         // Capture actual desktop pixels from the native child or the top-level overlay.
         IntPtr taskbar = FindWindow("Shell_TrayWnd", null);
         Require(taskbar != IntPtr.Zero, "A Windows taskbar is required.");
         GetWindowRect(taskbar, out var bar);
-        var target = new Rect(bar.Left + 320, bar.Top + 4, 120, 36);
+        var target = new Rect(bar.Left + 200, bar.Top + 4, 120, 36);
         Pump(150);
         using var before = Capture(target);
         var strip = new Window { Width = 80, Height = 40, WindowStyle = WindowStyle.None,
@@ -102,10 +121,12 @@ internal static class TaskbarEmbeddingChecks
             strip.Show();
             var type = typeof(AppSettings).Assembly.GetType("MouseDock.Services.TaskbarAnchor")!;
             bool attached = (bool)type.GetMethod("Attach")!.Invoke(null, [strip, taskbar])!;
-            Require(attached || Environment.OSVersion.Version.Build >= 22000, "Attachment failed on the classic taskbar.");
+            Require(attached || (!requireNative && Environment.OSVersion.Version.Build >= 22000),
+                "The taskbar strip did not become an Explorer child window.");
             type.GetMethod("Move")!.Invoke(null, [strip, target]);
             type.GetMethod("EnsureOrder")!.Invoke(null, [strip, attached, false, target]);
             int ink = 0, clear = 0;
+            NativePoint painted = default;
             long deadline = Environment.TickCount64 + 3000;
             do
             {
@@ -118,18 +139,27 @@ internal static class TaskbarEmbeddingChecks
                         var a = after.GetPixel(x, y);
                         var b = before.GetPixel(x, y);
                         int delta = Math.Abs(a.R - b.R) + Math.Abs(a.G - b.G) + Math.Abs(a.B - b.B);
-                        if (x >= 30 && x < 90 && a.G > a.R + 60 && a.G > a.B + 25 && delta > 45) ink++;
+                        if (x >= 30 && x < 90 && a.G > a.R + 60 && a.G > a.B + 25 && delta > 45)
+                        {
+                            ink++;
+                            painted = new NativePoint { X = (int)target.X + x, Y = (int)target.Y + y };
+                        }
                         if (delta < 36 && (x < 20 || x >= 100)) clear++;
                     }
             } while ((ink <= 30 || clear <= 100) && Environment.TickCount64 < deadline);
             Console.WriteLine($"Taskbar composition: native child={attached}, painted pixels={ink}, transparent pixels={clear}.");
             Require(ink > 30, "The layered window is blank: the ring and glyph never reached the compositor.");
             Require(clear > 100, "The unpainted strip background obscured the native taskbar pixels.");
+            if (requireNative)
+                Require(WindowFromPoint(painted) == new WindowInteropHelper(strip).Handle,
+                    "A painted battery pixel does not receive mouse input.");
         }
         finally { strip.Close(); }
     }
 
-    internal static void TopmostPreference()
+    internal static void TopmostPreference() => CheckTopmostPreference(requireNative: false);
+
+    private static void CheckTopmostPreference(bool requireNative)
     {
         using var fixture = new Fixture();
         var window = fixture.Window;
@@ -137,10 +167,17 @@ internal static class TaskbarEmbeddingChecks
         Require(!settings.AlwaysOnTop && !window.Topmost, "A new profile requested persistent topmost.");
         window.Show();
         var handle = new WindowInteropHelper(window).Handle;
+        var parent = GetParent(handle);
+        Require(!requireNative || parent == FindWindow("Shell_TrayWnd", null),
+            "The production taskbar window did not enter native mode.");
         settings.AlwaysOnTop = true;
         window.ApplyTopmostPreference();
-        Require(window.Topmost && GetParent(handle) == IntPtr.Zero && (GetWindowLong(handle, -20) & 8) != 0,
-            "Enabling topmost did not promote the actual taskbar window.");
+        if (parent != IntPtr.Zero)
+            Require(GetParent(handle) == parent && !window.Topmost && (GetWindowLong(handle, -20) & 8) == 0,
+                "The global topmost preference pulled the battery strip out of its Explorer parent.");
+        else
+            Require(window.Topmost && GetParent(handle) == IntPtr.Zero && (GetWindowLong(handle, -20) & 8) != 0,
+                "The floating fallback did not honor the global topmost preference.");
         settings.AlwaysOnTop = false;
         window.ApplyTopmostPreference();
         Require(!window.Topmost, "Disabling topmost retained the WPF override.");
@@ -159,6 +196,36 @@ internal static class TaskbarEmbeddingChecks
                 "Foreground coverage did not distinguish the battery area from the shell.");
         }
         finally { overlay.Close(); }
+    }
+
+    internal static void RestoreTopmostOrder()
+    {
+        var window = new Window { Topmost = true, ShowActivated = false, ShowInTaskbar = false,
+            Width = 80, Height = 40, Left = -2000, Top = 80 };
+        window.Show();
+        var handle = new WindowInteropHelper(window).Handle;
+        var shell = new Window { Topmost = true, ShowActivated = false, ShowInTaskbar = false,
+            Width = 100, Height = 40, Left = -2000, Top = 0 };
+        try
+        {
+            shell.Show();
+            var taskbar = new WindowInteropHelper(shell).Handle;
+
+            bool TaskbarIsAbove()
+            {
+                for (var above = GetWindow(handle, 3); above != IntPtr.Zero; above = GetWindow(above, 3))
+                    if (above == taskbar) return true;
+                return false;
+            }
+
+            Require(SetWindowPos(handle, taskbar, 0, 0, 0, 0, 0x0213) && TaskbarIsAbove() &&
+                (GetWindowLong(handle, -20) & 8) != 0,
+                "The fixture did not put the still-topmost battery strip beneath the taskbar.");
+            Require(TaskbarAnchor.EnsureOrder(window, false, true, new Rect(0, 0, 80, 40), taskbar) &&
+                !TaskbarIsAbove() && (GetWindowLong(handle, -20) & 8) != 0,
+                "The battery strip disappeared beneath the taskbar despite remaining topmost.");
+        }
+        finally { shell.Close(); window.Close(); }
     }
 
     [DllImport("user32.dll")] private static extern IntPtr GetDC(IntPtr window);
