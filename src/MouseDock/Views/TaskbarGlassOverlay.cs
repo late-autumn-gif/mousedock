@@ -68,6 +68,9 @@ internal sealed class TaskbarGlassOverlay : IDisposable
     {
         private readonly GlassRim _glass = new();
         private readonly TaskbarGlassRefraction _refraction = new();
+        private readonly TaskbarGlassIcons _icons = new();
+        private IntPtr _host;
+        private BitmapSource _iconFrame;
         private Rect _bounds, _screen;
         private (bool Light, bool Vertical)? _appearance;
 
@@ -100,6 +103,8 @@ internal sealed class TaskbarGlassOverlay : IDisposable
                 _appearance = appearance;
             }
 
+            if (_bounds != bounds || _host != host) _iconFrame = null;
+            _host = host;
             _bounds = bounds;
             var screen = System.Windows.Forms.Screen.FromHandle(host).Bounds;
             _screen = new Rect(screen.X, screen.Y, screen.Width, screen.Height);
@@ -112,7 +117,8 @@ internal sealed class TaskbarGlassOverlay : IDisposable
             else
             {
                 _refraction.Dispose();
-                _glass.SetMaterial(null, null, false);
+                _iconFrame = null;
+                _glass.SetMaterial(null, null, false, null);
             }
         }
 
@@ -121,7 +127,8 @@ internal sealed class TaskbarGlassOverlay : IDisposable
             if (Opacity != 1) return;
             double dpi = VisualTreeHelper.GetDpi(this).DpiScaleX;
             var (body, lens) = _refraction.Update(_bounds, _screen, dpi, out bool leading);
-            _glass.SetMaterial(body, lens, leading);
+            _iconFrame = _icons.Refresh(_host, _bounds, dpi, _iconFrame);
+            _glass.SetMaterial(body, lens, leading, _iconFrame);
         }
     }
 
@@ -131,15 +138,16 @@ internal sealed class TaskbarGlassOverlay : IDisposable
         private LinearGradientBrush _near;
         private LinearGradientBrush _far;
         private LinearGradientBrush _reflection;
-        private BitmapSource _body, _image;
+        private BitmapSource _body, _image, _icons;
         private bool _leading;
 
-        internal void SetMaterial(BitmapSource body, BitmapSource image, bool leading)
+        internal void SetMaterial(BitmapSource body, BitmapSource image, bool leading, BitmapSource icons)
         {
-            if (ReferenceEquals(_body, body) && ReferenceEquals(_image, image) && _leading == leading) return;
+            if (ReferenceEquals(_body, body) && ReferenceEquals(_image, image) && _leading == leading && ReferenceEquals(_icons, icons)) return;
             _body = body;
             _image = image;
             _leading = leading;
+            _icons = icons;
             InvalidateVisual();
         }
 
@@ -204,6 +212,7 @@ internal sealed class TaskbarGlassOverlay : IDisposable
                 : new Rect(0, size.Height - rim, size.Width, rim);
             drawingContext.DrawRectangle(_near, null, near);
             drawingContext.DrawRectangle(_far, null, far);
+            if (_icons != null) drawingContext.DrawImage(_icons, surface);
         }
     }
 }

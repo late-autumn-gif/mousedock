@@ -60,10 +60,15 @@ internal static class TaskbarEmbeddingChecks
         var point = new NativePoint { X = (int)(bounds.Left + bounds.Width * .15), Y = (int)(bounds.Top + bounds.Height * .5) };
         var target = WindowFromPoint(point);
         const string title = "MouseDock 玻璃任务栏";
+        HwndSource? FixtureWindow() => PresentationSource.CurrentSources.OfType<HwndSource>()
+            .FirstOrDefault(source => source.RootVisual is Window { Title: title } &&
+                GetWindowRect(source.Handle, out var r) &&
+                new Rect(r.Left, r.Top, r.Right - r.Left, r.Bottom - r.Top) == bounds);
+
         using (var overlay = new TaskbarGlassOverlay(Dispatcher.CurrentDispatcher))
         {
-            Pump(180);
-            var handle = FindWindow(null!, title);
+            Pump(850);
+            var handle = FixtureWindow()?.Handle ?? IntPtr.Zero;
             Require(handle != IntPtr.Zero && GetWindowRect(handle, out var rect) &&
                 new Rect(rect.Left, rect.Top, rect.Right - rect.Left, rect.Bottom - rect.Top) == bounds,
                 "Glass must cover the full native taskbar bounds.");
@@ -85,7 +90,19 @@ internal static class TaskbarEmbeddingChecks
                     : new Int32Rect(length, cross, 1, 1), sample, 4, 0);
                 return sample[3];
             }
-            int center = vertical ? height / 2 : width / 2;
+            int center = (int)((vertical ? height : width) * .15);
+            var iconBoxes = TaskbarLayoutReader.GlassIconBounds(FindWindow("Shell_TrayWnd", null), bounds, dpi.DpiScaleX);
+            int drawn = iconBoxes.Count(box =>
+            {
+                int x = (int)(box.X - bounds.X), y = (int)(box.Y - bounds.Y);
+                for (int dy = 0; dy < (int)box.Height; dy++)
+                for (int dx = 0; dx < (int)box.Width; dx++)
+                    if ((vertical ? Alpha(y + dy, x + dx) : Alpha(x + dx, y + dy)) >= 225) return true;
+                return false;
+            });
+            Console.WriteLine($"Glass icon silhouettes: {drawn}/{iconBoxes.Length} candidates.");
+            Require(iconBoxes.Length > 0 && drawn > 0,
+                "Native app and tray icon silhouettes must appear in the material overlay.");
             int span = vertical ? width : height;
             byte bodyAlpha = Alpha(center, span / 2);
             Require(bodyAlpha is >= 70 and <= 130 &&
@@ -106,7 +123,7 @@ internal static class TaskbarEmbeddingChecks
                 bitmap.Save(path, System.Drawing.Imaging.ImageFormat.Png);
             }
         }
-        Require(FindWindow(null!, title) == IntPtr.Zero, "Disabling glass must remove the coverage window.");
+        Require(FixtureWindow() == null, "Disabling glass must remove the coverage window.");
     }
 
     internal static void AttachedToTaskbar()

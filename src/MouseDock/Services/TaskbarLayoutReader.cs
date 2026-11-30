@@ -101,6 +101,15 @@ internal sealed class TaskbarLayoutReader : IDisposable
         var host = FindWindow("Shell_TrayWnd", null);
         if (host == IntPtr.Zero || !TaskbarAnchor.TryGet(out var bounds, out uint edge, out _)) return null;
         GetWindowThreadProcessId(host, out uint processId);
+        var layout = Build(bounds, edge, ReadElements(host));
+        if (layout == null || !TaskbarAnchor.TryGet(out var current, out uint currentEdge, out _) ||
+            current != bounds || currentEdge != edge || host != FindWindow("Shell_TrayWnd", null))
+            return null;
+        return new Reading(host, processId, layout with { CapturedUtc = started });
+    }
+
+    private static TaskbarElement[] ReadElements(IntPtr host)
+    {
         var root = AutomationElement.FromHandle(host);
         var cache = new CacheRequest { AutomationElementMode = AutomationElementMode.None, TreeScope = TreeScope.Element };
         foreach (var property in new[] { AutomationElement.BoundingRectangleProperty, AutomationElement.ClassNameProperty,
@@ -122,11 +131,30 @@ internal sealed class TaskbarLayoutReader : IDisposable
                 items.Add(new TaskbarElement(info.BoundingRectangle, info.ClassName, info.AutomationId,
                     info.ControlType == ControlType.Button, info.IsOffscreen, info.ProcessId));
             }
-        var layout = Build(bounds, edge, items.ToArray());
-        if (layout == null || !TaskbarAnchor.TryGet(out var current, out uint currentEdge, out _) ||
-            current != bounds || currentEdge != edge || host != FindWindow("Shell_TrayWnd", null))
-            return null;
-        return new Reading(host, processId, layout with { CapturedUtc = started });
+        return items.ToArray();
+    }
+
+    internal static Rect[] GlassIconBounds(IntPtr host, Rect bar, double dpi)
+    {
+        bool vertical = bar.Height > bar.Width;
+        return ReadElements(host)
+            .Where(item => !item.Offscreen && item.ProcessId != Environment.ProcessId &&
+                (item.Button || item.Id is "SystemTrayIcon" or "NotifyItemIcon" or "StartButton"
+                    or "SearchButton" or "TaskViewButton") &&
+                item.ClassName is not ("TrayNotifyWnd" or "SystemTray.ShowDesktopButton") &&
+                !item.Bounds.IsEmpty && bar.Contains(item.Bounds))
+            .Where(item => (vertical ? item.Bounds.Height : item.Bounds.Width) <= 56 * dpi ||
+                (!vertical && (item.Id ?? "").StartsWith("Appid:", StringComparison.Ordinal)))
+            .Select(item =>
+            {
+                var box = item.Bounds;
+                bool hasCompactGlyph = (item.ClassName ?? "").StartsWith("SystemTray.", StringComparison.Ordinal);
+                double glyph = (hasCompactGlyph ? 23 : 31) * dpi;
+                double width = Math.Min(box.Width, glyph), height = Math.Min(box.Height, glyph);
+                double left = box.Width > 56 * dpi ? box.X + 6 * dpi : box.X + (box.Width - width) / 2;
+                return new Rect(Math.Floor(left),
+                    Math.Floor(box.Y + (box.Height - height) / 2), Math.Floor(width), Math.Floor(height));
+            }).Distinct().ToArray();
     }
 
     internal static TaskbarLayoutSnapshot Build(Rect bounds, uint edge, TaskbarElement[] elements)
