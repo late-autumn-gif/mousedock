@@ -199,7 +199,18 @@ namespace MouseDock.Services
             if (overlap.IsEmpty || overlap.Width <= 0 || overlap.Height <= 0) return false;
             var name = new StringBuilder(128);
             GetClassName(foreground, name, name.Capacity);
-            return name.ToString() is not ("Progman" or "WorkerW");
+            if (name.ToString() is "Progman" or "WorkerW") return false;
+            if (taskbar == IntPtr.Zero) return true;
+
+            // A foreground window can overlap the taskbar geometrically while sitting behind it.
+            // Bound the walk because Explorer and other windows can change order concurrently.
+            var above = taskbar;
+            for (int i = 0; i < 256 && above != IntPtr.Zero; i++)
+            {
+                above = GetWindow(above, 3); // GW_HWNDPREV
+                if (above == foreground) return true;
+            }
+            return false;
         }
 
         public static bool EnsureOrder(Window window, bool attached, bool alwaysOnTop, Rect placement)

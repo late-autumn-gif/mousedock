@@ -161,6 +161,31 @@ internal static class TaskbarEmbeddingChecks
         finally { overlay.Close(); }
     }
 
+    internal static void ForegroundLayer()
+    {
+        var taskbar = new Window { Width = 180, Height = 100, Left = -1800, Top = 100,
+            ShowActivated = false, ShowInTaskbar = false };
+        var foreground = new Window { Width = 180, Height = 100, Left = -1800, Top = 100,
+            ShowActivated = false, ShowInTaskbar = false };
+        try
+        {
+            foreground.Show();
+            taskbar.Show();
+            var bar = new WindowInteropHelper(taskbar).Handle;
+            var front = new WindowInteropHelper(foreground).Handle;
+            GetWindowRect(front, out var rect);
+            var placement = new Rect(rect.Left + 35, rect.Top + 35, 20, 20);
+            const uint orderOnly = 0x0013; // SWP_NOACTIVATE | SWP_NOSIZE | SWP_NOMOVE
+            Require(SetWindowPos(front, bar, 0, 0, 0, 0, orderOnly), "Could not place the foreground fixture behind the taskbar.");
+            Require(!TaskbarAnchor.ForegroundCoversPlacement(front, IntPtr.Zero, bar, placement),
+                "A foreground rectangle behind the taskbar must not hide its battery strip.");
+            Require(SetWindowPos(bar, front, 0, 0, 0, 0, orderOnly), "Could not lower the taskbar fixture.");
+            Require(TaskbarAnchor.ForegroundCoversPlacement(front, IntPtr.Zero, bar, placement),
+                "A foreground window above the taskbar still covers the intersecting battery placement.");
+        }
+        finally { taskbar.Close(); foreground.Close(); }
+    }
+
     [DllImport("user32.dll")] private static extern IntPtr GetDC(IntPtr window);
     [DllImport("user32.dll")] private static extern int ReleaseDC(IntPtr window, IntPtr dc);
     [DllImport("gdi32.dll", SetLastError = true)] private static extern bool BitBlt(IntPtr dest, int x, int y, int width, int height, IntPtr src, int sx, int sy, uint operation);
