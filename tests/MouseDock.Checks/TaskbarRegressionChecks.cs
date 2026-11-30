@@ -1,6 +1,8 @@
 ﻿using System;
 using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Media;
+using System.Windows.Media.Imaging;
 using MouseDock.Controls;
 using MouseDock.Models;
 
@@ -13,6 +15,68 @@ using MouseDock.Models;
 /// </summary>
 internal static class TaskbarRegressionChecks
 {
+    internal static void Glass()
+    {
+        var device = new DeviceInfo { Name = "Mouse", Kind = DeviceKind.Mouse, Level = 78 };
+        var settings = new AppSettings { TaskbarStyle = "pill" };
+        TaskbarBatteryStrip Create(bool vertical, Brush ink, bool glass) =>
+            new([device], settings.TaskbarStyle, true, vertical, ink, 20, "", "", null, settings, null, taskbarGlass: glass);
+
+        Check(Create(false, Brushes.WhiteSmoke, settings.TaskbarGlass).StyleName == "pill", "Glass must be off by default.");
+        settings.TaskbarGlass = true;
+        var options = new System.Text.Json.JsonSerializerOptions
+        {
+            NumberHandling = System.Text.Json.Serialization.JsonNumberHandling.AllowNamedFloatingPointLiterals
+        };
+        var decoded = System.Text.Json.JsonSerializer.Deserialize<AppSettings>(
+            System.Text.Json.JsonSerializer.Serialize(settings.Clone(), options), options);
+        Check(decoded!.TaskbarGlass && decoded.TaskbarStyle == "pill", "Both preferences must survive copying and serialization.");
+        var canvas = new StackPanel();
+        foreach (bool light in new[] { false, true })
+        foreach (bool vertical in new[] { false, true })
+        {
+            var strip = Create(vertical, light ? Brushes.Black : Brushes.WhiteSmoke, settings.TaskbarGlass);
+            Check(strip.StyleName == "glass" && strip.DeviceCount == 1, "Glass must only replace the display style.");
+            var card = (Border)((StackPanel)strip.Child).Children[0];
+            strip.Measure(new Size(strip.Width, strip.Height));
+            strip.Arrange(new Rect(0, 0, strip.Width, strip.Height));
+            strip.UpdateLayout();
+            var number = (TextBlock)((Viewbox)((Grid)card.Child).Children[1]).Child;
+            number.GetBindingExpression(TextBlock.TextProperty).UpdateTarget();
+            Check(number.Text == "78", $"Glass must show the real reading. Actual: [{number.Text}]");
+            device.Level = -1;
+            number.GetBindingExpression(TextBlock.TextProperty).UpdateTarget();
+            Check(number.Text == "—", "An unavailable reading must stay unknown.");
+            device.Level = 78;
+            Check(card.ActualWidth == card.Width && card.ActualHeight == card.Height
+                && card.Clip == null, "Glass must fit both orientations without clipping.");
+            canvas.Children.Add(new Border
+            {
+                Background = light ? Brushes.Gainsboro : Brushes.MidnightBlue,
+                Padding = new Thickness(8), Child = strip
+            });
+        }
+        if (Environment.GetEnvironmentVariable("MOUSEDOCK_GLASS_PREVIEW") is { Length: > 0 } output)
+        {
+            canvas.Measure(new Size(160, double.PositiveInfinity));
+            canvas.Arrange(new Rect(new Size(160, canvas.DesiredSize.Height)));
+            var image = new RenderTargetBitmap(320, (int)Math.Ceiling(canvas.ActualHeight * 2), 192, 192, PixelFormats.Pbgra32);
+            image.Render(canvas);
+            var encoder = new PngBitmapEncoder();
+            encoder.Frames.Add(BitmapFrame.Create(image));
+            using var file = System.IO.File.Create(output);
+            encoder.Save(file);
+        }
+
+        settings.TaskbarGlass = false;
+        Check(Create(false, Brushes.WhiteSmoke, settings.TaskbarGlass).StyleName == "pill", "Disabling glass must recover the ordinary style.");
+
+        static void Check(bool condition, string message)
+        {
+            if (!condition) throw new InvalidOperationException(message);
+        }
+    }
+
     internal static void Run()
     {
         void Check(bool condition, string message)

@@ -8,6 +8,7 @@ using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
+using MouseDock.Controls;
 using MouseDock.Models;
 using MouseDock.Services;
 using MouseDock.Views;
@@ -386,6 +387,41 @@ internal static class TaskbarFollowChecks
             Require(!edge.IsVisible && window.IsVisible, "Manual taskbar mode left duplicate battery surfaces.");
         }
         finally { window.Close(); edge.Close(); }
+    }
+
+    internal static void GlassControls()
+    {
+        using var fixture = new Fixture();
+        fixture.Settings.TaskbarStyle = "pill";
+        var settings = new SettingsWindow();
+        var taskbar = new TaskbarWindow();
+        typeof(MouseDock.App).GetProperty("SettingsView")!.SetValue(null, settings);
+        typeof(MouseDock.App).GetProperty("Taskbar")!.SetValue(null, taskbar);
+        try
+        {
+            settings.Reload();
+            var box = (CheckBox)settings.FindName("TaskbarGlassBox");
+            TaskbarBatteryStrip Strip() => (TaskbarBatteryStrip)((Viewbox)taskbar.Content).Child;
+            MenuItem Menu() => MouseDock.App.CreateQuickMenu(taskbar).Items.OfType<MenuItem>()
+                .Single(item => Equals(item.Header, "玻璃任务栏电量"));
+            Require(box.IsChecked == false && !Menu().IsChecked && Strip().StyleName == "pill",
+                "Both entries must show glass off for an existing profile.");
+            box.IsChecked = true;
+            box.RaiseEvent(new RoutedEventArgs(CheckBox.ClickEvent));
+            var option = Menu();
+            Require(option.IsChecked && Strip().StyleName == "glass" && SettingsStore.Load().TaskbarGlass,
+                "Settings must immediately update the visible style, menu and saved preference.");
+            option.IsChecked = false;
+            option.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+            var saved = SettingsStore.Load();
+            Require(box.IsChecked == false && Strip().StyleName == "pill" && !saved.TaskbarGlass && saved.TaskbarStyle == "pill",
+                "Turning glass off in the menu must sync settings and restore the selected style.");
+        }
+        finally
+        {
+            taskbar.Close();
+            settings.Close();
+        }
     }
 
     internal static void SettingsControl()

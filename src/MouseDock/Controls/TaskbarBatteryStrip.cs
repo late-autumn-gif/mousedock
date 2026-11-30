@@ -65,11 +65,11 @@ public sealed class TaskbarBatteryStrip : Border
 
     public TaskbarBatteryStrip(IEnumerable<DeviceInfo> devices, string style, bool showNumber,
         bool vertical, Brush foreground, int lowThreshold, string textColor, string batteryColor, Brush themeAccent,
-        AppSettings appearance, ThemePreset theme, bool screenEdge = false)
+        AppSettings appearance, ThemePreset theme, bool screenEdge = false, bool taskbarGlass = false)
     {
-        StyleName = NormalizeStyle(style);
+        StyleName = taskbarGlass ? "glass" : NormalizeStyle(style);
         bool panel = StyleName == "panel";
-        bool card = StyleName == "card";
+        bool card = StyleName is "card" or "glass";
         bool multi = StyleName == "multi";
         appearance ??= new AppSettings();
         bool useEdgeColor = screenEdge && ScreenEdgeWindow.HasCustomColor(appearance);
@@ -93,12 +93,12 @@ public sealed class TaskbarBatteryStrip : Border
         Child = stack;
         if (panel)
             Padding = vertical ? new Thickness(1, 3, 1, 3) : new Thickness(3, 1, 3, 1);
-        if (card)
+        if (card && !taskbarGlass)
             Padding = vertical ? new Thickness(1, 2, 1, 2) : new Thickness(2, 1, 2, 1);
 
         var cell = StyleName switch
         {
-            "card" => CardSize(vertical),
+            "card" or "glass" => CardSize(vertical),
             "tile" when screenEdge && vertical => new Size(50, 50),
             "pill" => vertical ? new Size(40, 64) : new Size(68, 40),
             "battery" => vertical ? new Size(40, 60) : new Size(64, 40),
@@ -132,7 +132,8 @@ public sealed class TaskbarBatteryStrip : Border
                 });
             if (card)
             {
-                stack.Children.Add(CreateCard(items[i], showNumber, vertical, textBrush, lowThreshold));
+                stack.Children.Add(CreateCard(items[i], showNumber, vertical, textBrush, lowThreshold,
+                    taskbarGlass, foreground is SolidColorBrush { Color: var ink } && ink == Colors.Black));
                 continue;
             }
             stack.Children.Add(CreateBadge(items[i], StyleName, cell, showNumber, vertical, foreground,
@@ -144,9 +145,11 @@ public sealed class TaskbarBatteryStrip : Border
     /// 迷你卡片：半透明圆角底（任务栏透出来）、左上角图标、粗体百分比、底部型号。
     /// 全部用矢量元素，不做图片缩放，所以缩小后不糊。
     /// </summary>
-    private static Border CreateCard(DeviceInfo device, bool showNumber, bool vertical, Brush textBrush, int lowThreshold)
+    private static Border CreateCard(DeviceInfo device, bool showNumber, bool vertical, Brush textBrush, int lowThreshold,
+        bool glass, bool light)
     {
         var size = CardSize(vertical);
+        if (glass) size = vertical ? new Size(size.Width - 4, size.Height) : new Size(size.Width, size.Height - 4);
         const double border = 1;
         var card = new Border
         {
@@ -160,6 +163,7 @@ public sealed class TaskbarBatteryStrip : Border
             // 相邻卡片之间留 15px：两边各 7.5，合起来就是用户要的间隔。
             Margin = vertical ? new Thickness(0, 7.5, 0, 7.5) : new Thickness(7.5, 0, 7.5, 0)
         };
+        if (glass) textBrush = ApplyGlassMaterial(card, textBrush, light);
         card.SetBinding(OpacityProperty, new Binding(nameof(DeviceInfo.ValueOpacity)));
 
         // 只有图标和数字。型号名去掉了：任务栏本来就窄，多一行小字既挤又糊，
@@ -231,6 +235,34 @@ public sealed class TaskbarBatteryStrip : Border
         }
         ToolTipService.SetInitialShowDelay(card, 300);
         return card;
+    }
+
+    private static Brush ApplyGlassMaterial(Border card, Brush textBrush, bool light)
+    {
+        card.CornerRadius = new CornerRadius(11);
+        if (SystemParameters.HighContrast)
+        {
+            card.Background = SystemColors.WindowBrush;
+            card.BorderBrush = SystemColors.WindowTextBrush;
+            return SystemColors.WindowTextBrush;
+        }
+
+        var top = light ? Color.FromArgb(234, 250, 253, 255) : Color.FromArgb(218, 53, 67, 83);
+        var bottom = light ? Color.FromArgb(215, 217, 230, 242) : Color.FromArgb(232, 16, 23, 32);
+        var rimTop = light ? Color.FromArgb(246, 255, 255, 255) : Color.FromArgb(164, 221, 238, 255);
+        var rimBottom = light ? Color.FromArgb(108, 106, 130, 151) : Color.FromArgb(85, 155, 176, 196);
+        card.Background = new LinearGradientBrush(top, bottom, 90);
+        card.BorderBrush = new LinearGradientBrush(rimTop, rimBottom, 90);
+        card.Background.Freeze();
+        card.BorderBrush.Freeze();
+
+        // Allow for the extremes of light and dark wallpaper behind the translucent tint.
+        Color[] backgrounds = [
+            Palette.Mix(Colors.Black, bottom, bottom.A / 255d),
+            Palette.Mix(Colors.White, top, top.A / 255d)
+        ];
+        var ink = textBrush is SolidColorBrush solid ? solid.Color : light ? Colors.Black : Colors.WhiteSmoke;
+        return new SolidColorBrush(ColorContrast.Legible(ink, backgrounds));
     }
 
     private static Grid CreateBadge(DeviceInfo device, string style, Size cell, bool showNumber, bool vertical,

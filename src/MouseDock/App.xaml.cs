@@ -849,6 +849,15 @@ namespace MouseDock
             SettingsView?.SyncSharedStyleSelection();
         }
 
+        internal static void SetTaskbarGlass(bool enabled)
+        {
+            if (Settings.TaskbarGlass == enabled) return;
+            Settings.TaskbarGlass = enabled;
+            Taskbar?.UpdateDevices();
+            SaveSettings();
+            SettingsView?.SyncTaskbarGlass();
+        }
+
         public static void ShowIconIfNeeded()
         {
             SetSurface("icon");
@@ -888,6 +897,17 @@ namespace MouseDock
             AddSurfaceChoices(menu.Items);
             menu.Items.Add(new Separator());
             menu.Items.Add(CreateAppearanceMenu());
+            if (owner is TaskbarWindow)
+            {
+                var glass = new MenuItem
+                {
+                    Header = "玻璃任务栏电量",
+                    IsCheckable = true,
+                    IsChecked = Settings.TaskbarGlass
+                };
+                glass.Click += (_, _) => SetTaskbarGlass(glass.IsChecked);
+                menu.Items.Add(glass);
+            }
             if (owner is DockWindow dock)
             {
                 menu.Items.Add(dock.CreateWallpaperMenu());

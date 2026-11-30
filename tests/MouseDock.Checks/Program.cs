@@ -197,6 +197,8 @@ internal static class Program
             ("Shared display styles use live devices and current custom colors", SharedDisplayStyleChecks.PreviewColors),
             ("Shared display styles update live on the right edge", SharedDisplayStyleChecks.Edge),
             ("Taskbar card geometry and content stay compact", TaskbarRegressionChecks.Run),
+            ("Taskbar glass switches styles and preserves live readings", TaskbarRegressionChecks.Glass),
+            ("Taskbar glass settings and quick menu stay synchronized", TaskbarFollowChecks.GlassControls),
             ("248A:5B2F identity probe keeps its channel and frame", ReceiverIdentityRegression.Run),
             ("Bluetooth stages stay isolated and stale readings dim", StartupRecoveryChecks.Run),
             ("Bluetooth stage timeouts preserve one pending worker", BluetoothStageChecks.Timeout),
