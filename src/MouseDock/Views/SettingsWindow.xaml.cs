@@ -804,7 +804,15 @@ namespace MouseDock.Views
         }
 
 
-        internal void SyncTaskbarGlass() => TaskbarGlassBox.IsChecked = App.Settings.TaskbarGlass;
+        internal void SyncTaskbarGlass()
+        {
+            TaskbarGlassOverlayBox.IsChecked = App.Settings.TaskbarGlassOverlay;
+            TaskbarGlassBox.IsEnabled = App.Settings.TaskbarGlassOverlay;
+            TaskbarGlassBox.IsChecked = App.Settings.TaskbarGlass;
+        }
+
+        private void OnTaskbarGlassOverlayClick(object sender, RoutedEventArgs e) =>
+            App.SetTaskbarGlassOverlay(TaskbarGlassOverlayBox.IsChecked == true);
 
         private void OnTaskbarGlassClick(object sender, RoutedEventArgs e) =>
             App.SetTaskbarGlass(TaskbarGlassBox.IsChecked == true);

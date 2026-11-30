@@ -21,6 +21,40 @@ internal static class TaskbarEmbeddingChecks
     [StructLayout(LayoutKind.Sequential)]
     private struct NativeRect { public int Left, Top, Right, Bottom; }
 
+    [DllImport("user32.dll")] private static extern IntPtr WindowFromPoint(NativePoint point);
+    [StructLayout(LayoutKind.Sequential)]
+    private struct NativePoint { public int X, Y; }
+
+    internal static void GlassOverlay()
+    {
+        var bars = TaskbarAnchor.VisibleTaskbars();
+        Require(bars.Count > 0, "The glass check requires a visible native taskbar.");
+        var bounds = bars[FindWindow("Shell_TrayWnd", null)];
+        var point = new NativePoint { X = (int)(bounds.Left + bounds.Width * .15), Y = (int)(bounds.Top + bounds.Height * .5) };
+        var target = WindowFromPoint(point);
+        const string title = "MouseDock 玻璃任务栏";
+        using (var overlay = new TaskbarGlassOverlay(Dispatcher.CurrentDispatcher))
+        {
+            Pump(180);
+            var handle = FindWindow(null!, title);
+            Require(handle != IntPtr.Zero && GetWindowRect(handle, out var rect) &&
+                new Rect(rect.Left, rect.Top, rect.Right - rect.Left, rect.Bottom - rect.Top) == bounds,
+                "Glass must cover the full native taskbar bounds.");
+            Require((GetWindowLong(handle, -20) & 0x08080020) == 0x08080020,
+                "The glass window must be layered, non-activating and click-through.");
+            Require(WindowFromPoint(point) == target && target != handle,
+                "Native hit testing must still reach the same taskbar target.");
+            if (Environment.GetEnvironmentVariable("MOUSEDOCK_FULL_GLASS_PREVIEW") is { Length: > 0 } path)
+            {
+                using var bitmap = new System.Drawing.Bitmap((int)bounds.Width, (int)bounds.Height);
+                using var graphics = System.Drawing.Graphics.FromImage(bitmap);
+                graphics.CopyFromScreen((int)bounds.Left, (int)bounds.Top, 0, 0, bitmap.Size);
+                bitmap.Save(path, System.Drawing.Imaging.ImageFormat.Png);
+            }
+        }
+        Require(FindWindow(null!, title) == IntPtr.Zero, "Disabling glass must remove the coverage window.");
+    }
+
     internal static void AttachedToTaskbar()
     {
         using var fixture = new Fixture();
@@ -104,7 +138,7 @@ internal static class TaskbarEmbeddingChecks
             bool attached = (bool)type.GetMethod("Attach")!.Invoke(null, [strip, taskbar])!;
             Require(attached || Environment.OSVersion.Version.Build >= 22000, "Attachment failed on the classic taskbar.");
             type.GetMethod("Move")!.Invoke(null, [strip, target]);
-            type.GetMethod("EnsureOrder")!.Invoke(null, [strip, attached, false, target]);
+            TaskbarAnchor.EnsureOrder(strip, attached, false, target);
             int ink = 0, clear = 0;
             long deadline = Environment.TickCount64 + 3000;
             do

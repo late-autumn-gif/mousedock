@@ -409,19 +409,26 @@ internal static class TaskbarFollowChecks
             settings.Reload();
             var box = (CheckBox)settings.FindName("TaskbarGlassBox");
             TaskbarBatteryStrip Strip() => (TaskbarBatteryStrip)((Viewbox)taskbar.Content).Child;
-            MenuItem Menu() => MouseDock.App.CreateQuickMenu(taskbar).Items.OfType<MenuItem>()
-                .Single(item => Equals(item.Header, "玻璃任务栏电量"));
-            Require(box.IsChecked == false && !Menu().IsChecked && Strip().StyleName == "pill",
-                "Both entries must show glass off for an existing profile.");
+            var backdrop = (CheckBox)settings.FindName("TaskbarGlassOverlayBox");
+            MenuItem Menu(string label) => MouseDock.App.CreateQuickMenu(taskbar).Items.OfType<MenuItem>()
+                .Single(item => Equals(item.Header, label));
+            Require(backdrop.IsChecked == false && !box.IsEnabled && !Menu("玻璃任务栏").IsChecked && Strip().StyleName == "pill",
+                "Both entries must show full-width glass off for an existing profile.");
+            backdrop.IsChecked = true;
+            backdrop.RaiseEvent(new RoutedEventArgs(CheckBox.ClickEvent));
+            Require(Menu("玻璃任务栏").IsChecked && box.IsEnabled && Strip().StyleName == "pill" &&
+                SettingsStore.Load().TaskbarGlassOverlay, "Full-width glass should retain the current battery style.");
             box.IsChecked = true;
             box.RaiseEvent(new RoutedEventArgs(CheckBox.ClickEvent));
-            var option = Menu();
+            var option = Menu("玻璃任务栏电量");
             Require(option.IsChecked && Strip().StyleName == "glass" && SettingsStore.Load().TaskbarGlass,
                 "Settings must immediately update the visible style, menu and saved preference.");
-            option.IsChecked = false;
-            option.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+            var backgroundOption = Menu("玻璃任务栏");
+            backgroundOption.IsChecked = false;
+            backgroundOption.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
             var saved = SettingsStore.Load();
-            Require(box.IsChecked == false && Strip().StyleName == "pill" && !saved.TaskbarGlass && saved.TaskbarStyle == "pill",
+            Require(backdrop.IsChecked == false && !box.IsEnabled && Strip().StyleName == "pill" &&
+                !saved.TaskbarGlassOverlay && saved.TaskbarGlass && saved.TaskbarStyle == "pill",
                 "Turning glass off in the menu must sync settings and restore the selected style.");
         }
         finally

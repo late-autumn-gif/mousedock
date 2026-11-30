@@ -159,17 +159,18 @@ namespace MouseDock.Views
             _vertical = IsVerticalTaskbar();
             var devices = App.Battery.VisibleDevices.ToArray();
             var foreground = SystemForeground();
+            bool glassBattery = App.Settings.TaskbarGlassOverlay && App.Settings.TaskbarGlass;
             var presentation = (App.Settings.TaskbarStyle, _vertical,
                 foreground, App.Settings.LowBatteryWarn, App.Settings.TaskbarTextColor,
                 App.Settings.TaskbarBatteryColor, App.Settings.IconFollowTheme, App.Theme.Accent,
-                TaskbarBatteryStrip.AppearanceKey(App.Settings, App.Theme), App.Settings.TaskbarGlass);
+                TaskbarBatteryStrip.AppearanceKey(App.Settings, App.Theme), glassBattery);
             if (_strip == null || presentation != _presentation || !_renderedDevices.SequenceEqual(devices))
             {
                 _strip = new TaskbarBatteryStrip(devices, App.Settings.TaskbarStyle,
                     true, _vertical, new SolidColorBrush(foreground),
                     App.Settings.LowBatteryWarn, App.Settings.TaskbarTextColor, App.Settings.TaskbarBatteryColor,
                     App.Settings.IconFollowTheme ? new SolidColorBrush(App.Theme.Accent) : null, App.Settings, App.Theme,
-                    taskbarGlass: App.Settings.TaskbarGlass);
+                    taskbarGlass: glassBattery);
                 _viewport.Child = _strip;
                 _renderedDevices = devices;
                 _presentation = presentation;

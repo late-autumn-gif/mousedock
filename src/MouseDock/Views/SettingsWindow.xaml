@@ -434,8 +434,10 @@
                                 <TextBlock x:Name="TaskbarOffsetValue" Grid.Column="2" TextAlignment="Right" Style="{StaticResource RowText}" Opacity="0.65"/>
                             </Grid>
                             <StackPanel x:Name="TaskbarStylePanel" Margin="0,14,0,0">
+                                <CheckBox x:Name="TaskbarGlassOverlayBox" Content="玻璃任务栏" Margin="0,0,0,8"
+                                          Click="OnTaskbarGlassOverlayClick" ToolTip="在整条 Windows 任务栏上覆盖半透明玻璃外观。"/>
                                 <CheckBox x:Name="TaskbarGlassBox" Content="玻璃任务栏电量" Margin="0,0,0,8"
-                                          Click="OnTaskbarGlassClick" ToolTip="只更改 MouseDock 电量区域。关闭后恢复所选样式。"/>
+                                          Click="OnTaskbarGlassClick" ToolTip="套用玻璃电量卡片。关闭后恢复所选电量样式。"/>
                                 <TextBlock Text="普通电量样式" FontWeight="SemiBold"/>
                                 <UniformGrid x:Name="TaskbarStyleChoices" Columns="2" Margin="0,8,-8,0"/>
                                 <Grid Margin="0,10,0,0">

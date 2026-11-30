@@ -59,11 +59,12 @@ namespace MouseDock.Services
         private static Rect Convert(NativeRect r) =>
             new Rect(r.Left, r.Top, Math.Max(0, r.Right - r.Left), Math.Max(0, r.Bottom - r.Top));
 
-        public static void Configure(Window window)
+        public static void Configure(Window window, bool clickThrough = false)
         {
             var handle = new WindowInteropHelper(window).Handle;
             // A tool window that never takes keyboard focus from the active application.
-            SetWindowLong(handle, -20, GetWindowLong(handle, -20) | 0x08000000 | 0x00000080);
+            SetWindowLong(handle, -20, GetWindowLong(handle, -20) | 0x08000000 | 0x00000080 |
+                (clickThrough ? 0x00000020 : 0));
         }
 
         public static bool Detach(Window window)
@@ -146,6 +147,29 @@ namespace MouseDock.Services
             return bounds.Width > 0 && bounds.Height > 0;
         }
 
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+        private static extern IntPtr FindWindowEx(IntPtr parent, IntPtr after, string className, string title);
+
+        internal static System.Collections.Generic.Dictionary<IntPtr, Rect> VisibleTaskbars()
+        {
+            var result = new System.Collections.Generic.Dictionary<IntPtr, Rect>();
+            Add(FindWindow("Shell_TrayWnd", null));
+            IntPtr secondary = IntPtr.Zero;
+            while ((secondary = FindWindowEx(IntPtr.Zero, secondary, "Shell_SecondaryTrayWnd", null)) != IntPtr.Zero)
+                Add(secondary);
+            return result;
+
+            void Add(IntPtr handle)
+            {
+                if (handle == IntPtr.Zero || !IsWindowVisible(handle) || !GetWindowRect(handle, out var rect)) return;
+                var bounds = Convert(rect);
+                var screen = System.Windows.Forms.Screen.FromHandle(handle).Bounds;
+                var overlap = Rect.Intersect(bounds, new Rect(screen.X, screen.Y, screen.Width, screen.Height));
+                if (!overlap.IsEmpty && overlap.Width * overlap.Height >= bounds.Width * bounds.Height / 2 &&
+                    overlap.Width > 0 && overlap.Height > 0) result[handle] = overlap;
+            }
+        }
+
         public static void Move(Window window, Rect bounds)
         {
             var handle = new WindowInteropHelper(window).Handle;
@@ -213,7 +237,7 @@ namespace MouseDock.Services
             return false;
         }
 
-        public static bool EnsureOrder(Window window, bool attached, bool alwaysOnTop, Rect placement)
+        public static bool EnsureOrder(Window window, bool attached, bool alwaysOnTop, Rect placement, IntPtr taskbar = default)
         {
             var handle = new WindowInteropHelper(window).Handle;
             if (handle == IntPtr.Zero) return false;
@@ -229,7 +253,7 @@ namespace MouseDock.Services
                 if (!IsTopmost(handle)) SetWindowPos(handle, Topmost, 0, 0, 0, 0, OrderOnly);
                 return true;
             }
-            var taskbar = FindWindow("Shell_TrayWnd", null);
+            if (taskbar == IntPtr.Zero) taskbar = FindWindow("Shell_TrayWnd", null);
             if (taskbar == IntPtr.Zero || !IsWindowVisible(taskbar) ||
                 ForegroundCoversPlacement(GetForegroundWindow(), handle, taskbar, placement))
             {

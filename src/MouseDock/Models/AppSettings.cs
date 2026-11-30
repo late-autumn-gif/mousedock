@@ -100,6 +100,7 @@ namespace MouseDock.Models
         public bool ContinuousBatteryRing { get; set; }
         public string TaskbarStyle { get; set; } = "ring";
         public bool TaskbarGlass { get; set; }
+        public bool TaskbarGlassOverlay { get; set; }
         public double TaskbarSizePercent { get; set; } = 100;
         public string TaskbarTextColor { get; set; } = "";
         public string TaskbarBatteryColor { get; set; } = "";
@@ -232,6 +233,7 @@ namespace MouseDock.Models
             ContinuousBatteryRing = ContinuousBatteryRing,
             TaskbarStyle = TaskbarStyle,
             TaskbarGlass = TaskbarGlass,
+            TaskbarGlassOverlay = TaskbarGlassOverlay,
                 TaskbarSizePercent = TaskbarSizePercent,
             TaskbarTextColor = TaskbarTextColor,
             TaskbarBatteryColor = TaskbarBatteryColor,

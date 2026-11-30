@@ -300,6 +300,8 @@ namespace MouseDock
             }
 
             RestoreStartupSurface();
+            UpdateTaskbarGlassOverlay();
+            Exit += (_, _) => _taskbarGlassOverlay?.Dispose();
             SessionEnding += (_, _) => SaveWindowPositions();
             Dispatcher.BeginInvoke(new Action(() => ShowStartupNotice(existingProfile)), DispatcherPriority.ApplicationIdle);
             _ = CheckUpdateOnStartupAsync();
@@ -850,11 +852,36 @@ namespace MouseDock
             SettingsView?.SyncSharedStyleSelection();
         }
 
+        private static TaskbarGlassOverlay _taskbarGlassOverlay;
+
+        private static void UpdateTaskbarGlassOverlay()
+        {
+            if (Settings.TaskbarGlassOverlay && Current is App app)
+            {
+                _taskbarGlassOverlay ??= new TaskbarGlassOverlay(app.Dispatcher);
+                return;
+            }
+            _taskbarGlassOverlay?.Dispose();
+            _taskbarGlassOverlay = null;
+        }
+
+        internal static void SetTaskbarGlassOverlay(bool enabled)
+        {
+            if (Settings.TaskbarGlassOverlay == enabled) return;
+            Settings.TaskbarGlassOverlay = enabled;
+            UpdateTaskbarGlassOverlay();
+            Taskbar?.UpdateDevices();
+            UpdateTaskbarOverflow();
+            SaveSettings();
+            SettingsView?.SyncTaskbarGlass();
+        }
+
         internal static void SetTaskbarGlass(bool enabled)
         {
             if (Settings.TaskbarGlass == enabled) return;
             Settings.TaskbarGlass = enabled;
             Taskbar?.UpdateDevices();
+            UpdateTaskbarOverflow();
             SaveSettings();
             SettingsView?.SyncTaskbarGlass();
         }
@@ -902,9 +929,18 @@ namespace MouseDock
             menu.Items.Add(CreateAppearanceMenu());
             if (owner is TaskbarWindow)
             {
+                var overlay = new MenuItem
+                {
+                    Header = "玻璃任务栏",
+                    IsCheckable = true,
+                    IsChecked = Settings.TaskbarGlassOverlay
+                };
+                overlay.Click += (_, _) => SetTaskbarGlassOverlay(overlay.IsChecked);
+                menu.Items.Add(overlay);
                 var glass = new MenuItem
                 {
                     Header = "玻璃任务栏电量",
+                    IsEnabled = Settings.TaskbarGlassOverlay,
                     IsCheckable = true,
                     IsChecked = Settings.TaskbarGlass
                 };
