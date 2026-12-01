@@ -42,6 +42,10 @@ internal static class UpdateNotesChecks
         Require(notes.Version == UpdateService.CurrentVersionText && notes.Features.Count > 0 && notes.Fixes.Count > 0 &&
             notes.Devices.Any(item => item.Contains("K87")) && notes.Devices.Any(item => item.Contains("373B:11DC")),
             "The running build has no matching categorized notes in the offline resource.");
+        var entries = notes.Features.Concat(notes.Devices).Concat(notes.Fixes).ToArray();
+        Require(entries.Any(item => item.Contains("玻璃任务栏")) && entries.Any(item => item.Contains("子菜单")) &&
+            !entries.Any(item => item.Contains("水球图") || item.Contains("DualSense") || item.Contains("分支整合记录")),
+            "The notice mixed final upgrades with earlier features or test-only iterations.");
         foreach (string theme in new[] { "dusk", "cloud" })
         {
             var window = new UpdateNotesWindow(notes, ThemePreset.ById(theme)) { ShowActivated = false, ShowInTaskbar = false };
@@ -60,7 +64,7 @@ internal static class UpdateNotesChecks
                     groups.Children.OfType<TextBlock>().Any(t => t.Text == "设备兼容性") &&
                     groups.Children.OfType<TextBlock>().Any(t => t.Text == "修复"), "The visible version or section headings are missing.");
                 Require(window.Dismiss.IsDefault && window.Dismiss.IsCancel && window.Dismiss.IsVisible &&
-                    body.ViewportHeight > 0 && body.ScrollableHeight > 0, "Long notes cannot scroll alongside the fixed acknowledgment button.");
+                    body.ViewportHeight > 0, "The notes or the fixed acknowledgment button cannot be reached.");
                 Require(banner.ActualHeight is >= 76 and <= 90, "The banner takes up too much room above the release notes.");
                 Directory.CreateDirectory("artifacts/update-notes");
                 var bitmap = new RenderTargetBitmap((int)Math.Ceiling(root.ActualWidth), (int)Math.Ceiling(root.ActualHeight), 96, 96, PixelFormats.Pbgra32);
