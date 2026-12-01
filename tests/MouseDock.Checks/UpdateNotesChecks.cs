@@ -89,6 +89,37 @@ internal static class UpdateNotesChecks
         }
     }
 
+    internal static void SettingsEntry()
+    {
+        using var fixture = new AppearanceFixture();
+        fixture.Settings.LastStartedAppVersion = UpdateService.CurrentVersionText;
+        var settings = new SettingsWindow { ShowActivated = false, ShowInTaskbar = false, Left = -2000 };
+        try
+        {
+            settings.Show();
+            settings.SelectSection("help");
+            TaskbarEmbeddingChecks.Pump(270);
+            var check = (Button)settings.FindName("CheckUpdateButton");
+            var notes = (Button)settings.FindName("UpdateNotesButton");
+            Require(check.IsVisible && notes.IsVisible && notes.TranslatePoint(new Point(), check) is { X: > 0, Y: 0 },
+                "The announcement button is not beside Check for updates.");
+
+            void Open() => notes.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Open();
+            var first = settings.OwnedWindows.OfType<UpdateNotesWindow>().Single();
+            Require(first.IsVisible && fixture.Settings.LastStartedAppVersion == UpdateService.CurrentVersionText,
+                "The announcement is unavailable after it has already been shown this version.");
+            Open();
+            Require(settings.OwnedWindows.OfType<UpdateNotesWindow>().Single() == first,
+                "Repeated clicks opened duplicate announcements.");
+            first.Close();
+            Open();
+            var reopened = settings.OwnedWindows.OfType<UpdateNotesWindow>().Single();
+            Require(reopened != first && reopened.IsVisible, "Closing the announcement prevented it from reopening.");
+        }
+        finally { settings.Close(); }
+    }
+
     private static void Require(bool value, string message)
     {
         if (!value) throw new InvalidOperationException(message);

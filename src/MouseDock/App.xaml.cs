@@ -27,6 +27,7 @@ namespace MouseDock
         private static TrayIconGroup _deviceTrays;
         private static EventWaitHandle _showSignal;
         private static bool _exiting;
+        private static UpdateNotesWindow _updateNotesWindow;
 
         public static AppSettings Settings { get; private set; } = new AppSettings();
         public static ThemePreset Theme { get; private set; } = ThemePreset.Presets[2];
@@ -1788,6 +1789,26 @@ namespace MouseDock
 
         // ---------- 关于通告 ----------
 
+        internal static void ShowUpdateNotes(Window owner = null, bool showActivated = true)
+        {
+            if (_updateNotesWindow is { IsVisible: true })
+            {
+                if (showActivated) _updateNotesWindow.Activate();
+                return;
+            }
+
+            var notice = new UpdateNotesWindow(ReleaseNotes.Current(), Theme) { ShowActivated = showActivated };
+            if (owner is { IsVisible: true })
+            {
+                notice.Owner = owner;
+                notice.WindowStartupLocation = WindowStartupLocation.CenterOwner;
+                notice.ShowInTaskbar = false;
+            }
+            notice.Closed += (_, _) => _updateNotesWindow = null;
+            notice.Show();
+            _updateNotesWindow = notice;
+        }
+
         private void ShowStartupNotice(bool existingProfile)
         {
             if (_exiting) return;
@@ -1796,8 +1817,7 @@ namespace MouseDock
             {
                 if (ReleaseNotes.ObserveVersion(Settings, UpdateService.CurrentVersionText, existingProfile || IsTestProfile, () =>
                 {
-                    var notice = new UpdateNotesWindow(ReleaseNotes.Current(), Theme) { ShowActivated = !QuietStartup };
-                    notice.Show();
+                    ShowUpdateNotes(showActivated: !QuietStartup);
                     showedNotes = true;
                 })) SaveSettings();
             }

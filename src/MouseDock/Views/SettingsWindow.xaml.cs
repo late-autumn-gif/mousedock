@@ -251,6 +251,7 @@ namespace MouseDock.Views
             App.SaveSettings();
         }
         private void OnCheckUpdateClick(object sender, RoutedEventArgs e) => App.CheckUpdatesFromSettings();
+        private void OnUpdateNotesClick(object sender, RoutedEventArgs e) => App.ShowUpdateNotes(this);
         private static ThemeRow MakeRow(ThemePreset theme)
         {
             var swatch = new LinearGradientBrush { StartPoint = new Point(0, 1), EndPoint = new Point(1, 0) };

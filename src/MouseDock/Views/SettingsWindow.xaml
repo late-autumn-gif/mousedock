@@ -828,7 +828,19 @@
                                 <Button x:Name="BtnAbout" Content="关于" Style="{StaticResource GhostButton}" Padding="12,5" FontSize="11.5" Margin="8,0,0,0" Click="OnAboutClick"/>
                             </StackPanel>
                         </StackPanel>
-                    </Border><Border Style="{StaticResource Card}"><StackPanel><CheckBox x:Name="SafeModeChoice" Content="安全模式（限制厂商查询）" Click="OnSafeModeChoice"/><TextBlock Text="部分设备电量可能不可用。诊断报告不会自动上传。" TextWrapping="Wrap" FontSize="12" Foreground="{DynamicResource QuietTextBrush}"/><Button Content="检查更新" Style="{StaticResource GhostButton}" HorizontalAlignment="Left" Click="OnCheckUpdateClick" Margin="0,12,0,0"/></StackPanel></Border></StackPanel></StackPanel></ScrollViewer></Grid>
+                    </Border>
+                    <Border Style="{StaticResource Card}">
+                        <StackPanel>
+                            <CheckBox x:Name="SafeModeChoice" Content="安全模式（限制厂商查询）" Click="OnSafeModeChoice"/>
+                            <TextBlock Text="部分设备电量可能不可用。诊断报告不会自动上传。" TextWrapping="Wrap"
+                                       FontSize="12" Foreground="{DynamicResource QuietTextBrush}"/>
+                            <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
+                                <Button x:Name="CheckUpdateButton" Content="检查更新" Style="{StaticResource GhostButton}" Click="OnCheckUpdateClick"/>
+                                <Button x:Name="UpdateNotesButton" Content="更新公告" Style="{StaticResource GhostButton}"
+                                        Click="OnUpdateNotesClick" Margin="8,0,0,0"/>
+                            </StackPanel>
+                        </StackPanel>
+                    </Border></StackPanel></StackPanel></ScrollViewer></Grid>
 <TextBlock x:Name="SaveStateText" Grid.Row="2" Text="更改即时生效" FontSize="12" Foreground="{DynamicResource QuietTextBrush}" Margin="60,4,0,0" TextWrapping="Wrap"/>        </Grid>
     </Border>
 </Window>
