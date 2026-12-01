@@ -16,6 +16,11 @@ internal static class Program
     [STAThread]
     private static int Main(string[] args)
     {
+        if (args.Length == 2 && args[0] == "--appearance-matrix")
+        {
+            AppearanceMatrixChecks.Run(args[1]);
+            return 0;
+        }
         if (args.Length == 2 && args[0] == "--xbox-ui") { XboxWirelessUiChecks.Run(args[1]); return 0; }
         if (args.Length == 2 && args[0] == "--scyrox-ui") { ScyroxLegacyUiChecks.Run(args[1]); return 0; }
         if (args.Length == 3 && args[0] == "--mchose-report-ui")
@@ -152,6 +157,7 @@ internal static class Program
             ("Battery state colors update ordinary icons and character plates", BatteryColorChecks.LiveStatus),
             ("Reference themes preserve exact dark/light palettes and legacy choices", ReferenceThemeChecks.Themes),
             ("Appearance mode switches and persists from Settings and both menus", ReferenceThemeChecks.AppearanceMode),
+            ("Appearance matrix keeps copy and every preview legible", () => AppearanceMatrixChecks.Run()),
             ("Reference themes retain picture settings across clone and restart", ReferenceThemeChecks.Preferences),
             ("Reference themes crop portrait and landscape images without gaps", ReferenceThemeChecks.Crop),
             ("Reference themes import tint and cancel picture drafts", ReferenceThemeChecks.Background),

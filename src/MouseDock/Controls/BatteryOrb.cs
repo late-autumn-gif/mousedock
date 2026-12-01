@@ -1,5 +1,8 @@
 using System;
+using System.Globalization;
 using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Data;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
 using MouseDock.Services;
@@ -141,4 +144,41 @@ internal sealed class BatteryOrb : FrameworkElement
     }
 
     private static Color WithAlpha(byte alpha, Color color) => Color.FromArgb(alpha, color.R, color.G, color.B);
+}
+
+internal sealed class OrbNumber : Decorator
+{
+    internal static readonly DependencyProperty TextProperty = DependencyProperty.Register(
+        nameof(Text), typeof(string), typeof(OrbNumber), new FrameworkPropertyMetadata("", FrameworkPropertyMetadataOptions.AffectsRender));
+    public string Text { get => (string)GetValue(TextProperty); set => SetValue(TextProperty, value); }
+
+    private readonly TextBlock metrics;
+    private readonly Brush ink;
+    private readonly Pen outline;
+
+    internal OrbNumber(TextBlock metrics, Brush ink)
+    {
+        this.metrics = metrics;
+        this.ink = ink;
+        Child = metrics;
+        metrics.Foreground = Brushes.Transparent;
+        metrics.SetBinding(TextBlock.TextProperty, new Binding(nameof(Text)) { Source = this });
+        var color = (ink as SolidColorBrush)?.Color ?? Colors.White;
+        var stroke = ColorContrast.Ratio(color, Colors.Black) >= ColorContrast.Ratio(color, Colors.White)
+            ? Color.FromArgb(235, 11, 29, 38) : Color.FromArgb(235, 239, 251, 253);
+        outline = new Pen(new SolidColorBrush(stroke), 1.5) { LineJoin = PenLineJoin.Round };
+        outline.Freeze();
+    }
+
+    protected override void OnRender(DrawingContext drawing)
+    {
+        if (string.IsNullOrEmpty(Text)) return;
+        var text = new FormattedText(Text, CultureInfo.CurrentUICulture, FlowDirection,
+            new Typeface(metrics.FontFamily, metrics.FontStyle, metrics.FontWeight, metrics.FontStretch),
+            metrics.FontSize, ink, VisualTreeHelper.GetDpi(this).PixelsPerDip);
+        var glyphs = text.BuildGeometry(new Point((ActualWidth - text.Width) / 2, (ActualHeight - text.Height) / 2));
+        // 数字可能横跨水面，使用细描边保持字形在球体的亮部和暗部都清楚。
+        drawing.DrawGeometry(ink, outline, glyphs);
+        drawing.DrawGeometry(ink, null, glyphs);
+    }
 }

@@ -66,7 +66,20 @@ internal static class ReferenceThemeChecks
             var dark = Palette.ResolvePreset(preset.Id, "dark");
             Require(light.IsLight && !dark.IsLight && light.Id == preset.Id && dark.Id == preset.Id &&
                 light.BgTop != dark.BgTop, $"The {preset.Id} day/night variants are not distinct.");
+            var night = Palette.ResolveTheme(new AppSettings { ThemeId = preset.Id, AppearanceMode = "dark" });
+            var day = Palette.ResolveTheme(new AppSettings { ThemeId = preset.Id, AppearanceMode = "light" });
+            var defaultTheme = Palette.ResolveTheme(new AppSettings { ThemeId = preset.Id, AppearanceMode = "theme" });
+            Require(night.BgTop == Colors.Black && night.BgBottom == Colors.Black && night.Surface == dark.Surface &&
+                night.Accent == dark.Accent && day.BgTop == Colors.White && day.BgBottom == Colors.White &&
+                defaultTheme.BgTop == Palette.ResolvePreset(preset.Id, "theme").BgTop,
+                $"The {preset.Id} day/night backgrounds did not remain independent of the theme default.");
         }
+        var custom = new AppSettings { ThemeId = "pine", ThemeColors = new() { ["background"] = "#273B52" } };
+        Require(Palette.ResolveTheme(custom).BgTop == ThemePreset.C("#273B52"), "Default mode ignored a saved background.");
+        custom.AppearanceMode = "light";
+        Require(Palette.ResolveTheme(custom).BgTop == Colors.White, "A saved theme background replaced pure daytime white.");
+        custom.AppearanceMode = "dark";
+        Require(Palette.ResolveTheme(custom).BgTop == Colors.Black, "A saved theme background replaced pure nighttime black.");
         using var fixture = new AppearanceFixture();
         fixture.Settings.ThemeId = "amber";
         fixture.Settings.ThemeColors["accent"] = "#289A88";
@@ -86,7 +99,8 @@ internal static class ReferenceThemeChecks
         var darkMenu = wpf.Items.OfType<MenuItem>().ToArray();
         Require(darkMenu[0].IsChecked, "The context menu did not reflect the settings selection.");
         darkMenu[1].RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
-        Require(!App.Theme.IsLight && Choice("dark").IsChecked == true &&
+        Require(!App.Theme.IsLight && App.Theme.BgTop == Colors.Black && App.Theme.BgBottom == Colors.Black &&
+            Choice("dark").IsChecked == true &&
             SettingsStore.Load().AppearanceMode == "dark", "The context menu did not update Settings.");
         Capture("night");
 

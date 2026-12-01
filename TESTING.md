@@ -1,5 +1,7 @@
 # 测试
 
+2026-12-01 外观与预览审查。运行 `dotnet run --project tests/MouseDock.Checks -c Release -- --appearance-matrix <输出目录>`。11 个内置主题 × 3 档外观 × 2 种图标跟色设置，共检查 2,046 个样式单元，覆盖任务栏、屏幕右侧与悬浮图标。预览检查标签未裁切、布局有足够空间，设置主文字最低 5.78:1，次要文字最低 4.50:1，任务栏及屏幕右侧预览基础文字配色最低 10.61:1。150% 桌面确认日间纯白、夜间纯黑、默认跟随松墨绿。单独配置的桌面壁纸与任意自定义照片未逐一验证。
+
 2026-12-01 设置与托盘交互动效。Release 解决方案构建通过。运行 `dotnet run --project tests/MouseDock.Checks -c Release -- --filter`，分别传入 `"Light UI"`、`"Tray menu"`、`"Tray hover"`、`"Appearance mode"`、`"Shared display styles"` 和 `"Interaction motion"`，22 项通过。新增检查选中底片的中间帧、卡片内容复位、水球的透明度及波动、半影弧持续到扫描结束。150% Windows 桌面深浅两色复测导航展开、邻项放大、卡片内容倾斜、任务栏预览和原生托盘子菜单。系统高对比、关闭系统动画及其他 DPI 尚未做桌面实测。
 
 2026-12-01 托盘和设置卡片。Windows 桌面 150% 缩放下用原生菜单和设置窗口验证深色与浅色模式。将指针移到卡片两侧及托盘六宫格，确认光斑和边缘随指针移动。移出后查看过渡画面，等待 250 毫秒确认回到原始像素。关闭托盘菜单后确认定时器停止，重新打开时亮面复位。运行 `dotnet run --project tests/MouseDock.Checks -c Release -- --filter`，分别传入 `"Light UI"`、`"Tray menu"` 和 `"Tray hover"` 复查菜单命令、子菜单、六宫格及设置交互。系统高对比、关闭系统动画及其他 DPI 尚未做桌面实测。

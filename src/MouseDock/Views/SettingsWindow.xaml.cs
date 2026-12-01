@@ -170,7 +170,11 @@ namespace MouseDock.Views
         }
         private void OnSectionClick(object sender, RoutedEventArgs e) => SelectSection((string)((Button)sender).Tag);
 
-        private void OnNavigationEnter(object sender, MouseEventArgs e) => SetNavigationExpanded(true);
+        private void OnNavigationEnter(object sender, MouseEventArgs e)
+        {
+            SetNavigationExpanded(true);
+            UpdateNavigationGlyphs(e.GetPosition(SectionNavigation).Y);
+        }
 
         private void OnNavigationLeave(object sender, MouseEventArgs e)
         {
@@ -282,15 +286,13 @@ namespace MouseDock.Views
 
         public void ApplyTheme(ThemePreset theme, bool animate)
         {
-            var text = new SolidColorBrush(theme.Text);
-            TextElement.SetForeground(Root, text);
-
-            // 资源画刷跟着主题走：浅色主题用深字、深卡片，免得白字糊在白底上
             bool isLight = theme.IsLight;
-            Resources["TextBrush"] = new SolidColorBrush(theme.Text);
-            Resources["MenuSurfaceBrush"] = new SolidColorBrush(theme.Surface);
+            // 文字按实际的卡片、选中底片和悬停底色计算对比，次要说明用实色而不是降低透明度。
             var selectionAccent = ColorContrast.Legible(theme.Accent, new[] { theme.Surface }, 2);
-            Resources["ThemeChoiceBrush"] = new SolidColorBrush(Palette.Mix(theme.Surface, selectionAccent, .17));
+            var selected = Palette.Mix(theme.Surface, selectionAccent, .17);
+            var controlFill = Palette.Mix(theme.Surface, theme.Text, .06);
+            Resources["MenuSurfaceBrush"] = new SolidColorBrush(theme.Surface);
+            Resources["ThemeChoiceBrush"] = new SolidColorBrush(selected);
             Resources["CardBrush"] = new SolidColorBrush(isLight
                 ? Color.FromArgb(0x14, 0x00, 0x00, 0x00)
                 : Color.FromArgb(0x0D, 0xFF, 0xFF, 0xFF));
@@ -307,12 +309,22 @@ namespace MouseDock.Views
                 Resources["ButtonHoverBrush"] = new SolidColorBrush(theme.Hover);
             }
             var cardColor = ((SolidColorBrush)Resources["CardBrush"]).Color;
-            Color CardOver(Color background) => Palette.Mix(background, Color.FromRgb(cardColor.R, cardColor.G, cardColor.B), cardColor.A / 255.0);
-            var surfaces = new[] { theme.BgTop, theme.BgBottom, CardOver(theme.BgTop), CardOver(theme.BgBottom) };
-            Color outline = ReadableControl(Palette.Mix(theme.Surface, theme.Text, .38), theme.Text, surfaces);
+            var hover = ((SolidColorBrush)Resources["ButtonHoverBrush"]).Color;
+            static Color Over(Color background, Color overlay) => Palette.Mix(background, overlay, overlay.A / 255d);
+            Color[] surfaces = [theme.BgTop, theme.BgBottom, Over(theme.BgTop, cardColor), Over(theme.BgBottom, cardColor),
+                theme.Surface, controlFill, selected, Over(controlFill, hover), Over(selected, hover)];
             Color controlAccent = ReadableControl(theme.Accent, theme.Text, surfaces);
+            var glow = Palette.WithAlpha(controlAccent, 34);
+            surfaces = [.. surfaces, Over(Over(theme.BgTop, cardColor), glow), Over(Over(theme.BgBottom, cardColor), glow)];
+            var primary = ColorContrast.Legible(theme.Text, surfaces);
+            var secondary = ColorContrast.Legible(Palette.Mix(primary, theme.TextDim, .76), surfaces);
+            var text = new SolidColorBrush(primary);
+            TextElement.SetForeground(Root, text);
+            Resources["TextBrush"] = text;
+            Resources["QuietTextBrush"] = new SolidColorBrush(secondary);
+            Color outline = ReadableControl(Palette.Mix(theme.Surface, primary, .38), primary, surfaces);
             Resources["ControlOutlineBrush"] = new SolidColorBrush(outline);
-            Resources["ControlFillBrush"] = new SolidColorBrush(Palette.Mix(theme.Surface, theme.Text, .06));
+            Resources["ControlFillBrush"] = new SolidColorBrush(controlFill);
             Resources["ControlAccentBrush"] = new SolidColorBrush(controlAccent);
             Resources["ControlMarkBrush"] = new SolidColorBrush(ColorContrast.Ratio(Colors.White, controlAccent) > ColorContrast.Ratio(Colors.Black, controlAccent) ? Colors.White : Colors.Black);
             var accent = new SolidColorBrush(theme.Accent);
@@ -340,7 +352,8 @@ namespace MouseDock.Views
         }
 
         private void ApplySettingsBackground(ThemePreset theme = null) =>
-            PictureBackground.Apply(Root, "", _themeBackground, App.Settings, theme ?? App.Theme, useSettingsImage: true);
+            PictureBackground.Apply(Root, "", _themeBackground, App.Settings, theme ?? App.Theme,
+                useSettingsImage: Palette.NormalizeThemeMode(App.Settings.AppearanceMode) == "theme");
 
         // ── 交互 ───────────────────────────────────────────────────────────
 
@@ -823,7 +836,7 @@ namespace MouseDock.Views
                 }
                 var content=new StackPanel();
                 content.Children.Add(new Viewbox{Width=82,Height=55,Child=preview});
-                content.Children.Add(new TextBlock{Text=entry.Item2,FontSize=10,HorizontalAlignment=HorizontalAlignment.Center,Margin=new Thickness(0,4,0,0)});
+                content.Children.Add(new TextBlock{Text=entry.Item2,FontSize=11,HorizontalAlignment=HorizontalAlignment.Center,Margin=new Thickness(0,4,0,0)});
                 bool selected=App.Settings.IconStyle==entry.Item1;
                 var button=new Button { Tag=entry.Item1,Content=content,Margin=new Thickness(3),Padding=new Thickness(3,6,3,6),
                     Style=(Style)FindResource("GhostButton"),ToolTip="切换到"+entry.Item2,
@@ -1058,9 +1071,8 @@ namespace MouseDock.Views
             bool vertical = TaskbarWindow.IsVerticalTaskbar();
             DeviceInfo[] devices = _styleDevices.Length == 0 ? [EmptyStyleDevice] : _styleDevices;
             if (vertical && devices.Length > 1) devices = [devices[0]];
-            var previewColor = systemInk == Colors.Black ? ThemePreset.C("#ECEFF1") : ThemePreset.C("#242D34");
-            var backdrop = new SolidColorBrush(theme.IsLight == (systemInk == Colors.Black)
-                ? Palette.Mix(theme.Surface, previewColor, .48) : previewColor);
+            var ink = ((SolidColorBrush)TaskbarTextColorSwatch.Background).Color;
+            var backdrop = new SolidColorBrush(PreviewSurface(theme.Surface, ink));
             var current = TaskbarBatteryStrip.NormalizeStyle(settings.TaskbarStyle);
             TaskbarStyleChoices.Children.Clear();
             foreach (var (style, label) in TaskbarBatteryStrip.Styles(vertical))
@@ -1068,7 +1080,7 @@ namespace MouseDock.Views
                 var preview = new TaskbarBatteryStrip(devices.Take(2), style, true, vertical, foreground,
                     settings.LowBatteryWarn, settings.TaskbarTextColor, settings.TaskbarBatteryColor, accent, settings, theme);
                 var choice = CreateSharedStyleChoice("TaskbarStyle", style, label, current, preview, backdrop,
-                    new Size(115, 34), previewOnRight: true);
+                    new Size(132, 34), previewOnRight: true);
                 choice.Checked += (_, __) =>
                 {
                     if (!_loading && App.Settings.TaskbarStyle != style) App.SetTaskbarStyle(style);
@@ -1082,9 +1094,10 @@ namespace MouseDock.Views
             EdgeStyleChoices.Children.Clear();
             theme ??= App.Theme;
             var settings = App.Settings;
-            var foreground = new SolidColorBrush(ScreenEdgeWindow.ResolveForeground(settings, theme));
+            var ink = ScreenEdgeWindow.ResolveForeground(settings, theme);
+            var foreground = new SolidColorBrush(ink);
             var battery = ScreenEdgeWindow.ResolveBatteryBrush(settings, theme);
-            var previewBackground = new SolidColorBrush(Palette.Mix(theme.Surface, theme.Text, .035));
+            var previewBackground = new SolidColorBrush(PreviewSurface(theme.Surface, ink));
             var device = _styleDevices.FirstOrDefault() ?? EmptyStyleDevice;
             var current = TaskbarBatteryStrip.NormalizeStyle(settings.EdgeStyle);
             foreach (var (style, label) in TaskbarBatteryStrip.Styles(true))
@@ -1100,6 +1113,15 @@ namespace MouseDock.Views
                 };
                 EdgeStyleChoices.Children.Add(choice);
             }
+        }
+
+        private static Color PreviewSurface(Color surface, Color ink)
+        {
+            var light = ThemePreset.C("#EEF2F4");
+            var dark = ThemePreset.C("#202A32");
+            var fallback = ColorContrast.Ratio(light, ink) >= ColorContrast.Ratio(dark, ink) ? light : dark;
+            var tinted = Palette.Mix(fallback, surface, .42);
+            return ColorContrast.Ratio(tinted, ink) >= 4.5 ? tinted : fallback;
         }
 
         private RadioButton CreateSharedStyleChoice(string group, string style, string label, string current,
@@ -1206,7 +1228,6 @@ namespace MouseDock.Views
                 if (btn == null) continue;
                 bool on = m == mode;
                 if (on) SurfaceChoices.Select(btn);
-                btn.SetResourceReference(Control.ForegroundProperty, on ? "ControlAccentBrush" : "TextBrush");
                 System.Windows.Automation.AutomationProperties.SetItemStatus(btn, on ? "当前显示方式" : "");
                 btn.FontWeight = on ? FontWeights.SemiBold : FontWeights.Normal;
             }

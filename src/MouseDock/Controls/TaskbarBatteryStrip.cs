@@ -258,13 +258,15 @@ public sealed class TaskbarBatteryStrip : Border
             badge.Children.Add(orb);
             var orbNumber = new TextBlock
             {
-                Name = "BatteryNumber", Foreground = textBrush, FontSize = 12, FontWeight = FontWeights.Bold,
-                HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
-                Visibility = showNumber ? Visibility.Visible : Visibility.Collapsed, IsHitTestVisible = false,
-                Effect = new DropShadowEffect { Color = ThemePreset.C("#082936"), ShadowDepth = 0, BlurRadius = 3, Opacity = 1 }
+                Name = "BatteryNumber", FontSize = 12, FontWeight = FontWeights.Bold
             };
-            orbNumber.SetBinding(TextBlock.TextProperty, new Binding(nameof(DeviceInfo.LevelText)) { Converter = new NumberConverter() });
-            badge.Children.Add(orbNumber);
+            var reading = new OrbNumber(orbNumber, textBrush)
+            {
+                HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
+                Visibility = showNumber ? Visibility.Visible : Visibility.Collapsed, IsHitTestVisible = false
+            };
+            reading.SetBinding(OrbNumber.TextProperty, new Binding(nameof(DeviceInfo.LevelText)) { Converter = new NumberConverter() });
+            badge.Children.Add(reading);
             return Finish(badge, device);
         }
         if (style is "character" or "portrait")

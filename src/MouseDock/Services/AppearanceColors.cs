@@ -71,11 +71,11 @@ public static class AppearanceColors
         return Palette.TryParseColor(value, out color);
     }
 
-    public static ThemePreset Apply(ThemePreset source, Dictionary<string, string> values)
+    public static ThemePreset Apply(ThemePreset source, Dictionary<string, string> values, bool useCustomBackground = true)
     {
         var result = source.Clone();
-        result.BgTop = Read(values, "background", result.BgTop);
-        if (Has(values, "background")) result.BgBottom = result.BgTop;
+        if (useCustomBackground && Has(values, "background"))
+            result.BgTop = result.BgBottom = Read(values, "background", result.BgTop);
         result.Surface = Read(values, "surface", result.Surface);
         result.Text = Read(values, "text", result.Text);
         result.TextDim = Read(values, "muted", result.TextDim);

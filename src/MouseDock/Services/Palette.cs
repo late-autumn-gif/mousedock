@@ -74,8 +74,17 @@ namespace MouseDock.Services
         /// <summary>根据预设及自定义颜色解析主题。</summary>
         public static ThemePreset ResolveTheme(AppSettings settings)
         {
-            var preset = ResolvePreset(settings.ThemeId, settings.AppearanceMode);
-            var theme = AppearanceColors.Apply(preset, settings.ThemeColors);
+            var mode = NormalizeThemeMode(settings.AppearanceMode);
+            var preset = ResolvePreset(settings.ThemeId, mode);
+            if (mode != "theme")
+            {
+                preset = preset.Clone();
+                preset.BgTop = preset.BgBottom = mode == "light" ? Colors.White : Colors.Black;
+            }
+            var theme = AppearanceColors.Apply(preset, settings.ThemeColors, useCustomBackground: mode == "theme");
+            Color[] backgrounds = [theme.BgTop, theme.BgBottom, theme.Surface];
+            theme.Text = ColorContrast.Legible(theme.Text, backgrounds);
+            theme.TextDim = ColorContrast.Legible(theme.TextDim, backgrounds);
             if (AppearanceColors.TryColor(AppearanceColors.LowBatteryOverride(settings), out var low))
                 theme.Low = low;
             return theme;

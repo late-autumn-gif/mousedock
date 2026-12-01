@@ -4,6 +4,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Media.Effects;
 using System.Windows.Threading;
 using MouseDock.Controls;
 using MouseDock.Services;
@@ -121,6 +122,13 @@ namespace MouseDock.Views
                     _devices.Children.Add(new TaskbarBatteryStrip(devices, style, true, true,
                         foreground, App.Settings.LowBatteryWarn, "", "",
                         battery, App.Settings, App.Theme, screenEdge: true));
+                var halo = new DropShadowEffect
+                {
+                    Color = ColorContrast.Ratio(color, Colors.Black) > ColorContrast.Ratio(color, Colors.White) ? Colors.Black : Colors.White,
+                    ShadowDepth = 0, BlurRadius = 4, Opacity = .9
+                };
+                halo.Freeze();
+                foreach (UIElement item in _devices.Children) item.Effect = halo;
                 _renderedDevices = devices;
                 _presentation = presentation;
             }
