@@ -5,6 +5,11 @@ using MouseDock.Services;
 using MouseDock.Services.Detection;
 
 // Offline protocol regression: these tests never enumerate or communicate with a device.
+if (args.Length == 2 && args[0] == "--verify-battery-tide")
+{
+    Console.WriteLine($"PASS {ChargingVisualRegression.RunBatteryTide(args[1])} battery style rendering checks.");
+    return;
+}
 if (args.Contains("--verify-standard-battery"))
 {
     Console.WriteLine($"PASS {StandardBatteryRegression.Run()} standard battery checks; no hardware I/O.");
