@@ -1,6 +1,7 @@
 using System.Collections;
 using System.Reflection;
 using MouseDock.Models;
+using MouseDock.Services.Detection;
 
 internal static class HidAuditChecks
 {
@@ -63,7 +64,15 @@ internal static class HidAuditChecks
         var list = (IList)Activator.CreateInstance(typeof(List<>).MakeGenericType(
             Discovery.GetNestedType("VendorCollectionInfo", BindingFlags.NonPublic)!))!;
         foreach (var spec in collections) list.Add(MakeCollection(spec));
-        method!.Invoke(null, [map, list, safeMode, probe, read]);
+        Func<string, LogitechHidpp.LogiResult> adapt = path =>
+        {
+            var sample = probe(path);
+            return new LogitechHidpp.LogiResult
+            {
+                Battery = sample.Battery, Name = sample.Name, Charging = sample.Charging, Diagnostic = sample.Diagnostic
+            };
+        };
+        method!.Invoke(null, [map, list, safeMode, adapt, read]);
     }
 
     private static void WithCleanHints(Action action)
@@ -132,6 +141,28 @@ internal static class HidAuditChecks
             path => path.EndsWith("mi_01") ? (-1, null!, false, "") : (28, "G304", false, ""), (_, _, _) => -1);
         Require(Value<int>(Device(fallback), "Level") == 28,
             "An unusable first interface blocked another usable HID++ interface.");
+    });
+
+    public static void LogitechCompoundObservations() => WithCleanHints(() =>
+    {
+        var channels = new[]
+        {
+            new CollectionSpec("usb#vid_046d&pid_c534&mi_01", 0x046D, 0xC534, 0xFF00, "USB Receiver"),
+            new CollectionSpec("usb#vid_046d&pid_c534&mi_02", 0x046D, 0xC534, 0xFF00, "USB Receiver")
+        };
+        var partial = MakeBucket(0x046D, 0xC534, "USB Receiver");
+        Query([partial], channels, path => path.EndsWith("mi_01") ? (83, null!, false, "") :
+            (-1, "Keyboard", false, ""), (_, _, _) => -1);
+        var receiver = Device(partial);
+        Require(Value<int>(receiver, "Level") == 83 && Value<string>(receiver, "Name") != "Keyboard",
+            "A name from a second interface was attributed to an anonymous first reading.");
+
+        var complete = MakeBucket(0x046D, 0xC534, "USB Receiver");
+        Query([complete], channels, path => path.EndsWith("mi_01") ? (83, null!, false, "") :
+            (24, "Keyboard", false, ""), (_, _, _) => -1);
+        var keyboard = Device(complete);
+        Require(Value<int>(keyboard, "Level") == 24 && Value<string>(keyboard, "Name") == "Keyboard",
+            "A complete reading inherited another interface's percentage.");
     });
 
     public static void VendorRoutes()

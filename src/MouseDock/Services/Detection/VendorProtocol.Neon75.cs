@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Threading;
 using System.Runtime.InteropServices;
 
@@ -6,6 +7,34 @@ namespace MouseDock.Services.Detection
 {
     internal static partial class VendorProtocol
     {
+        internal sealed class Neon75BatteryHistory
+        {
+            private const int SuspiciousRise = 15;
+            private static readonly TimeSpan RecentWindow = TimeSpan.FromMinutes(3);
+            private long _acceptedAt;
+            private bool _holdingJump;
+            internal int Level { get; private set; } = -1;
+
+            internal bool TryAccept(int reportedLevel, long now)
+            {
+                if (reportedLevel is < 1 or >= 100) return false;
+                // Two valid F7 frames can agree on the same cable-induced jump.
+                // Repeating that value cannot independently confirm it.
+                if (Level >= 0 && reportedLevel - Level >= SuspiciousRise &&
+                    (_holdingJump || now - _acceptedAt <= RecentWindow.TotalMilliseconds))
+                {
+                    _holdingJump = true;
+                    return false;
+                }
+                Level = reportedLevel;
+                _acceptedAt = now;
+                _holdingJump = false;
+                return true;
+            }
+        }
+
+        private static readonly Dictionary<string, Neon75BatteryHistory> Neon75History = new();
+
         internal static bool IsNeon75Air(ushort vid, ushort pid) => vid == 0x391D && pid == 0x2A05;
         internal static bool IsNeon75StatusChannel(ushort vid, ushort pid, int page, int usage, int featureLength) =>
             IsNeon75Air(vid, pid) && page == 0xFFFF && usage == 2 && featureLength == 65;
@@ -37,9 +66,12 @@ namespace MouseDock.Services.Detection
         {
             charging = false; stale = false;
             if (!IsNeon75Air(vid, pid)) return -1;
-            LoadBatteryCache();
             string key = InstanceScope.Current ?? $"{vid:X4}:{pid:X4}";
             var scan = BatteryReplay.Current;
+            bool persistentCache = InstanceScope.Current != null && scan == null;
+            if (persistentCache) LoadBatteryCache();
+            if (!Neon75History.TryGetValue(key, out var history))
+                Neon75History[key] = history = new Neon75BatteryHistory();
             var trace = scan == null ? null : new BatteryReplay.Trace();
             string instance = InstanceScope.Current;
             string channel = null;
@@ -88,21 +120,29 @@ namespace MouseDock.Services.Detection
                                 nativeError: error);
                         }
                         if (!valid) continue;
-                        if (!allowQuery) { stale = true; Record("Cached"); return level == 100 ? -1 : level; }
+                        if (!allowQuery)
+                        {
+                            stale = true;
+                            Record("Cached");
+                            return history.Level >= 0 ? history.Level : level == 100 ? -1 : level;
+                        }
                         if (++validReplies < 2) continue;
                         // This receiver reports 100 immediately after cable insertion even when
                         // it reported a lower value before insertion. Keep that raw value in evidence,
                         // but wait for an independently verified full/charging percentage path.
-                        if (level == 100)
+                        if (!history.TryAccept(level, Environment.TickCount64))
                         {
-                            Record("Reported100Unverified", level);
-                            if (_lastGood.TryGetValue(key, out int priorLevel) && priorLevel is >= 0 and < 100)
-                            { stale = true; return priorLevel; }
-                            return -1;
+                            Record(level == 100 ? "Reported100Unverified" : "ReportedJumpUnverified", level);
+                            int previous = PreviousLevel();
+                            stale = previous >= 0;
+                            return previous;
                         }
                         charging = charge;
-                        _lastGood[key] = level;
-                        SaveBatteryCache();
+                        if (persistentCache && (!_lastGood.TryGetValue(key, out int saved) || saved != level))
+                        {
+                            _lastGood[key] = level;
+                            SaveBatteryCache();
+                        }
                         Record(charge ? "Charging" : "Online", level);
                         return level;
                     }
@@ -111,12 +151,16 @@ namespace MouseDock.Services.Detection
                 finally { CloseHandle(h); }
             }
             Record(channel == null ? "NoMatchingChannel" : "NoValidatedReply");
-            if (_lastGood.TryGetValue(key, out int previous) && previous >= 0 && previous < 100)
+            int lastKnown = PreviousLevel();
+            stale = lastKnown >= 0;
+            return lastKnown;
+
+            int PreviousLevel()
             {
-                stale = true;
-                return previous;
+                if (history.Level >= 0) return history.Level;
+                return persistentCache && _lastGood.TryGetValue(key, out int previous) && previous is >= 0 and < 100
+                    ? previous : -1;
             }
-            return -1;
         }
     }
 }
