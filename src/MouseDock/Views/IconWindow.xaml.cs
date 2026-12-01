@@ -25,7 +25,7 @@ namespace MouseDock.Views
         internal static readonly (string Id, string Name)[] StyleChoices =
         [
             ("ring", "电量环"), ("tile", "柔角方块"), ("pill", "横向胶囊"), ("battery", "经典电池"),
-            ("plain", "轻量数字"), ("multi", "多电量迷你"), ("character", "角色电量"), ("portrait", "我的照片"), ("water", "水球图")
+            ("plain", "轻量数字"), ("multi", "多电量迷你"), ("character", "角色电量"), ("portrait", "我的照片")
         ];
 
         private string _activeStyle = "photo";
@@ -445,17 +445,6 @@ namespace MouseDock.Views
             ReferenceIcons.Children.Clear();
             var shown = devices.Take(CharacterBatteryIcon.MaximumPhotoDevices).ToList();
             ReferenceIcons.Columns = _activeStyle is "character" or "portrait" ? Math.Min(2, Math.Max(1, shown.Count)) : 1;
-            if (_activeStyle == "water")
-            {
-                const double cell = 80;
-                var items = shown.Count == 0 ? new[] { new DeviceInfo { Name = "设备", Level = -1 } } : shown.ToArray();
-                ReferenceIcons.Columns = Math.Min(3, items.Length);
-                foreach (var item in items)
-                    Attach(new Viewbox { Width = cell, Height = cell, Child = CreateWaterStrip([item], App.Settings, _theme) }, item);
-                RootGrid.Width = cell * ReferenceIcons.Columns;
-                RootGrid.Height = cell * Math.Ceiling(items.Length / (double)ReferenceIcons.Columns);
-                return;
-            }
             if (_activeStyle is "character" or "portrait")
             {
                 var palette = AppearanceColors.IconPalette(App.Settings, _theme, App.Settings.IconFollowTheme);
@@ -495,13 +484,6 @@ namespace MouseDock.Views
                 icon.MouseWheel += OnWheel;
                 ReferenceIcons.Children.Add(icon);
             }
-        }
-
-        internal static TaskbarBatteryStrip CreateWaterStrip(IEnumerable<DeviceInfo> devices, AppSettings settings, ThemePreset theme)
-        {
-            var accent = settings.IconFollowTheme ? new SolidColorBrush(theme.Accent) : null;
-            return new TaskbarBatteryStrip(devices, "water", true, false, Brushes.White, settings.LowBatteryWarn,
-                "", "", accent, settings, theme);
         }
 
         private void FitSize(string longestName, int count)

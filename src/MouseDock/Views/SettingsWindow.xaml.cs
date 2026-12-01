@@ -820,10 +820,6 @@ namespace MouseDock.Views
                 {
                     preview = IconWindow.CreateCharacterBadge(entry.Item1, devices[0], settings, palette);
                 }
-                else if (entry.Item1 == "water")
-                {
-                    preview = IconWindow.CreateWaterStrip(devices.Take(2), settings, theme);
-                }
                 else
                 {
                     var size = IconComposition.Measure(entry.Item1, devices.Length);

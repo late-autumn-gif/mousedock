@@ -22,7 +22,7 @@ public sealed class TaskbarBatteryStrip : Border
     {
         "digits" => "plain",
         "compact" => "multi",
-        "panel" or "card" or "tile" or "pill" or "battery" or "plain" or "multi" or "character" or "portrait" or "water" => style.ToLowerInvariant(),
+        "panel" or "card" or "tile" or "pill" or "battery" or "plain" or "multi" or "character" or "portrait" => style.ToLowerInvariant(),
         _ => "ring"
     };
     public static string AppearanceKey(AppSettings settings, ThemePreset theme) =>
@@ -38,8 +38,7 @@ public sealed class TaskbarBatteryStrip : Border
     public static IEnumerable<(string Id, string Label)> Styles(bool vertical) =>
         new[] { ("ring", "环内数字"), ("panel", "紧凑面板"), ("card", "迷你卡片"), ("tile", "柔角方块"),
             ("pill", vertical ? "竖向胶囊" : "横向胶囊"), ("battery", "经典电池"),
-            ("plain", "轻量数字"), ("multi", "多电量迷你"), ("character", "角色电量"), ("portrait", "我的照片"),
-            ("water", "水球图") };
+            ("plain", "轻量数字"), ("multi", "多电量迷你"), ("character", "角色电量"), ("portrait", "我的照片") };
 
     public TaskbarBatteryStrip(IEnumerable<DeviceInfo> devices, string style, bool showNumber,
         bool vertical, Brush foreground, int lowThreshold)
@@ -76,8 +75,7 @@ public sealed class TaskbarBatteryStrip : Border
         bool useEdgeColor = screenEdge && ScreenEdgeWindow.HasCustomColor(appearance);
         if (!useEdgeColor && !appearance.IconHideBackground && theme != null && StyleName is "tile" or "pill" or "battery" or "multi")
             foreground = new SolidColorBrush(theme.Text);
-        var textBrush = ResolveBrush(textColor, StyleName == "water" && !screenEdge && !appearance.IconFollowTheme ? Brushes.White :
-            !useEdgeColor && appearance.IconFollowTheme && theme != null ? new SolidColorBrush(theme.Text) : foreground);
+        var textBrush = ResolveBrush(textColor, !useEdgeColor && appearance.IconFollowTheme && theme != null ? new SolidColorBrush(theme.Text) : foreground);
         var batteryBrush = ResolveBrush(batteryColor, themeAccent);
         var items = devices.ToArray();
         DeviceCount = items.Length;
@@ -245,30 +243,6 @@ public sealed class TaskbarBatteryStrip : Border
             Margin = vertical ? new Thickness(0, 7.5, 0, 7.5) : new Thickness(7.5, 0, 7.5, 0)
         };
         badge.SetBinding(OpacityProperty, new Binding(nameof(DeviceInfo.ValueOpacity)));
-        if (style == "water")
-        {
-            var orb = new BatteryOrb
-            {
-                Width = 36, Height = 36, IsHitTestVisible = false,
-                Accent = (batteryBrush as SolidColorBrush)?.Color ?? ThemePreset.C("#48DCE9"),
-                Low = theme?.Low ?? ThemePreset.C("#E67362"),
-                LowThreshold = lowThreshold, UseStatusColors = batteryBrush == null
-            };
-            orb.SetBinding(BatteryOrb.LevelProperty, new Binding(nameof(DeviceInfo.Level)));
-            badge.Children.Add(orb);
-            var orbNumber = new TextBlock
-            {
-                Name = "BatteryNumber", FontSize = 12, FontWeight = FontWeights.Bold
-            };
-            var reading = new OrbNumber(orbNumber, textBrush)
-            {
-                HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
-                Visibility = showNumber ? Visibility.Visible : Visibility.Collapsed, IsHitTestVisible = false
-            };
-            reading.SetBinding(OrbNumber.TextProperty, new Binding(nameof(DeviceInfo.LevelText)) { Converter = new NumberConverter() });
-            badge.Children.Add(reading);
-            return Finish(badge, device);
-        }
         if (style is "character" or "portrait")
         {
             var photo = PhotoAssignments.Resolve(appearance, device);

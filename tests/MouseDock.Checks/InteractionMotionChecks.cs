@@ -4,7 +4,6 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Media;
-using System.Windows.Media.Imaging;
 using MouseDock.Controls;
 using MouseDock.Models;
 using MouseDock.Services;
@@ -51,40 +50,26 @@ internal static class InteractionMotionChecks
         finally { window.Close(); }
     }
 
-    internal static void WaterOrb()
+    internal static void RemovedWaterStyle()
     {
-        var device = new DeviceInfo { Name = "Preview", Kind = DeviceKind.Mouse, Level = -1 };
-        var strip = new TaskbarBatteryStrip([device], "water", true, false, Brushes.White, 20);
-        var window = new Window { Content = strip, ShowActivated = false, ShowInTaskbar = false, Left = -2400 };
+        var previous = SettingsStore.TestDirectory;
+        SettingsStore.TestDirectory = System.IO.Path.GetFullPath("artifacts/removed-water-style");
         try
         {
-            window.Show();
-            window.UpdateLayout();
-            var number = Descendants<TextBlock>(strip).Single(t => t.Name == "BatteryNumber");
-            var orb = Descendants<BatteryOrb>(strip).Single();
-            Require(strip.StyleName == "water" && orb.Level == -1 && number.Text == "—", "Unknown water volume became a reading.");
-            device.Level = 0;
-            Require(number.Text == "0" && orb.Level == 0, "A real zero was lost.");
-            device.Level = 56;
-            TaskbarEmbeddingChecks.Pump(500);
-            var a = Bitmap(orb);
-            TaskbarEmbeddingChecks.Pump(320);
-            var b = Bitmap(orb);
-            int filledPixel = (31 * (int)orb.ActualWidth + 18) * 4;
-            Require(b[filledPixel + 3] is > 145 and < 255 && b[filledPixel + 1] > b[filledPixel + 2] + 40,
-                "The water fill lost its transparent cyan color.");
-            if (SystemParameters.ClientAreaAnimation && !SystemParameters.HighContrast)
-                Require(!a.SequenceEqual(b), "A visible partial water orb did not ripple.");
-            device.Level = 100;
-            TaskbarEmbeddingChecks.Pump(500);
-            var full = Bitmap(orb);
-            TaskbarEmbeddingChecks.Pump(130);
-            Require(number.Text == "100" && !full.SequenceEqual(b) && full.SequenceEqual(Bitmap(orb)), "A full water orb did not settle.");
-            window.Hide();
-            device.Level = -1;
-            Require(number.Text == "—", "The old reading survived a transition to unknown.");
+            SettingsStore.Save(new AppSettings { IconStyle = "water", TaskbarStyle = "water", EdgeStyle = "WATER" });
+            var loaded = SettingsStore.Load();
+            Require(loaded.IconStyle == "ring" && loaded.TaskbarStyle == "ring" && loaded.EdgeStyle == "ring",
+                "A saved water style did not fall back to the default ring.");
+            Require(!IconWindow.StyleChoices.Any(s => s.Item1 == "water") &&
+                !TaskbarBatteryStrip.Styles(false).Any(s => s.Id == "water") &&
+                !TaskbarBatteryStrip.Styles(true).Any(s => s.Id == "water") &&
+                TaskbarBatteryStrip.NormalizeStyle("water") == "ring", "A display surface still offers the water style.");
+            SettingsStore.Save(new AppSettings { IconStyle = "water", TaskbarStyle = "card", EdgeStyle = "pill" });
+            loaded = SettingsStore.Load();
+            Require(loaded.IconStyle == "ring" && loaded.TaskbarStyle == "card" && loaded.EdgeStyle == "pill",
+                "Migrating the removed icon style affected other choices.");
         }
-        finally { window.Close(); }
+        finally { SettingsStore.TestDirectory = previous; }
     }
 
     internal static void RefreshArc()
@@ -120,25 +105,6 @@ internal static class InteractionMotionChecks
         {
             gate.Wait(TimeSpan.FromSeconds(3));
             return [];
-        }
-    }
-
-    private static byte[] Bitmap(FrameworkElement element)
-    {
-        var image = new RenderTargetBitmap((int)element.ActualWidth, (int)element.ActualHeight, 96, 96, PixelFormats.Pbgra32);
-        image.Render(element);
-        var bytes = new byte[image.PixelWidth * image.PixelHeight * 4];
-        image.CopyPixels(bytes, image.PixelWidth * 4, 0);
-        return bytes;
-    }
-
-    private static IEnumerable<T> Descendants<T>(DependencyObject parent) where T : DependencyObject
-    {
-        for (int i = 0; i < VisualTreeHelper.GetChildrenCount(parent); i++)
-        {
-            var child = VisualTreeHelper.GetChild(parent, i);
-            if (child is T wanted) yield return wanted;
-            foreach (var descendant in Descendants<T>(child)) yield return descendant;
         }
     }
 

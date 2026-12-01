@@ -46,6 +46,10 @@ namespace MouseDock.Services
                         s.SelectedDeviceIds ??= new System.Collections.Generic.List<string>();
                         s.HiddenDeviceIds ??= new System.Collections.Generic.List<string>();
                         s.DisabledRecognitionDeviceIds ??= new System.Collections.Generic.List<string>();
+                        // 早期测试包曾保存水球图，读取旧配置时回到各界面的默认样式。
+                        if (string.Equals(s.TaskbarStyle, "water", StringComparison.OrdinalIgnoreCase)) s.TaskbarStyle = "ring";
+                        if (string.Equals(s.EdgeStyle, "water", StringComparison.OrdinalIgnoreCase)) s.EdgeStyle = "ring";
+                        if (string.Equals(s.IconStyle, "water", StringComparison.OrdinalIgnoreCase)) s.IconStyle = "ring";
                         return s;
                     }
                 }

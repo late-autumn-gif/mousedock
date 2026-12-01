@@ -56,6 +56,14 @@ internal static class TrayInteractionChecks
             Require(!menu.DropShadowEnabled && !command.DropDown.DropShadowEnabled,
                 "The tray popup or its submenu retained the native outer shadow.");
             menu.Size = menu.GetPreferredSize(System.Drawing.Size.Empty);
+            if (!System.Windows.SystemParameters.HighContrast)
+            {
+                command.DropDown.Size = command.DropDown.GetPreferredSize(System.Drawing.Size.Empty);
+                foreach (var popup in new Forms.ToolStripDropDown[] { menu, command.DropDown })
+                    Require(popup.Region is { } region && !region.IsVisible(0, 0) &&
+                        region.IsVisible(popup.Width / 2, 2),
+                        "The native popup retained square corners or clipped the middle edge.");
+            }
             using var bitmap = new System.Drawing.Bitmap(menu.Width, menu.Height);
             menu.DrawToBitmap(bitmap, menu.ClientRectangle);
             Require(bitmap.GetPixel(2, 2).A != 0, "The tray menu rendered blank.");

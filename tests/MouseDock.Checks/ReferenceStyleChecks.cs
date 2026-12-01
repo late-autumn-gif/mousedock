@@ -356,8 +356,6 @@ internal static class ReferenceStyleChecks
             .Concat(Children<CharacterBatteryIcon>(surface).Select(i => i.Accent));
         Require(brushes.All(b => b is SolidColorBrush solid && solid.Color == expected),
             $"{style} edge progress ignores its effective color.");
-        Require(Children<BatteryOrb>(surface).All(orb => orb.Accent == expected),
-            $"{style} edge water ignores its effective color.");
         if (style == "character")
         {
             Require(!Children<TextBlock>(surface).Any(t => t.Name is "BatteryNumber" or "CharacterDeviceName"),

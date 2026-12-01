@@ -16,15 +16,15 @@ internal sealed class TraySurfacePicker : Forms.ToolStripControlHost
     [ ("dock", "卡片窗"), ("mini", "迷你窗"), ("icon", "悬浮图标"),
       ("taskbar", "任务栏"), ("edge", "屏幕右侧"), ("pet", "桌宠") ];
 
-    internal TraySurfacePicker(Action<string> select) : base(new Forms.TableLayoutPanel
+    internal TraySurfacePicker(Action<string> select) : base(new PickerPanel
     {
-        ColumnCount = 3, RowCount = 2, Size = new Size(286, 116),
-        Margin = Forms.Padding.Empty, Padding = new Forms.Padding(2), TabStop = false,
+        ColumnCount = 3, RowCount = 2, Size = new Size(292, 78),
+        Margin = Forms.Padding.Empty, Padding = new Forms.Padding(4), TabStop = false,
         AccessibleName = "显示方式"
     })
     {
         AutoSize = false;
-        Size = new Size(286, 116);
+        Size = new Size(292, 78);
         Margin = new Forms.Padding(7, 3, 7, 6);
         var panel = (Forms.TableLayoutPanel)Control;
         for (int i = 0; i < 3; i++) panel.ColumnStyles.Add(new(Forms.SizeType.Percent, 100f / 3));
@@ -51,13 +51,38 @@ internal sealed class TraySurfacePicker : Forms.ToolStripControlHost
 
     internal void Refresh(ThemePreset theme, string mode)
     {
-        Control.BackColor = Color.Transparent;
+        var panel = (PickerPanel)Control;
+        panel.Theme = theme;
+        panel.BackColor = Color.Transparent;
+        panel.Invalidate();
         foreach (var (key, button) in buttons)
         {
             bool selected = key == mode;
             button.Text = (selected ? "✓ " : "") + Array.Find(Choices, c => c.Mode == key).Label;
             button.AccessibleDescription = selected ? "当前显示方式" : "";
             button.RefreshTheme(theme, selected);
+        }
+    }
+
+    private sealed class PickerPanel : Forms.TableLayoutPanel
+    {
+        internal ThemePreset Theme;
+
+        protected override void OnPaintBackground(Forms.PaintEventArgs e)
+        {
+            base.OnPaintBackground(e);
+            if (Theme == null || System.Windows.SystemParameters.HighContrast || Width < 4 || Height < 4) return;
+            var graphics = e.Graphics;
+            var state = graphics.Save();
+            try
+            {
+                graphics.SmoothingMode = SmoothingMode.AntiAlias;
+                using var path = TrayMenuRenderer.Rounded(Rectangle.Inflate(ClientRectangle, -1, -1), 10 * DeviceDpi / 96);
+                var tone = Palette.Mix(Theme.Surface, Theme.Text, .046);
+                using var fill = new SolidBrush(Color.FromArgb(tone.R, tone.G, tone.B));
+                graphics.FillPath(fill, path);
+            }
+            finally { graphics.Restore(state); }
         }
     }
 
@@ -120,17 +145,17 @@ internal sealed class TraySurfacePicker : Forms.ToolStripControlHost
             var g = e.Graphics;
             static Color C(System.Windows.Media.Color c) => Color.FromArgb(c.R, c.G, c.B);
             float d = DeviceDpi / 96f;
-            float radius = Math.Min(7 * d, Height / 4f);
+            float radius = Math.Min(8 * d, Height / 3f);
             float right = Width - 1, bottom = Height - 1;
             if (right < 2 || bottom < 2) return;
             g.SmoothingMode = SmoothingMode.AntiAlias;
-            var bounds = new RectangleF(3, 3, right - 5, bottom - 5);
+            var bounds = new RectangleF(2, 2, right - 3, bottom - 3);
             if (bounds.Width < 2 || bounds.Height < 2) return;
             double strength = motion.Strength;
             using var tile = TrayMenuRenderer.ProjectedPlate(motion, bounds, radius, strength);
             var accent = ColorContrast.Legible(Palette.InterfaceAccent(theme, App.Settings.AppearanceMode), new[] { theme.Surface }, 3);
-            using var fill = new SolidBrush(Color.FromArgb(selected ? 42 : hover ? 20 : 9, C(selected ? accent : theme.Text)));
-            using var border = new Pen(Color.FromArgb(selected ? 125 : Focused ? 120 : 0, C(accent)));
+            using var fill = new SolidBrush(Color.FromArgb(selected ? 52 : hover ? 24 : 0, C(selected ? accent : theme.Text)));
+            using var border = new Pen(Color.FromArgb(Focused ? 150 : 0, C(accent)));
             g.FillPath(fill, tile);
             g.DrawPath(border, tile);
             if (strength > 0)
@@ -147,9 +172,23 @@ internal sealed class TraySurfacePicker : Forms.ToolStripControlHost
             using var projection = new Matrix((float)pose.M11, (float)pose.M12, (float)pose.M21, (float)pose.M22,
                 (float)pose.OffsetX, (float)pose.OffsetY);
             g.MultiplyTransform(projection);
-            float glyphScale = Math.Min(d, Height / 51f);
+            float glyphScale = Math.Min(.82f * d, Height / 25f);
+            float glyphWidth = 16 * glyphScale;
+            float gap = 3 * d;
+            using var alignment = new StringFormat(StringFormat.GenericTypographic)
+            {
+                LineAlignment = StringAlignment.Center,
+                FormatFlags = StringFormatFlags.NoWrap | StringFormatFlags.NoClip
+            };
+            using var preferredFont = new Font(Font.FontFamily, 11.5f * d, Font.Style, GraphicsUnit.Pixel);
+            float preferredWidth = g.MeasureString(label, preferredFont, PointF.Empty, alignment).Width;
+            float available = Math.Max(1, Width - glyphWidth - gap - 8 * d);
+            using var labelFont = new Font(preferredFont.FontFamily,
+                preferredFont.Size * Math.Min(1, available / Math.Max(1, preferredWidth)), preferredFont.Style, GraphicsUnit.Pixel);
+            float textWidth = g.MeasureString(label, labelFont, PointF.Empty, alignment).Width;
+            float start = Math.Max(4 * d, (Width - glyphWidth - gap - textWidth) / 2);
             var glyphState = g.Save();
-            g.TranslateTransform((Width - 16 * glyphScale) / 2, 6 * glyphScale);
+            g.TranslateTransform(start, (Height - glyphWidth) / 2);
             g.ScaleTransform(glyphScale, glyphScale);
             using var pen = new Pen(C(selected ? accent : theme.Text), 1.25f) { LineJoin = LineJoin.Round, StartCap = LineCap.Round, EndCap = LineCap.Round };
             switch (mode)
@@ -166,12 +205,10 @@ internal sealed class TraySurfacePicker : Forms.ToolStripControlHost
                     break;
             }
             g.Restore(glyphState);
-            float textStart = 21 * glyphScale;
-            var textBounds = new RectangleF(4, textStart, Width - 8, Math.Max(1, Height - textStart - 4));
+            float textStart = start + glyphWidth + gap;
+            var textBounds = new RectangleF(textStart, 0, Math.Max(1, Width - textStart - 3 * d), Height);
             using var textInk = new SolidBrush(C(theme.Text));
-            using var alignment = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center,
-                FormatFlags = StringFormatFlags.NoWrap, Trimming = StringTrimming.EllipsisCharacter };
-            g.DrawString(label, Font, textInk, textBounds, alignment);
+            g.DrawString(label, labelFont, textInk, textBounds, alignment);
         }
     }
 }

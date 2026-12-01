@@ -63,6 +63,8 @@ internal sealed class TrayMenuRenderer : Forms.ToolStripProfessionalRenderer
         checkColor = ThemeTable.C(ColorContrast.Legible(interfaceAccent, new[] { theme.Surface }, 3));
         RoundedEdges = false;
         menu.VisibleChanged += OnVisibilityChanged;
+        menu.SizeChanged += UpdateOutline;
+        menu.DpiChangedAfterParent += UpdateOutline;
         menu.Disposed += Detach;
         menu.MouseMove += OnPointerMove;
         foreach (Forms.ToolStripItem item in menu.Items) item.MouseMove += OnPointerMove;
@@ -109,7 +111,25 @@ internal sealed class TrayMenuRenderer : Forms.ToolStripProfessionalRenderer
         if (menu.Renderer is TrayMenuRenderer previous && ReferenceEquals(previous.menu, menu))
             previous.Detach(menu, EventArgs.Empty);
         menu.DropShadowEnabled = false;
-        menu.Renderer = new TrayMenuRenderer(menu, theme);
+        var renderer = new TrayMenuRenderer(menu, theme);
+        menu.Renderer = renderer;
+        renderer.UpdateOutline(menu, EventArgs.Empty);
+    }
+
+    private int CornerRadius => (int)Math.Round(14 * menu.DeviceDpi / 96d);
+
+    private void UpdateOutline(object sender, EventArgs e)
+    {
+        var bounds = menu.ClientRectangle;
+        if (Wpf.SystemParameters.HighContrast || bounds.Width < 4 || bounds.Height < 4)
+        {
+            menu.Region = null;
+            return;
+        }
+
+        // 让原生弹窗的命中区和窗口轮廓一起裁圆，四角直接露出桌面。
+        using var outline = Rounded(bounds, CornerRadius);
+        menu.Region = new Region(outline);
     }
 
     private void TrackPointer(object sender, EventArgs e)
@@ -180,6 +200,8 @@ internal sealed class TrayMenuRenderer : Forms.ToolStripProfessionalRenderer
     private void Detach(object sender, EventArgs e)
     {
         menu.VisibleChanged -= OnVisibilityChanged;
+        menu.SizeChanged -= UpdateOutline;
+        menu.DpiChangedAfterParent -= UpdateOutline;
         menu.Disposed -= Detach;
         menu.MouseMove -= OnPointerMove;
         foreach (Forms.ToolStripItem item in menu.Items) item.MouseMove -= OnPointerMove;
@@ -213,7 +235,7 @@ internal sealed class TrayMenuRenderer : Forms.ToolStripProfessionalRenderer
                 LinearGradientMode.Vertical);
             // 整个 HWND 都铺同一底色，避免主菜单和子菜单露出深色外圈。
             graphics.FillRectangle(surface, bounds);
-            using var outline = Rounded(Rectangle.Inflate(bounds, -1, -1), Math.Max(1, (int)(6 * dpi)));
+            using var outline = Rounded(Rectangle.Inflate(bounds, -1, -1), Math.Max(1, CornerRadius - 1));
             using var border = new Pen(ThemeTable.C(Palette.Mix(theme.Surface, theme.Text, .14)), dpi);
             graphics.DrawPath(border, outline);
             double strength = motion.Strength;
@@ -289,7 +311,7 @@ internal sealed class TrayMenuRenderer : Forms.ToolStripProfessionalRenderer
     {
         if (Wpf.SystemParameters.HighContrast) base.OnRenderToolStripBorder(e);
     }
-    private static GraphicsPath Rounded(Rectangle bounds, int radius)
+    internal static GraphicsPath Rounded(Rectangle bounds, int radius)
     {
         var path = new GraphicsPath();
         radius = Math.Max(1, Math.Min(radius, Math.Min(bounds.Width, bounds.Height) / 2));

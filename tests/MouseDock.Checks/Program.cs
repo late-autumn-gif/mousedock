@@ -110,7 +110,7 @@ internal static class Program
             ("Tray menu retains commands submenus state and theme colors", TrayInteractionChecks.Menu),
             ("Tray menu local hover keeps the popup and unrelated rows steady", TrayInteractionChecks.LocalMenuTilt),
             ("Interaction motion moves selection and card content", InteractionMotionChecks.SelectionAndTilt),
-            ("Interaction motion uses live water level and animates partial fill", InteractionMotionChecks.WaterOrb),
+            ("Removed water style falls back across all display surfaces", InteractionMotionChecks.RemovedWaterStyle),
             ("Interaction motion keeps the refresh arc running until scan completion", InteractionMotionChecks.RefreshArc),
             ("Tray hover native preview transfers ownership without closing manual windows", TrayInteractionChecks.Controller),
             ("Low battery reminders can be disabled and restored from settings", LowBatteryWarningChecks.DisabledOption),
