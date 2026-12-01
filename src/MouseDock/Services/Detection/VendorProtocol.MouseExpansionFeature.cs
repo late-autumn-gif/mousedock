@@ -137,22 +137,37 @@ internal static partial class VendorProtocol
         return result;
     }
     private static bool IsRazerViperUltimate(ushort pid) => pid is 0x007A or 0x007B;
+    private static bool IsRazerViperV3Pro(ushort pid) => pid is 0x00C0 or 0x00C1 or 0x00DE or 0x00DF;
 
-    private static ReferenceBatteryProtocol.Reading MouseExpansionReadRazer(string family,ushort pid,MouseExpansionLink l)
+    internal static ReferenceBatteryProtocol.Reading MouseExpansionReadRazer(string family, ushort pid, ReferenceBatteryProtocol.ILink l)
     {
+        byte[] ExchangeFeature(byte[] packet, Func<byte[], bool> match, int attempts, int delay)
+        {
+            if (l is MouseExpansionLink realLink) return realLink.FeatureExchange(packet, match, attempts, delay);
+            if (!l.SetFeature(packet)) return null;
+            for (int attempt = 0; attempt < attempts; attempt++)
+            {
+                l.Delay(delay);
+                var raw = l.GetFeature(packet[0], packet.Length);
+                if (raw == null || raw.AsSpan().SequenceEqual(packet) || !match(raw)) continue;
+                return raw;
+            }
+            return null;
+        }
         int Read(byte command)
         {
             byte transaction=MouseExpansionPid(pid,0x72,0x73,0x7C,0x7D)?(byte)0x3F:
                 MouseExpansionPid(pid,0x7A,0x7B,0x83)?(byte)0xFF:(byte)0x1F;
-            var previous=l.GetFeature(0,91);
-            if(previous==null||previous.Length!=91)return -1;
+            bool needsPrevious = family == "razer-carbon" || pid == 0xA4;
+            var previous = needsPrevious ? l.GetFeature(0, 91) : null;
+            if (needsPrevious && (previous == null || previous.Length != 91)) return -1;
             if(family=="razer-carbon")
             {
                 transaction=(byte)RandomNumberGenerator.GetInt32(31);
                 if(transaction==previous[2])transaction=(byte)((transaction+1)%31);
             }
             var packet = RazerBatteryFeature.Request(transaction, command);
-            var raw=l.FeatureExchange(packet,b=>
+            var raw=ExchangeFeature(packet,b=>
             {
                 if (!RazerBatteryFeature.TryRead(b, transaction, command, out _) ||
                     family == "razer-carbon" && b[9] != 0) return false;
@@ -172,7 +187,8 @@ internal static partial class VendorProtocol
         if(level<0)return ReferenceBatteryProtocol.Reading.Failed("Razer battery response unavailable");
         if(family=="razer-carbon"&&level==255)return MouseExpansionSleep("Razer Carbon battery unavailable");
         bool viperUltimate = family == "razer" && IsRazerViperUltimate(pid);
-        if(viperUltimate)
+        bool queryCharging = family == "razer" && (viperUltimate || IsRazerViperV3Pro(pid));
+        if(queryCharging)
         {
             // 0x84 充电查询：多数雷蛇鼠标支持，少数型号（Basilisk X HyperSpeed、
             // Viper V3 HyperSpeed 等）不支持。查询失败或回值不是 0/1 时按“充电未知”处理，
@@ -184,8 +200,8 @@ internal static partial class VendorProtocol
             "Razer device-reported 0..255 battery scale",charging);
         // 电量读完后顺带用同一条 Feature 通道读一次当前 DPI，好让卡片直接显示数值；
         // 读不到（休眠/型号不支持）就保持 -1，电量结果不受影响。
-        if (!viperUltimate || reading == null) return reading;
-        int dpi = RazerLiveDpi(l);
+        if (!viperUltimate || reading == null || l is not MouseExpansionLink real) return reading;
+        int dpi = RazerLiveDpi(real);
         return dpi > 0 ? reading with { DpiValue = dpi } : reading;
     }
     private static byte[] RazerDpiFrame(MouseExpansionLink l,byte command,Action<byte[]> fill)

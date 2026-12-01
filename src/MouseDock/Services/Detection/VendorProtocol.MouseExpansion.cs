@@ -43,6 +43,7 @@ internal static partial class VendorProtocol
             "hechi" => pid == 0x1147 ? "USB" : "2.4G",
             "s9" => FindS9Profile(vid, pid, product).Wired ? "USB" : "2.4G",
             "vk-m2" => pid is 0xA304 or 0xA307 ? "USB" : "2.4G",
+            "razer" when IsRazerViperV3Pro(pid) => pid is 0x00C0 or 0x00DE ? "USB" : "2.4G",
             _ => null
         };
 
@@ -142,6 +143,11 @@ internal static partial class VendorProtocol
     [DllImport("hid.dll", EntryPoint = "HidD_GetInputReport", SetLastError = true)]
     private static extern bool MouseExpansionGetInputReport(IntPtr handle, byte[] buffer, int length);
 
+    internal static bool IsRazerMouseFeatureOnlyChannel(string family, HidDiscovery.VendorCollectionInfo channel) =>
+        family == "razer" && channel != null && channel.Vid == 0x1532 &&
+        channel.UsagePage == 1 && channel.Usage == 2 &&
+        channel.Input > 0 && channel.Output == 0 && channel.Feature == RazerBatteryFeature.ReportLength;
+
     private sealed class MouseExpansionLink : ReferenceBatteryProtocol.ILink, IDisposable
     {
         private IntPtr handle, signal;
@@ -164,8 +170,7 @@ internal static partial class VendorProtocol
             // 雷蛇的 91 字节控制报文挂在 MI_00 的系统鼠标顶层集合上（用法页 1/2）。
             // 该集合对任何带读写权限的句柄都返回 Win32=5，只有零权限句柄能打开；
             // Feature 报文收发不需要读写权限，所以这条路径只用 Feature。
-            bool featureOnly = family == "razer" && channel.Vid == 0x1532 && IsRazerViperUltimate(channel.Pid) &&
-                channel.UsagePage == 1 && channel.Usage == 2 && Input == 9 && Output == 0 && Feature == 91;
+            bool featureOnly = IsRazerMouseFeatureOnlyChannel(family, channel);
             handle = CreateFile(channel.Path,
                 featureOnly ? 0u : GENERIC_READ | (passive ? 0u : GENERIC_WRITE),
                 FILE_SHARE_READ | FILE_SHARE_WRITE, IntPtr.Zero, OPEN_EXISTING, FILE_FLAG_OVERLAPPED, IntPtr.Zero);
