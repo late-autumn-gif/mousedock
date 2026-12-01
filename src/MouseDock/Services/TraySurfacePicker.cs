@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.Drawing.Drawing2D;
+using System.Drawing.Text;
 using MouseDock.Controls;
 using MouseDock.Models;
 using Forms = System.Windows.Forms;
@@ -18,13 +19,13 @@ internal sealed class TraySurfacePicker : Forms.ToolStripControlHost
 
     internal TraySurfacePicker(Action<string> select) : base(new PickerPanel
     {
-        ColumnCount = 3, RowCount = 2, Size = new Size(292, 78),
+        ColumnCount = 3, RowCount = 2, Size = new Size(316, 78),
         Margin = Forms.Padding.Empty, Padding = new Forms.Padding(4), TabStop = false,
         AccessibleName = "显示方式"
     })
     {
         AutoSize = false;
-        Size = new Size(292, 78);
+        Size = new Size(316, 78);
         Margin = new Forms.Padding(7, 3, 7, 6);
         var panel = (Forms.TableLayoutPanel)Control;
         for (int i = 0; i < 3; i++) panel.ColumnStyles.Add(new(Forms.SizeType.Percent, 100f / 3));
@@ -174,19 +175,18 @@ internal sealed class TraySurfacePicker : Forms.ToolStripControlHost
             g.MultiplyTransform(projection);
             float glyphScale = Math.Min(.82f * d, Height / 25f);
             float glyphWidth = 16 * glyphScale;
-            float gap = 3 * d;
+            float start = 6 * d;
+            float textStart = start + glyphWidth + 5 * d;
+            // 所有分段共用图标列和文字列。按最窄列为四个汉字留足空间。
+            int columnWidth = (Parent.ClientSize.Width - Parent.Padding.Horizontal) / 3 - Margin.Horizontal;
+            float available = Math.Max(1, columnWidth - textStart - 4 * d);
+            float fontSize = Math.Min(12.5f * d, available / 4);
+            using var labelFont = new Font("Microsoft YaHei UI", fontSize, FontStyle.Regular, GraphicsUnit.Pixel);
             using var alignment = new StringFormat(StringFormat.GenericTypographic)
             {
                 LineAlignment = StringAlignment.Center,
                 FormatFlags = StringFormatFlags.NoWrap | StringFormatFlags.NoClip
             };
-            using var preferredFont = new Font(Font.FontFamily, 11.5f * d, Font.Style, GraphicsUnit.Pixel);
-            float preferredWidth = g.MeasureString(label, preferredFont, PointF.Empty, alignment).Width;
-            float available = Math.Max(1, Width - glyphWidth - gap - 8 * d);
-            using var labelFont = new Font(preferredFont.FontFamily,
-                preferredFont.Size * Math.Min(1, available / Math.Max(1, preferredWidth)), preferredFont.Style, GraphicsUnit.Pixel);
-            float textWidth = g.MeasureString(label, labelFont, PointF.Empty, alignment).Width;
-            float start = Math.Max(4 * d, (Width - glyphWidth - gap - textWidth) / 2);
             var glyphState = g.Save();
             g.TranslateTransform(start, (Height - glyphWidth) / 2);
             g.ScaleTransform(glyphScale, glyphScale);
@@ -205,7 +205,7 @@ internal sealed class TraySurfacePicker : Forms.ToolStripControlHost
                     break;
             }
             g.Restore(glyphState);
-            float textStart = start + glyphWidth + gap;
+            g.TextRenderingHint = TextRenderingHint.AntiAliasGridFit;
             var textBounds = new RectangleF(textStart, 0, Math.Max(1, Width - textStart - 3 * d), Height);
             using var textInk = new SolidBrush(C(theme.Text));
             g.DrawString(label, labelFont, textInk, textBounds, alignment);
