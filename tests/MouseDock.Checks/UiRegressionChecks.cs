@@ -133,14 +133,31 @@ internal static class UiRegressionChecks
                     ((SettingsWindow)window).SelectSection("display");
                     window.UpdateLayout();
                     var firstSurface = (Button)window.FindName("SurfaceDock");
-                    var modes = (Panel)firstSurface.Parent;
+                    var modes = (MouseDock.Controls.FluidSelectionGrid)firstSurface.Parent;
                     var modeButtons = modes.Children.OfType<Button>().ToArray();
                     Point Offset(Button button) => button.TranslatePoint(new Point(), modes);
                     Require(modeButtons.Length == 6 && modeButtons.All(button => button.ActualHeight >= 36),
                         "Display mode buttons need six visible, comfortably sized targets.");
-                    Require(Offset(modeButtons[1]).X - Offset(firstSurface).X - firstSurface.ActualWidth >= 7 &&
-                        Offset(modeButtons[3]).Y - Offset(firstSurface).Y - firstSurface.ActualHeight >= 7,
-                        "Display mode buttons need clear horizontal and vertical gaps.");
+                    Require(modes.Columns == 6 && modeButtons.All(button => Math.Abs(Offset(button).Y - Offset(firstSurface).Y) < 1),
+                        "The wide display chooser should fit all six segments on one row.");
+                    var rail = (FrameworkElement)window.FindName("SectionRail");
+                    double width = window.Width;
+                    double railWidth = rail.Width;
+                    window.Width = window.MinWidth;
+                    rail.Width = 154;
+                    window.UpdateLayout();
+                    Require(modes.Columns == 3 && Offset(modeButtons[3]).Y >= Offset(firstSurface).Y + firstSurface.ActualHeight,
+                        "The narrow display chooser should wrap to two clean rows.");
+                    foreach (var button in modeButtons)
+                    {
+                        var label = Descendants<ContentPresenter>(button).Single();
+                        Require(label.ActualWidth >= label.DesiredSize.Width && button.ActualHeight >= 36,
+                            "A display mode label was clipped by the compact layout.");
+                    }
+                    Capture((FrameworkElement)window.Content, $"settings-display-modes-compact-{theme.Id}");
+                    window.Width = width;
+                    rail.Width = railWidth;
+                    window.UpdateLayout();
                     if (edge)
                     {
                         var options = (FrameworkElement)window.FindName("EdgeOptionsPanel");

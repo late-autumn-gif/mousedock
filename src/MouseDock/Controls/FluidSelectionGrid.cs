@@ -24,6 +24,7 @@ internal sealed class FluidSelectionGrid : UniformGrid
 
     public Brush Fill { get => (Brush)GetValue(FillProperty); set => SetValue(FillProperty, value); }
     public Brush TileBrush { get => (Brush)GetValue(TileBrushProperty); set => SetValue(TileBrushProperty, value); }
+    public double SixColumnThreshold { get; set; }
 
     private FrameworkElement selection;
     private Rect destination = Rect.Empty;
@@ -44,6 +45,13 @@ internal sealed class FluidSelectionGrid : UniformGrid
     {
         selection = element;
         UpdateHighlight();
+    }
+
+    protected override Size MeasureOverride(Size availableSize)
+    {
+        if (SixColumnThreshold > 0)
+            SetCurrentValue(ColumnsProperty, availableSize.Width >= SixColumnThreshold ? 6 : 3);
+        return base.MeasureOverride(availableSize);
     }
 
     protected override Size ArrangeOverride(Size arrangeSize)

@@ -18,6 +18,8 @@ internal sealed class HoverCard : Border
         set => SetValue(GlowBrushProperty, value);
     }
 
+    public double GlowRadius { get; set; } = 128;
+
     private readonly HoverCardMotion motion = new();
     private readonly MatrixTransform contentTilt = new();
     private readonly DispatcherTimer resetTimer = new(DispatcherPriority.Render) { Interval = TimeSpan.FromMilliseconds(16) };
@@ -91,8 +93,8 @@ internal sealed class HoverCard : Border
 
         Color color = GlowBrush?.Color ?? Colors.White;
         drawing.DrawGeometry(Background, null, outline);
-        drawing.DrawGeometry(RadialGlow(color, 34, 128, strength), null, outline);
-        drawing.DrawGeometry(null, new Pen(RadialGlow(color, 115, 88, strength), 1.35), outline);
+        drawing.DrawGeometry(RadialGlow(color, 34, GlowRadius, strength), null, outline);
+        drawing.DrawGeometry(null, new Pen(RadialGlow(color, 115, GlowRadius * .69, strength), 1.35), outline);
     }
 
     private RadialGradientBrush RadialGlow(Color color, byte alpha, double radius, double strength)
