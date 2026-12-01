@@ -40,7 +40,7 @@ internal static class TrayInteractionChecks
         Require(type != null, "Themed tray renderer is missing.");
         using var menu = new Forms.ContextMenuStrip();
         int clicks = 0;
-        var command = new Forms.ToolStripMenuItem("Device") { Checked = true };
+        var command = new MouseDock.Services.TraySubmenuItem("Device") { Checked = true };
         command.Click += (_, _) => clicks++;
         var child = new Forms.ToolStripMenuItem("Child") { Enabled = false };
         command.DropDownItems.Add(child);
@@ -53,10 +53,16 @@ internal static class TrayInteractionChecks
                 "The tray menu did not follow the active palette.");
             Require(command.Checked && !child.Enabled && command.DropDown.Renderer.GetType() == type,
                 "The theme replaced command state or skipped submenus.");
+            Require(!menu.DropShadowEnabled && !command.DropDown.DropShadowEnabled,
+                "The tray popup or its submenu retained the native outer shadow.");
             menu.Size = menu.GetPreferredSize(System.Drawing.Size.Empty);
             using var bitmap = new System.Drawing.Bitmap(menu.Width, menu.Height);
             menu.DrawToBitmap(bitmap, menu.ClientRectangle);
             Require(bitmap.GetPixel(2, 2).A != 0, "The tray menu rendered blank.");
+            var topEdge = bitmap.GetPixel(bitmap.Width / 2, 0);
+            var surface = menu.BackColor;
+            Require(Math.Abs(topEdge.R - surface.R) + Math.Abs(topEdge.G - surface.G) + Math.Abs(topEdge.B - surface.B) < 48,
+                "The popup exterior is painted with a different background from its surface.");
             int blueBoxPixels = 0;
             for (int y = 0; y < bitmap.Height; y++) for (int x = 0; x < System.Math.Min(30, bitmap.Width); x++)
             {
@@ -115,6 +121,100 @@ internal static class TrayInteractionChecks
             icon.Visible = false;
             icon.Icon = null;
             image?.Dispose();
+        }
+    }
+
+    internal static void LocalMenuTilt()
+    {
+        using var fixture = new AppearanceFixture();
+        fixture.Settings.AppearanceMode = "dark";
+        fixture.Set("Theme", MouseDock.Services.Palette.ResolveTheme(fixture.Settings));
+        var settings = new MouseDock.Views.SettingsWindow
+        {
+            Topmost = true, WindowStartupLocation = System.Windows.WindowStartupLocation.Manual, Left = 60, Top = 50
+        };
+        fixture.Set("SettingsView", settings);
+        var originalPointer = Forms.Cursor.Position;
+        var create = typeof(MouseDock.App).GetMethod("CreateTrayMenu", BindingFlags.Static | BindingFlags.NonPublic)!;
+        using var menu = (Forms.ContextMenuStrip)create.Invoke(null, [null])!;
+        const string output = "artifacts/tray-local";
+        System.IO.Directory.CreateDirectory(output);
+        try
+        {
+            settings.Show();
+            settings.SelectSection("appearance");
+            TaskbarEmbeddingChecks.Pump(230);
+            var origin = settings.PointToScreen(new System.Windows.Point(130, 15));
+            var anchor = new System.Drawing.Point((int)origin.X, (int)origin.Y);
+            Forms.Cursor.Position = new System.Drawing.Point(anchor.X - 18, anchor.Y - 12);
+            menu.Show(anchor);
+            TaskbarEmbeddingChecks.Pump(235);
+            Require(menu.Visible, "The tray menu closed before desktop verification.");
+            using var idle = Capture(menu);
+            var scan = menu.Items.OfType<Forms.ToolStripMenuItem>().Single(item => item.Text == "刷新设备");
+            Move(menu, scan.Bounds, 52);
+            TaskbarEmbeddingChecks.Pump(260);
+            menu.Update();
+            using var hover = Capture(menu);
+            Require(idle.Size == hover.Size, "The popup resized when hovering over a menu item.");
+            int changed = 0;
+            for (int y = 0; y < idle.Height; y++)
+            for (int x = 0; x < idle.Width; x++)
+            {
+                if (idle.GetPixel(x, y) == hover.GetPixel(x, y)) continue;
+                Require(y >= scan.Bounds.Top - 5 && y <= scan.Bounds.Bottom + 5,
+                    "An unrelated row or the popup outline changed while hovering.");
+                changed++;
+            }
+            Require(changed > 150, "The hovered menu row did not repaint.");
+            hover.Save(output + "/menu-hover.png");
+
+            var picker = menu.Items.OfType<MouseDock.Services.TraySurfacePicker>().Single();
+            var button = picker.Control.Controls.OfType<Forms.Button>().First();
+            Move(button, button.ClientRectangle, button.Width - 10);
+            TaskbarEmbeddingChecks.Pump(260);
+            using var tiles = Capture(menu);
+            tiles.Save(output + "/picker-hover.png");
+
+            var appearance = menu.Items.OfType<Forms.ToolStripMenuItem>().Single(item => item.Text == "外观模式");
+            Move(menu, appearance.Bounds, 52);
+            appearance.ShowDropDown();
+            TaskbarEmbeddingChecks.Pump(200);
+            Require(appearance.DropDown.Visible && !appearance.DropDown.DropShadowEnabled, "The submenu did not open with the same exterior treatment.");
+            var child = appearance.DropDownItems.OfType<Forms.ToolStripMenuItem>().First();
+            Move(appearance.DropDown, child.Bounds, 52);
+            TaskbarEmbeddingChecks.Pump(250);
+            appearance.DropDown.Update();
+            var renderer = appearance.DropDown.Renderer;
+            var field = renderer.GetType().GetField("tiltedItem", BindingFlags.NonPublic | BindingFlags.Instance)!;
+            Require(System.Windows.SystemParameters.HighContrast || ReferenceEquals(field.GetValue(renderer), child),
+                $"The native submenu did not track its locally hovered row. Visible={appearance.DropDown.Visible}, " +
+                $"pointer={appearance.DropDown.PointToClient(Forms.Cursor.Position)}, row={child.Bounds}, " +
+                $"hit={appearance.DropDown.GetItemAt(appearance.DropDown.PointToClient(Forms.Cursor.Position))?.Text}, " +
+                $"tracked={(field.GetValue(renderer) as Forms.ToolStripMenuItem)?.Text}, " +
+                $"owns={ReferenceEquals(renderer.GetType().GetField("menu", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(renderer), appearance.DropDown)}");
+            using var submenu = Capture(appearance.DropDown);
+            submenu.Save(output + "/submenu-hover.png");
+        }
+        finally
+        {
+            menu.Close();
+            settings.Hide();
+            Forms.Cursor.Position = originalPointer;
+        }
+
+        static void Move(Forms.Control control, System.Drawing.Rectangle bounds, int x)
+        {
+            Forms.Cursor.Position = control.PointToScreen(new System.Drawing.Point(bounds.Left + x, bounds.Top + bounds.Height / 2));
+        }
+
+        static System.Drawing.Bitmap Capture(Forms.Control control)
+        {
+            var area = control.RectangleToScreen(control.ClientRectangle);
+            var image = new System.Drawing.Bitmap(area.Width, area.Height);
+            using var graphics = System.Drawing.Graphics.FromImage(image);
+            graphics.CopyFromScreen(area.Location, System.Drawing.Point.Empty, area.Size);
+            return image;
         }
     }
 

@@ -75,13 +75,17 @@ namespace MouseDock.Services
         public static ThemePreset ResolveTheme(AppSettings settings)
         {
             var mode = NormalizeThemeMode(settings.AppearanceMode);
-            var preset = ResolvePreset(settings.ThemeId, mode);
+            var theme = AppearanceColors.Apply(ResolvePreset(settings.ThemeId, mode), settings.ThemeColors);
             if (mode != "theme")
             {
-                preset = preset.Clone();
-                preset.BgTop = preset.BgBottom = mode == "light" ? Colors.White : Colors.Black;
+                bool light = mode == "light";
+                theme.BgTop = theme.BgBottom = light ? Colors.White : Colors.Black;
+                theme.Surface = ThemePreset.C(light ? "#F3F3F3" : "#191919");
+                theme.Hover = ThemePreset.C(light ? "#E6E6E6" : "#282828");
+                theme.Border = ThemePreset.C(light ? "#B8B8B8" : "#515151");
+                theme.Text = ThemePreset.C(light ? "#202020" : "#F2F2F2");
+                theme.TextDim = ThemePreset.C(light ? "#555555" : "#BDBDBD");
             }
-            var theme = AppearanceColors.Apply(preset, settings.ThemeColors, useCustomBackground: mode == "theme");
             Color[] backgrounds = [theme.BgTop, theme.BgBottom, theme.Surface];
             theme.Text = ColorContrast.Legible(theme.Text, backgrounds);
             theme.TextDim = ColorContrast.Legible(theme.TextDim, backgrounds);
@@ -89,6 +93,9 @@ namespace MouseDock.Services
                 theme.Low = low;
             return theme;
         }
+
+        internal static Color InterfaceAccent(ThemePreset theme, string mode) =>
+            NormalizeThemeMode(mode) == "theme" ? theme.Accent : theme.Text;
 
         public static bool TryParseColor(string hex, out Color color)
         {

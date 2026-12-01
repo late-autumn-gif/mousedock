@@ -108,6 +108,7 @@ internal static class Program
             ("Independent tray icons retain resources rename and recover after disconnect", MultiTrayChecks.Lifecycle),
             ("Tray hover respects delay manual ownership menus and cancellation", TrayInteractionChecks.Hover),
             ("Tray menu retains commands submenus state and theme colors", TrayInteractionChecks.Menu),
+            ("Tray menu local hover keeps the popup and unrelated rows steady", TrayInteractionChecks.LocalMenuTilt),
             ("Interaction motion moves selection and card content", InteractionMotionChecks.SelectionAndTilt),
             ("Interaction motion uses live water level and animates partial fill", InteractionMotionChecks.WaterOrb),
             ("Interaction motion keeps the refresh arc running until scan completion", InteractionMotionChecks.RefreshArc),

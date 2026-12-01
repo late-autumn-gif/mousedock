@@ -69,17 +69,19 @@ internal static class ReferenceThemeChecks
             var night = Palette.ResolveTheme(new AppSettings { ThemeId = preset.Id, AppearanceMode = "dark" });
             var day = Palette.ResolveTheme(new AppSettings { ThemeId = preset.Id, AppearanceMode = "light" });
             var defaultTheme = Palette.ResolveTheme(new AppSettings { ThemeId = preset.Id, AppearanceMode = "theme" });
-            Require(night.BgTop == Colors.Black && night.BgBottom == Colors.Black && night.Surface == dark.Surface &&
+            Require(night.BgTop == Colors.Black && night.BgBottom == Colors.Black && night.Surface == ThemePreset.C("#191919") &&
                 night.Accent == dark.Accent && day.BgTop == Colors.White && day.BgBottom == Colors.White &&
+                day.Surface == ThemePreset.C("#F3F3F3") &&
                 defaultTheme.BgTop == Palette.ResolvePreset(preset.Id, "theme").BgTop,
                 $"The {preset.Id} day/night backgrounds did not remain independent of the theme default.");
         }
-        var custom = new AppSettings { ThemeId = "pine", ThemeColors = new() { ["background"] = "#273B52" } };
+        var custom = new AppSettings { ThemeId = "pine", ThemeColors = new() { ["background"] = "#273B52", ["surface"] = "#203050" } };
         Require(Palette.ResolveTheme(custom).BgTop == ThemePreset.C("#273B52"), "Default mode ignored a saved background.");
         custom.AppearanceMode = "light";
         Require(Palette.ResolveTheme(custom).BgTop == Colors.White, "A saved theme background replaced pure daytime white.");
         custom.AppearanceMode = "dark";
         Require(Palette.ResolveTheme(custom).BgTop == Colors.Black, "A saved theme background replaced pure nighttime black.");
+        Require(Palette.ResolveTheme(custom).Surface == ThemePreset.C("#191919"), "A saved theme surface tinted explicit night mode.");
         using var fixture = new AppearanceFixture();
         fixture.Settings.ThemeId = "amber";
         fixture.Settings.ThemeColors["accent"] = "#289A88";

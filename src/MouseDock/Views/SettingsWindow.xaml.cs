@@ -288,7 +288,8 @@ namespace MouseDock.Views
         {
             bool isLight = theme.IsLight;
             // 文字按实际的卡片、选中底片和悬停底色计算对比，次要说明用实色而不是降低透明度。
-            var selectionAccent = ColorContrast.Legible(theme.Accent, new[] { theme.Surface }, 2);
+            var interfaceAccent = Palette.InterfaceAccent(theme, App.Settings.AppearanceMode);
+            var selectionAccent = ColorContrast.Legible(interfaceAccent, new[] { theme.Surface }, 2);
             var selected = Palette.Mix(theme.Surface, selectionAccent, .17);
             var controlFill = Palette.Mix(theme.Surface, theme.Text, .06);
             Resources["MenuSurfaceBrush"] = new SolidColorBrush(theme.Surface);
@@ -313,7 +314,7 @@ namespace MouseDock.Views
             static Color Over(Color background, Color overlay) => Palette.Mix(background, overlay, overlay.A / 255d);
             Color[] surfaces = [theme.BgTop, theme.BgBottom, Over(theme.BgTop, cardColor), Over(theme.BgBottom, cardColor),
                 theme.Surface, controlFill, selected, Over(controlFill, hover), Over(selected, hover)];
-            Color controlAccent = ReadableControl(theme.Accent, theme.Text, surfaces);
+            Color controlAccent = ReadableControl(interfaceAccent, theme.Text, surfaces);
             var glow = Palette.WithAlpha(controlAccent, 34);
             surfaces = [.. surfaces, Over(Over(theme.BgTop, cardColor), glow), Over(Over(theme.BgBottom, cardColor), glow)];
             var primary = ColorContrast.Legible(theme.Text, surfaces);
@@ -406,7 +407,7 @@ namespace MouseDock.Views
                 var mode = Palette.NormalizeThemeMode(s.AppearanceMode);
                 foreach (var choice in ThemeModeChoices.Children.OfType<RadioButton>())
                     choice.IsChecked = Equals(choice.Tag, mode);
-                var rows = ThemePreset.Presets.Select(p => MakeRow(Palette.ResolvePreset(p.Id, mode))).ToList();
+                var rows = ThemePreset.Presets.Select(p => MakeRow(Palette.ResolvePreset(p.Id, "theme"))).ToList();
                 var current = rows.FirstOrDefault(row => string.Equals(row.Id, s.ThemeId, StringComparison.OrdinalIgnoreCase)) ?? rows[2];
                 current.IsSelected = true;
                 ThemeList.ItemsSource = rows;

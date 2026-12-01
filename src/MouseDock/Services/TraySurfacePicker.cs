@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.Drawing.Drawing2D;
+using MouseDock.Controls;
 using MouseDock.Models;
 using Forms = System.Windows.Forms;
 
@@ -65,17 +66,52 @@ internal sealed class TraySurfacePicker : Forms.ToolStripControlHost
         private ThemePreset theme;
         private bool selected;
         private bool hover;
+        private readonly HoverCardMotion motion = new();
+        private readonly Forms.Timer settle = new() { Interval = 16 };
 
         internal void RefreshTheme(ThemePreset value, bool active)
         {
             theme = value;
             selected = active;
             BackColor = Color.Transparent;
+            motion.Reset();
+            settle.Stop();
             Invalidate();
         }
 
         protected override void OnMouseEnter(EventArgs e) { base.OnMouseEnter(e); hover = true; Invalidate(); }
-        protected override void OnMouseLeave(EventArgs e) { base.OnMouseLeave(e); hover = false; Invalidate(); }
+        protected override void OnMouseMove(Forms.MouseEventArgs e)
+        {
+            base.OnMouseMove(e);
+            settle.Stop();
+            if (motion.Follow(new System.Windows.Point(e.X, e.Y))) Invalidate();
+        }
+
+        protected override void OnMouseLeave(EventArgs e)
+        {
+            base.OnMouseLeave(e);
+            hover = false;
+            if (motion.Leave() && System.Windows.SystemParameters.ClientAreaAnimation)
+            {
+                settle.Tick -= SettleFrame;
+                settle.Tick += SettleFrame;
+                settle.Start();
+            }
+            else motion.Reset();
+            Invalidate();
+        }
+
+        private void SettleFrame(object sender, EventArgs e)
+        {
+            if (motion.Strength == 0 || !Visible) settle.Stop();
+            Invalidate();
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing) settle.Dispose();
+            base.Dispose(disposing);
+        }
 
         protected override void OnPaint(Forms.PaintEventArgs e)
         {
@@ -88,17 +124,19 @@ internal sealed class TraySurfacePicker : Forms.ToolStripControlHost
             float right = Width - 1, bottom = Height - 1;
             if (right < 2 || bottom < 2) return;
             g.SmoothingMode = SmoothingMode.AntiAlias;
-            using var tile = new GraphicsPath();
-            tile.AddArc(1, 1, radius * 2, radius * 2, 180, 90);
-            tile.AddArc(right - radius * 2, 1, radius * 2, radius * 2, 270, 90);
-            tile.AddArc(right - radius * 2, bottom - radius * 2, radius * 2, radius * 2, 0, 90);
-            tile.AddArc(1, bottom - radius * 2, radius * 2, radius * 2, 90, 90);
-            tile.CloseFigure();
-            var accent = ColorContrast.Legible(theme.Accent, new[] { theme.Surface }, 3);
+            var bounds = new RectangleF(2, 2, right - 3, bottom - 3);
+            if (bounds.Width < 2 || bounds.Height < 2) return;
+            using var tile = TrayMenuRenderer.ProjectedPlate(motion, bounds, radius, motion.Strength);
+            var accent = ColorContrast.Legible(Palette.InterfaceAccent(theme, App.Settings.AppearanceMode), new[] { theme.Surface }, 3);
             using var fill = new SolidBrush(Color.FromArgb(selected ? 52 : hover ? 28 : 12, C(selected ? accent : theme.Text)));
             using var border = new Pen(Color.FromArgb(selected ? 150 : Focused ? 105 : 36, C(selected || Focused ? accent : theme.Text)));
             g.FillPath(fill, tile);
             g.DrawPath(border, tile);
+            if (motion.Strength > 0)
+            {
+                using var light = TrayMenuRenderer.Glow(motion.Pointer, C(accent), 36, 53 * d, motion.Strength);
+                g.FillPath(light, tile);
+            }
             float glyphScale = Math.Min(d, Height / 51f);
             var glyphState = g.Save();
             g.TranslateTransform((Width - 16 * glyphScale) / 2, 4 * glyphScale);

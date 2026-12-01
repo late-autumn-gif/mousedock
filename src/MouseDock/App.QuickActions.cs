@@ -61,7 +61,7 @@ public partial class App
 
     private static Forms.ToolStripMenuItem CreateTrayAppearanceMenu()
     {
-        var menu = new Forms.ToolStripMenuItem("外观模式");
+        var menu = new TraySubmenuItem("外观模式");
         foreach (var (mode, label) in AppearanceModes)
         {
             var item = new Forms.ToolStripMenuItem(label) { Tag = mode };
@@ -137,7 +137,7 @@ public partial class App
 
     private static Forms.ToolStripMenuItem CreateTrayAudioSubmenu(DataFlow flow)
     {
-        var menu = new Forms.ToolStripMenuItem(AudioMenuTitle(flow));
+        var menu = new TraySubmenuItem(AudioMenuTitle(flow));
         menu.DropDownItems.Add(new Forms.ToolStripMenuItem("正在读取 Windows 音频设备…") { Enabled = false });
         int request = 0;
         menu.DropDownOpened += async (_, _) =>

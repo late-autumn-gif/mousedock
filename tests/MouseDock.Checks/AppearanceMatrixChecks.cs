@@ -94,6 +94,11 @@ internal static class AppearanceMatrixChecks
         var selected = Resource("ThemeChoiceBrush");
         var hover = Resource("ButtonHoverBrush");
         var glow = Palette.WithAlpha(Resource("ControlAccentBrush"), 34);
+        if (context.Contains("/dark/") || context.Contains("/light/"))
+        {
+            foreach (var color in new[] { card, control, selected, hover, Resource("MenuSurfaceBrush") })
+                Require(color.R == color.G && color.G == color.B, context + " has a tinted interface surface.");
+        }
         Color[] backgrounds = [theme.BgTop, theme.BgBottom, theme.Surface, Over(theme.BgTop, card), Over(theme.BgBottom, card),
             control, selected, Over(control, hover), Over(selected, hover),
             Over(Over(theme.BgTop, card), glow), Over(Over(theme.BgBottom, card), glow)];

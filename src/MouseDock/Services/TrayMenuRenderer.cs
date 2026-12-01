@@ -11,6 +11,20 @@ using Wpf = System.Windows;
 
 namespace MouseDock.Services;
 
+internal sealed class TraySubmenuItem : Forms.ToolStripMenuItem
+{
+    private readonly Forms.ToolStripDropDownMenu ownedMenu = new() { DropShadowEnabled = false };
+
+    // 自动生成的子菜单打开后会继承父菜单的渲染器，导致两个窗口共用尺寸和悬停状态。
+    internal TraySubmenuItem(string text) : base(text) => DropDown = ownedMenu;
+
+    protected override void Dispose(bool disposing)
+    {
+        base.Dispose(disposing);
+        if (disposing) ownedMenu.Dispose();
+    }
+}
+
 internal sealed class TrayMenuRenderer : Forms.ToolStripProfessionalRenderer
 {
     private sealed class ThemeTable(ThemePreset theme) : Forms.ProfessionalColorTable
@@ -30,11 +44,12 @@ internal sealed class TrayMenuRenderer : Forms.ToolStripProfessionalRenderer
     }
     private readonly ThemePreset theme;
     private readonly Color checkColor;
+    private readonly System.Windows.Media.Color interfaceAccent;
     private readonly Forms.ToolStripDropDown menu;
     private readonly HoverCardMotion motion = new();
     private readonly Forms.Timer pointerTimer = new() { Interval = 16 };
-    private Point lastPointer;
     private bool returning;
+    private Forms.ToolStripMenuItem tiltedItem;
     private RectangleF highlightFrom, highlightTo;
     private long highlightStarted;
     private Forms.ToolStripLabel header;
@@ -44,10 +59,13 @@ internal sealed class TrayMenuRenderer : Forms.ToolStripProfessionalRenderer
     {
         this.menu = menu;
         this.theme = theme;
-        checkColor = ThemeTable.C(ColorContrast.Legible(theme.Accent, new[] { theme.Surface }, 3));
+        interfaceAccent = Palette.InterfaceAccent(theme, App.Settings.AppearanceMode);
+        checkColor = ThemeTable.C(ColorContrast.Legible(interfaceAccent, new[] { theme.Surface }, 3));
         RoundedEdges = false;
-        menu.VisibleChanged += ResetWhenHidden;
+        menu.VisibleChanged += OnVisibilityChanged;
         menu.Disposed += Detach;
+        menu.MouseMove += OnPointerMove;
+        foreach (Forms.ToolStripItem item in menu.Items) item.MouseMove += OnPointerMove;
         pointerTimer.Tick += TrackPointer;
     }
 
@@ -88,7 +106,9 @@ internal sealed class TrayMenuRenderer : Forms.ToolStripProfessionalRenderer
 
     private static void SetRenderer(Forms.ToolStripDropDown menu, ThemePreset theme)
     {
-        if (menu.Renderer is TrayMenuRenderer previous) previous.Detach(menu, EventArgs.Empty);
+        if (menu.Renderer is TrayMenuRenderer previous && ReferenceEquals(previous.menu, menu))
+            previous.Detach(menu, EventArgs.Empty);
+        menu.DropShadowEnabled = false;
         menu.Renderer = new TrayMenuRenderer(menu, theme);
     }
 
@@ -96,32 +116,33 @@ internal sealed class TrayMenuRenderer : Forms.ToolStripProfessionalRenderer
     {
         if (!menu.Visible)
         {
-            ResetWhenHidden(sender, e);
+            OnVisibilityChanged(sender, e);
             return;
         }
 
         // 原生菜单项、子菜单和六宫格按钮各有鼠标消息路径。只在菜单打开时采样，
         // 令整张卡片使用同一个坐标系，并在指针静止时跳过绘制。
         var screen = Forms.Control.MousePosition;
+        var point = menu.PointToClient(screen);
+        var item = menu.GetItemAt(point) as Forms.ToolStripMenuItem;
+        if (item?.Enabled != true) item = null;
         bool changed = false;
-        if (screen != lastPointer)
+        if (item != null)
         {
-            lastPointer = screen;
-            var point = menu.PointToClient(screen);
-            if (menu.ClientRectangle.Contains(point))
-            {
-                changed = motion.Follow(new Wpf.Point(point.X, point.Y));
-                returning = false;
-            }
-            else if (motion.Leave())
-            {
-                returning = Wpf.SystemParameters.ClientAreaAnimation;
-                if (!returning) motion.Reset();
-                changed = true;
-            }
+            changed |= tiltedItem != item;
+            tiltedItem = item;
+            changed |= motion.Follow(new Wpf.Point(point.X, point.Y));
+            returning = false;
+        }
+        else if (motion.Leave())
+        {
+            returning = Wpf.SystemParameters.ClientAreaAnimation;
+            if (!returning) motion.Reset();
+            changed = true;
         }
 
-        var selected = menu.Items.OfType<Forms.ToolStripMenuItem>().FirstOrDefault(item => item.Enabled && (item.Selected || item.Pressed));
+        var selected = item ?? menu.Items.OfType<Forms.ToolStripMenuItem>()
+            .FirstOrDefault(candidate => candidate.Enabled && (candidate.Selected || candidate.Pressed));
         var target = selected == null ? RectangleF.Empty : ItemPlate(selected);
         if (target != highlightTo)
         {
@@ -138,11 +159,18 @@ internal sealed class TrayMenuRenderer : Forms.ToolStripProfessionalRenderer
         }
     }
 
-    private void ResetWhenHidden(object sender, EventArgs e)
+    private void OnPointerMove(object sender, Forms.MouseEventArgs e) => TrackPointer(sender, e);
+
+    private void OnVisibilityChanged(object sender, EventArgs e)
     {
-        if (menu.Visible) return;
+        if (menu.Visible)
+        {
+            if (!Wpf.SystemParameters.HighContrast) pointerTimer.Start();
+            return;
+        }
         pointerTimer.Stop();
         motion.Reset();
+        tiltedItem = null;
         returning = false;
         highlightFrom = highlightTo = RectangleF.Empty;
         highlightStarted = 0;
@@ -150,8 +178,10 @@ internal sealed class TrayMenuRenderer : Forms.ToolStripProfessionalRenderer
 
     private void Detach(object sender, EventArgs e)
     {
-        menu.VisibleChanged -= ResetWhenHidden;
+        menu.VisibleChanged -= OnVisibilityChanged;
         menu.Disposed -= Detach;
+        menu.MouseMove -= OnPointerMove;
+        foreach (Forms.ToolStripItem item in menu.Items) item.MouseMove -= OnPointerMove;
         pointerTimer.Dispose();
         if (header is { IsDisposed: false }) header.ResetFont();
         headerFont?.Dispose();
@@ -161,8 +191,7 @@ internal sealed class TrayMenuRenderer : Forms.ToolStripProfessionalRenderer
     {
         var bounds = menu.ClientRectangle;
         float dpi = menu.DeviceDpi / 96f;
-        double inset = 7 * dpi;
-        if (Wpf.SystemParameters.HighContrast || bounds.Width <= 2 * inset || bounds.Height <= 2 * inset)
+        if (Wpf.SystemParameters.HighContrast || bounds.Width <= 4 || bounds.Height <= 4)
         {
             base.OnRenderToolStripBackground(e);
             return;
@@ -170,7 +199,6 @@ internal sealed class TrayMenuRenderer : Forms.ToolStripProfessionalRenderer
 
         if (menu.Visible && !pointerTimer.Enabled)
         {
-            lastPointer = Forms.Control.MousePosition;
             pointerTimer.Start();
         }
 
@@ -179,39 +207,44 @@ internal sealed class TrayMenuRenderer : Forms.ToolStripProfessionalRenderer
         try
         {
             graphics.SmoothingMode = SmoothingMode.AntiAlias;
-            using var backdrop = new SolidBrush(ThemeTable.C(Palette.Mix(theme.Surface, theme.BgBottom, .55)));
-            graphics.FillRectangle(backdrop, bounds);
-            var card = new Wpf.Rect(inset, inset, bounds.Width - 2 * inset, bounds.Height - 2 * inset);
-            double radius = 13 * dpi;
-            double strength = motion.Strength;
-            var corners = motion.Outline(card, radius, strength);
-            using var outline = new GraphicsPath();
-            outline.AddPolygon(Array.ConvertAll(corners, point => new PointF((float)point.X, (float)point.Y)));
             using var surface = new LinearGradientBrush(bounds,
-                ThemeTable.C(Palette.Mix(theme.Surface, theme.Accent, .055)), ThemeTable.C(theme.Surface),
+                ThemeTable.C(Palette.Mix(theme.Surface, interfaceAccent, .035)), ThemeTable.C(theme.Surface),
                 LinearGradientMode.Vertical);
-            using var border = new Pen(ColorTable.MenuBorder, dpi);
-            graphics.FillPath(surface, outline);
+            // 整个 HWND 都铺同一底色，避免主菜单和子菜单露出深色外圈。
+            graphics.FillRectangle(surface, bounds);
+            using var outline = Rounded(Rectangle.Inflate(bounds, -1, -1), Math.Max(1, (int)(6 * dpi)));
+            using var border = new Pen(ThemeTable.C(Palette.Mix(theme.Surface, theme.Text, .14)), dpi);
             graphics.DrawPath(border, outline);
-            if (strength > 0)
-            {
-                var color = ThemeTable.C(ColorContrast.Legible(theme.Accent, new[] { theme.Surface }, 1.6));
-                using var light = Glow(color, 36, 128 * dpi, strength);
-                graphics.FillPath(light, outline);
-                using var edgeLight = Glow(color, 160, 84 * dpi, strength);
-                using var edge = new Pen(edgeLight, 1.5f * dpi);
-                graphics.DrawPath(edge, outline);
-            }
+            double strength = motion.Strength;
             var highlight = HighlightAt();
             if (!highlight.IsEmpty && highlight.Width > 10 && highlight.Height > 8)
             {
-                using var plate = Rounded(Rectangle.Round(highlight), Math.Min((int)(8 * dpi), (int)(highlight.Height / 2)));
+                bool local = tiltedItem != null && strength > 0 && highlight == ItemPlate(tiltedItem);
+                var rounded = Rectangle.Round(highlight);
+                int radius = Math.Min((int)(8 * dpi), rounded.Height / 2);
+                using var plate = local ? ProjectedPlate(motion, highlight, radius, strength) : Rounded(rounded, radius);
                 using var ink = new SolidBrush(ThemeTable.C(Palette.Mix(theme.Surface,
-                    ColorContrast.Legible(theme.Accent, new[] { theme.Surface }, 2), .19)));
+                    ColorContrast.Legible(interfaceAccent, new[] { theme.Surface }, 2), .19)));
                 graphics.FillPath(ink, plate);
+                if (local)
+                {
+                    using var light = Glow(motion.Pointer, checkColor, 38, 78 * dpi, strength);
+                    using var edgeLight = Glow(motion.Pointer, checkColor, 116, 55 * dpi, strength);
+                    using var edge = new Pen(edgeLight, dpi);
+                    graphics.FillPath(light, plate);
+                    graphics.DrawPath(edge, plate);
+                }
             }
         }
         finally { graphics.Restore(state); }
+    }
+
+    internal static GraphicsPath ProjectedPlate(HoverCardMotion motion, RectangleF bounds, float radius, double strength)
+    {
+        var points = motion.Outline(new Wpf.Rect(bounds.X, bounds.Y, bounds.Width, bounds.Height), radius, strength);
+        var path = new GraphicsPath();
+        path.AddPolygon(Array.ConvertAll(points, point => new PointF((float)point.X, (float)point.Y)));
+        return path;
     }
 
     private RectangleF ItemPlate(Forms.ToolStripItem item)
@@ -237,11 +270,11 @@ internal sealed class TrayMenuRenderer : Forms.ToolStripProfessionalRenderer
             from.Width + (to.Width - from.Width) * t, from.Height + (to.Height - from.Height) * t + stretch);
     }
 
-    private PathGradientBrush Glow(Color color, int alpha, float radius, double strength)
+    internal static PathGradientBrush Glow(Wpf.Point pointer, Color color, int alpha, float radius, double strength)
     {
         using var ellipse = new GraphicsPath();
-        float x = (float)motion.Pointer.X;
-        float y = (float)motion.Pointer.Y;
+        float x = (float)pointer.X;
+        float y = (float)pointer.Y;
         ellipse.AddEllipse(x - radius, y - radius, 2 * radius, 2 * radius);
         return new PathGradientBrush(ellipse)
         {
@@ -258,6 +291,7 @@ internal sealed class TrayMenuRenderer : Forms.ToolStripProfessionalRenderer
     private static GraphicsPath Rounded(Rectangle bounds, int radius)
     {
         var path = new GraphicsPath();
+        radius = Math.Max(1, Math.Min(radius, Math.Min(bounds.Width, bounds.Height) / 2));
         int d = radius * 2;
         path.AddArc(bounds.Left, bounds.Top, d, d, 180, 90);
         path.AddArc(bounds.Right - d, bounds.Top, d, d, 270, 90);
@@ -305,6 +339,20 @@ internal sealed class TrayMenuRenderer : Forms.ToolStripProfessionalRenderer
     {
         bool header = e.Item is Forms.ToolStripLabel && ReferenceEquals(menu.Items[0], e.Item);
         e.TextColor = ThemeTable.C(!header && (e.Item is Forms.ToolStripLabel || !e.Item.Enabled) ? theme.TextDim : theme.Text);
+        if (ReferenceEquals(e.Item, tiltedItem) && motion.Strength > 0)
+        {
+            var row = ItemPlate(tiltedItem);
+            if (highlightStarted == 0 && highlightTo == row)
+            {
+                var text = e.TextRectangle;
+                var plate = new Wpf.Rect(row.X, row.Y, row.Width, row.Height);
+                var textBounds = new Wpf.Rect(text.X + e.Item.Bounds.X, text.Y + e.Item.Bounds.Y, text.Width, text.Height);
+                var transform = motion.ContentTransform(plate, textBounds, motion.Strength);
+                text.Offset(Math.Clamp((int)Math.Round(transform.OffsetX), -4, 4),
+                    Math.Clamp((int)Math.Round(transform.OffsetY), -2, 2));
+                e.TextRectangle = text;
+            }
+        }
         base.OnRenderItemText(e);
     }
     protected override void OnRenderArrow(Forms.ToolStripArrowRenderEventArgs e)

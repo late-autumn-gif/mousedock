@@ -49,7 +49,7 @@ public partial class App
 
     private static void AddDpiMenu(Forms.ContextMenuStrip menu, DeviceInfo device)
     {
-        var dpi = new Forms.ToolStripMenuItem("DPI 调节");
+        var dpi = new TraySubmenuItem("DPI 调节");
         menu.Items.Add(dpi);
         menu.Opening += (_, _) =>
         {
