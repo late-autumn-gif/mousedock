@@ -836,7 +836,7 @@ namespace MouseDock.Views
                 content.Children.Add(new TextBlock{Text=entry.Item2,FontSize=11,HorizontalAlignment=HorizontalAlignment.Center,Margin=new Thickness(0,4,0,0)});
                 bool selected=App.Settings.IconStyle==entry.Item1;
                 var button=new Button { Tag=entry.Item1,Content=content,Margin=new Thickness(3),Padding=new Thickness(3,6,3,6),
-                    Style=(Style)FindResource("GhostButton"),ToolTip="切换到"+entry.Item2,
+                    Style=(Style)FindResource("IconTileChoice"),ToolTip="切换到"+entry.Item2,
                     BorderBrush=Brushes.Transparent,BorderThickness=new Thickness(1),
                     FontWeight=selected?FontWeights.Bold:FontWeights.Normal };
                 button.Background = Brushes.Transparent;

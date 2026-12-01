@@ -332,21 +332,18 @@ internal static class LightUiChecks
 
     internal static void TrayChoices()
     {
-        var type = typeof(AppSettings).Assembly.GetType("MouseDock.Services.TraySurfacePicker")!;
         string selected = "";
-        using var picker = (Forms.ToolStripControlHost)Activator.CreateInstance(type,
-            BindingFlags.NonPublic | BindingFlags.Instance, null, new object[] { new Action<string>(value => selected = value) }, null)!;
-        using var menu = new Forms.ContextMenuStrip();
-        menu.Items.Add(picker);
-        var buttons = picker.Control.Controls.OfType<Forms.Button>().ToArray();
-        Require(buttons.Length == 6 && buttons.All(b => b.TabStop), "Six native quick choices must support keyboard focus.");
-        foreach (var button in buttons)
+        using var menu = new MouseDock.Services.TraySurfaceMenu(mode => selected = mode);
+        var choices = menu.DropDownItems.OfType<Forms.ToolStripMenuItem>().ToArray();
+        Require(choices.Select(choice => choice.Tag).SequenceEqual(new[] { "dock", "mini", "icon", "taskbar", "edge", "pet" }),
+            "The six native submenu choices did not keep their labels and order.");
+        foreach (var choice in choices)
         {
-            string mode = (string)button.Tag!;
-            type.GetMethod("Refresh", BindingFlags.NonPublic | BindingFlags.Instance)!.Invoke(picker, [ThemePreset.ById("resident"), mode]);
-            Require(buttons.Count(b => b.Text.StartsWith("✓")) == 1 && button.Text.StartsWith("✓"), "Current display mode is not unique.");
-            button.PerformClick();
-            Require(selected == mode, "A quick choice did not dispatch its exact display mode.");
+            string mode = (string)choice.Tag!;
+            menu.RefreshSelection(mode);
+            Require(choices.Count(item => item.Checked) == 1 && choice.Checked, "Current display mode is not unique.");
+            choice.PerformClick();
+            Require(selected == mode, "A menu choice did not dispatch its exact display mode.");
         }
     }
 

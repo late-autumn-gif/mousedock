@@ -32,6 +32,11 @@
                 </Setter.Value>
             </Setter>
         </Style>
+        <Style x:Key="ChoiceHover" TargetType="c:HoverCard">
+            <Setter Property="GlowBrush" Value="{DynamicResource ControlAccentBrush}"/>
+            <Setter Property="HoverBackground" Value="{DynamicResource ButtonHoverBrush}"/>
+            <Setter Property="ClipToBounds" Value="True"/>
+        </Style>
         <Style x:Key="FluidChoice" TargetType="RadioButton">
             <Setter Property="HorizontalContentAlignment" Value="Center"/>
             <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
@@ -40,11 +45,10 @@
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="RadioButton">
-                        <Border x:Name="ChoiceHit" Background="Transparent" BorderBrush="Transparent" BorderThickness="1" CornerRadius="9" Padding="6,3">
+                        <c:HoverCard x:Name="ChoiceHit" Style="{StaticResource ChoiceHover}" Background="Transparent" BorderBrush="Transparent" BorderThickness="1" CornerRadius="9" Padding="6,3">
                             <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="Center"/>
-                        </Border>
+                        </c:HoverCard>
                         <ControlTemplate.Triggers>
-                            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="ChoiceHit" Property="Background" Value="{DynamicResource ButtonHoverBrush}"/></Trigger>
                             <Trigger Property="IsChecked" Value="True"><Setter Property="FontWeight" Value="SemiBold"/></Trigger>
                             <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="ChoiceHit" Property="BorderBrush" Value="{DynamicResource ControlAccentBrush}"/></Trigger>
                         </ControlTemplate.Triggers>
@@ -82,7 +86,7 @@
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="ToggleButton">
-                        <Border x:Name="Tile" Background="{DynamicResource ControlFillBrush}"
+                        <c:HoverCard x:Name="Tile" Style="{StaticResource ChoiceHover}" Background="{DynamicResource ControlFillBrush}"
                                 BorderBrush="Transparent" BorderThickness="1" CornerRadius="10" Padding="7,5">
                             <Grid>
                                 <ContentPresenter VerticalAlignment="Center"/>
@@ -91,11 +95,8 @@
                                       HorizontalAlignment="Right" VerticalAlignment="Top"
                                       Visibility="Collapsed"/>
                             </Grid>
-                        </Border>
+                        </c:HoverCard>
                         <ControlTemplate.Triggers>
-                            <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Tile" Property="Background" Value="{DynamicResource ButtonHoverBrush}"/>
-                            </Trigger>
                             <Trigger Property="IsChecked" Value="True">
                                 <Setter TargetName="Tile" Property="Background" Value="{DynamicResource ThemeChoiceBrush}"/>
                                 <Setter TargetName="Tile" Property="BorderBrush" Value="{DynamicResource ControlOutlineBrush}"/>
@@ -146,8 +147,7 @@
             <Setter Property="Foreground" Value="{DynamicResource QuietTextBrush}" />
             <Setter Property="Margin" Value="3,18,0,10" />
         </Style>
-        <Style x:Key="Card" TargetType="c:HoverCard">
-            <Setter Property="GlowBrush" Value="{DynamicResource ControlAccentBrush}" />
+        <Style x:Key="Card" TargetType="Border">
             <Setter Property="CornerRadius" Value="12" />
             <Setter Property="Padding" Value="15,13" />
             <Setter Property="Background" Value="{DynamicResource CardBrush}" />
@@ -170,6 +170,24 @@
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
                                 <Setter TargetName="B" Property="Background" Value="{DynamicResource ButtonHoverBrush}" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style x:Key="IconTileChoice" TargetType="Button" BasedOn="{StaticResource GhostButton}">
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <c:HoverCard x:Name="IconTile" Style="{StaticResource ChoiceHover}" CornerRadius="10"
+                                     Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                                     BorderThickness="{TemplateBinding BorderThickness}" Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </c:HoverCard>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                <Setter TargetName="IconTile" Property="BorderBrush" Value="{DynamicResource ControlAccentBrush}"/>
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -366,8 +384,7 @@
                                             <Setter.Value>
                                                 <ControlTemplate TargetType="Button">
                                                     <Border x:Name="FocusFrame" BorderBrush="Transparent" BorderThickness="1" CornerRadius="9">
-                                                        <c:HoverCard CornerRadius="8" Background="Transparent" GlowRadius="21"
-                                                                     ClipToBounds="True" GlowBrush="{DynamicResource ControlAccentBrush}">
+                                                        <c:HoverCard Style="{StaticResource ChoiceHover}" CornerRadius="8" Background="Transparent" GlowRadius="21">
                                                             <StackPanel Orientation="Horizontal" VerticalAlignment="Center" HorizontalAlignment="Center" IsHitTestVisible="False">
                                                                 <Path Width="15" Height="15" Margin="0,0,4,0" Stretch="Uniform"
                                                                       Data="{DynamicResource SurfaceGlyph}" Stroke="{TemplateBinding Foreground}" StrokeThickness="1.3"
@@ -407,7 +424,7 @@
                                 </Button>
                             </c:FluidSelectionGrid>
                         </Border>
-<c:HoverCard Style="{StaticResource Card}">
+<Border Style="{StaticResource Card}">
                         <StackPanel>
 
                             <CheckBox x:Name="TaskbarGlassOverlayBox" Content="玻璃任务栏" Margin="4,10,0,0"
@@ -609,8 +626,8 @@
                                 </Grid>
                             </StackPanel>
                         </StackPanel>
-                    </c:HoverCard></StackPanel><StackPanel x:Name="PageDevices" Visibility="Collapsed"><TextBlock Text="我的设备" FontSize="22" FontWeight="SemiBold"/><TextBlock Text="勾选要常驻显示的设备。" FontSize="13" Foreground="{DynamicResource QuietTextBrush}" Margin="0,6,0,12"/><TextBlock Text="显示设备 · 全部视图同步（最多 6 台）" Style="{StaticResource Section}"/>
-<c:HoverCard Style="{StaticResource Card}">
+                    </Border></StackPanel><StackPanel x:Name="PageDevices" Visibility="Collapsed"><TextBlock Text="我的设备" FontSize="22" FontWeight="SemiBold"/><TextBlock Text="勾选要常驻显示的设备。" FontSize="13" Foreground="{DynamicResource QuietTextBrush}" Margin="0,6,0,12"/><TextBlock Text="显示设备 · 全部视图同步（最多 6 台）" Style="{StaticResource Section}"/>
+<Border Style="{StaticResource Card}">
                         <StackPanel>
                             <Grid Margin="0,0,0,6">
                                 <TextBlock Text="当前连接" FontSize="11" Foreground="{DynamicResource QuietTextBrush}" VerticalAlignment="Center"/>
@@ -629,16 +646,16 @@
                                 </ItemsControl.ItemTemplate>
                             </ItemsControl>
                         </StackPanel>
-                    </c:HoverCard>
+                    </Border>
 <TextBlock x:Name="DeviceHint" Text="勾选同步到所有视图；右键可隐藏或重新识别" FontSize="10" Foreground="{DynamicResource QuietTextBrush}" Margin="3,0,0,2" TextWrapping="Wrap"/><TextBlock Text="系统托盘" Style="{StaticResource Section}"/>
-<c:HoverCard Style="{StaticResource Card}">
+<Border Style="{StaticResource Card}">
                         <StackPanel>
                             <CheckBox x:Name="MultiTrayCheck" Content="每台设备显示独立托盘图标" Checked="OnMultiTrayChanged" Unchecked="OnMultiTrayChanged"/>
                             <CheckBox x:Name="TrayFollowMainCheck" Content="跟随主面板设备选择" Checked="OnTrayFollowMainChanged" Unchecked="OnTrayFollowMainChanged"/>
                             <StackPanel x:Name="TrayDeviceRows" Margin="24,3,0,0"/>
                             <CheckBox x:Name="TrayHoverCheck" Content="托盘悬停预览" Checked="OnTrayHoverChanged" Unchecked="OnTrayHoverChanged"/>
                         </StackPanel>
-                    </c:HoverCard></StackPanel><StackPanel x:Name="PageAppearance" Visibility="Collapsed">
+                    </Border></StackPanel><StackPanel x:Name="PageAppearance" Visibility="Collapsed">
                     <TextBlock Text="外观" FontSize="22" FontWeight="SemiBold"/>
                     <Grid Margin="0,14,0,10">
                         <TextBlock Text="主题配色" FontSize="13" FontWeight="SemiBold"/>
@@ -667,22 +684,21 @@
                             </Style>
                         </ListBox.ItemContainerStyle>
 <ListBox.ItemTemplate><DataTemplate>
-    <Border x:Name="Box" CornerRadius="10" Padding="9,7" Background="Transparent" BorderThickness="1" BorderBrush="Transparent">
+    <c:HoverCard x:Name="Box" Style="{StaticResource ChoiceHover}" CornerRadius="10" Padding="9,7" Background="Transparent" BorderThickness="1" BorderBrush="Transparent">
         <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="43"/><ColumnDefinition Width="*"/><ColumnDefinition Width="14"/></Grid.ColumnDefinitions>
             <Border Width="34" Height="23" CornerRadius="6" Background="{Binding Swatch}" HorizontalAlignment="Left"/>
             <TextBlock Grid.Column="1" Text="{Binding Name}" FontSize="12" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ToolTip="{Binding Name}"/>
             <Path x:Name="Tick" Grid.Column="2" Width="10" Height="8" Data="M 0,4 L 3,7 L 10,0" Stroke="{DynamicResource ControlAccentBrush}" StrokeThickness="1.5" VerticalAlignment="Center" Opacity="0"/>
         </Grid>
-    </Border>
+    </c:HoverCard>
     <DataTemplate.Triggers>
-        <Trigger SourceName="Box" Property="IsMouseOver" Value="True"><Setter TargetName="Box" Property="Background" Value="{DynamicResource ButtonHoverBrush}"/></Trigger>
         <DataTrigger Binding="{Binding IsSelected}" Value="True"><Setter TargetName="Tick" Property="Opacity" Value="1"/></DataTrigger>
         <DataTrigger Binding="{Binding IsKeyboardFocusWithin, RelativeSource={RelativeSource AncestorType=ListBoxItem}}" Value="True"><Setter TargetName="Box" Property="BorderBrush" Value="{DynamicResource ControlAccentBrush}"/></DataTrigger>
     </DataTemplate.Triggers>
 </DataTemplate></ListBox.ItemTemplate>
                     </ListBox>
                     <TextBlock Text="按界面自定义" Style="{StaticResource Section}"/>
-                    <c:HoverCard Style="{StaticResource Card}">
+                    <Border Style="{StaticResource Card}">
                         <StackPanel>
                             <DockPanel Margin="0,0,0,9">
                                 <Button DockPanel.Dock="Right" Content="编辑配色…" Tag="theme" Style="{StaticResource GhostButton}" Click="OnEditColors" AutomationProperties.Name="编辑界面主题配色"/>
@@ -724,7 +740,7 @@
                                 </StackPanel>
                             </DockPanel>
                         </StackPanel>
-                    </c:HoverCard>
+                    </Border>
                     <Grid Margin="0,3,0,8">
                         <TextBlock Text="设置窗口背景图" Style="{StaticResource RowText}"/>
                         <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
@@ -736,15 +752,15 @@
                               Foreground="{DynamicResource TextBrush}"
                               Checked="OnDockWallpaperEngineChanged" Unchecked="OnDockWallpaperEngineChanged"/>
 </StackPanel><StackPanel x:Name="PageBehavior" Visibility="Collapsed"><TextBlock Text="常驻与交互" FontSize="22" FontWeight="SemiBold"/><TextBlock Text="放在合适的位置，保持安静。" FontSize="13" Foreground="{DynamicResource QuietTextBrush}" Margin="0,6,0,12"/><TextBlock Text="窗口行为" Style="{StaticResource Section}"/>
-<c:HoverCard Style="{StaticResource Card}">
+<Border Style="{StaticResource Card}">
                         <StackPanel>
                             <CheckBox x:Name="TopmostBox" Content="窗口置顶（一直压在其他窗口上面）" FontSize="11" Checked="OnTopmostChanged" Unchecked="OnTopmostChanged"/>
                             <CheckBox x:Name="ClickThroughBox" Content="鼠标穿透（点不到窗口，直接落到下面的程序上）" FontSize="11" Margin="0,9,0,0" Checked="OnClickThroughChanged" Unchecked="OnClickThroughChanged"/>
                             <TextBlock Text="穿透打开后用托盘图标右键菜单关掉" FontSize="10" Foreground="{DynamicResource QuietTextBrush}" Margin="0,7,0,0" TextWrapping="Wrap"/>
                         </StackPanel>
-                    </c:HoverCard>
+                    </Border>
 <TextBlock Text="左键拖动窗口 · 右键打开快捷菜单 · 双击托盘图标显示当前面板" FontSize="10" Foreground="{DynamicResource QuietTextBrush}" Margin="3,12,0,0" TextWrapping="Wrap"/><TextBlock Text="外观" Style="{StaticResource Section}"/>
-<c:HoverCard Style="{StaticResource Card}">
+<Border Style="{StaticResource Card}">
                         <StackPanel>
                             <Grid>
                                 <TextBlock Text="不透明度" Style="{StaticResource RowText}"/>
@@ -762,8 +778,8 @@
                             </Grid>
                             <CheckBox x:Name="AutoStartCheck" Content="开机自启" Margin="0,12,0,0" Click="OnAutoStartClick"/>
                         </StackPanel>
-                    </c:HoverCard></StackPanel><StackPanel x:Name="PageBattery" Visibility="Collapsed"><TextBlock Text="电量与提醒" FontSize="22" FontWeight="SemiBold"/><TextBlock Text="只展示有依据的设备读数。" FontSize="13" Foreground="{DynamicResource QuietTextBrush}" Margin="0,6,0,12"/><TextBlock Text="刷新与提醒" Style="{StaticResource Section}"/>
-<c:HoverCard Style="{StaticResource Card}">
+                    </Border></StackPanel><StackPanel x:Name="PageBattery" Visibility="Collapsed"><TextBlock Text="电量与提醒" FontSize="22" FontWeight="SemiBold"/><TextBlock Text="只展示有依据的设备读数。" FontSize="13" Foreground="{DynamicResource QuietTextBrush}" Margin="0,6,0,12"/><TextBlock Text="刷新与提醒" Style="{StaticResource Section}"/>
+<Border Style="{StaticResource Card}">
                         <StackPanel>
                             <Grid>
                                 <TextBlock Text="刷新间隔" Style="{StaticResource RowText}"/>
@@ -797,11 +813,11 @@
                                 </StackPanel>
                             </DockPanel>
                         </StackPanel>
-                    </c:HoverCard></StackPanel><StackPanel x:Name="PageHelp" Visibility="Collapsed"><TextBlock Text="帮助与高级" FontSize="22" FontWeight="SemiBold"/><TextBlock Text="诊断、更新与维护。" FontSize="13" Foreground="{DynamicResource QuietTextBrush}" Margin="0,6,0,12"/><Grid Margin="0,10,0,0">
+                    </Border></StackPanel><StackPanel x:Name="PageHelp" Visibility="Collapsed"><TextBlock Text="帮助与高级" FontSize="22" FontWeight="SemiBold"/><TextBlock Text="诊断、更新与维护。" FontSize="13" Foreground="{DynamicResource QuietTextBrush}" Margin="0,6,0,12"/><Grid Margin="0,10,0,0">
                                 <TextBlock Text="自动检查更新" Style="{StaticResource RowText}"/>
                                 <CheckBox x:Name="AutoUpdateBox" HorizontalAlignment="Right" VerticalAlignment="Center" Click="OnAutoUpdateClick"/>
                             </Grid><TextBlock Text="帮助与反馈" Style="{StaticResource Section}"/>
-<c:HoverCard Style="{StaticResource Card}">
+<Border Style="{StaticResource Card}">
                         <StackPanel>
                             <TextBlock Text="点「导出错误报告」会先让你选设备：选哪台就只抓哪台，产品名、接口、只读查询和原始应答都在里面。" FontSize="11" Foreground="{DynamicResource QuietTextBrush}" TextWrapping="Wrap" Margin="0,0,0,10"/>
                             <TextBlock Text="2653880019@qq.com" FontSize="12" Foreground="#9CB4FF" Margin="0,0,0,4"/>
@@ -812,7 +828,7 @@
                                 <Button x:Name="BtnAbout" Content="关于" Style="{StaticResource GhostButton}" Padding="12,5" FontSize="11.5" Margin="8,0,0,0" Click="OnAboutClick"/>
                             </StackPanel>
                         </StackPanel>
-                    </c:HoverCard><c:HoverCard Style="{StaticResource Card}"><StackPanel><CheckBox x:Name="SafeModeChoice" Content="安全模式（限制厂商查询）" Click="OnSafeModeChoice"/><TextBlock Text="部分设备电量可能不可用。诊断报告不会自动上传。" TextWrapping="Wrap" FontSize="12" Foreground="{DynamicResource QuietTextBrush}"/><Button Content="检查更新" Style="{StaticResource GhostButton}" HorizontalAlignment="Left" Click="OnCheckUpdateClick" Margin="0,12,0,0"/></StackPanel></c:HoverCard></StackPanel></StackPanel></ScrollViewer></Grid>
+                    </Border><Border Style="{StaticResource Card}"><StackPanel><CheckBox x:Name="SafeModeChoice" Content="安全模式（限制厂商查询）" Click="OnSafeModeChoice"/><TextBlock Text="部分设备电量可能不可用。诊断报告不会自动上传。" TextWrapping="Wrap" FontSize="12" Foreground="{DynamicResource QuietTextBrush}"/><Button Content="检查更新" Style="{StaticResource GhostButton}" HorizontalAlignment="Left" Click="OnCheckUpdateClick" Margin="0,12,0,0"/></StackPanel></Border></StackPanel></StackPanel></ScrollViewer></Grid>
 <TextBlock x:Name="SaveStateText" Grid.Row="2" Text="更改即时生效" FontSize="12" Foreground="{DynamicResource QuietTextBrush}" Margin="60,4,0,0" TextWrapping="Wrap"/>        </Grid>
     </Border>
 </Window>

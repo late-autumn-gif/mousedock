@@ -50,6 +50,71 @@ internal static class InteractionMotionChecks
         finally { window.Close(); }
     }
 
+    internal static void SettingsLocalHover()
+    {
+        using var fixture = new AppearanceFixture();
+        fixture.Settings.SurfaceMode = "taskbar";
+        fixture.Settings.AppearanceMode = "dark";
+        var originalPointer = System.Windows.Forms.Cursor.Position;
+        var window = new SettingsWindow { Left = 40, Top = 30, Topmost = true, ShowInTaskbar = false };
+        try
+        {
+            window.Show();
+            window.SelectSection("display");
+            window.ApplyTheme(Palette.ResolveTheme(fixture.Settings), false);
+            TaskbarEmbeddingChecks.Pump(420);
+            var first = (RadioButton)window.FindName("RingContinuous");
+            var second = (RadioButton)window.FindName("RingSegmented");
+            var card = (HoverCard)first.Template.FindName("ChoiceHit", first);
+            var neighbor = (HoverCard)second.Template.FindName("ChoiceHit", second);
+            var parent = (FrameworkElement)((FrameworkElement)first.Parent).Parent;
+            Point initial = parent.PointToScreen(new Point());
+            Require(card.GlowRadius <= 30 && VisualAncestors(card).Skip(1).All(element => element is not HoverCard),
+                "A settings group still participates in hover, or the local spotlight is too large.");
+
+            Move(card, .22);
+            var left = card.Child.RenderTransform.Value;
+            Move(card, .78);
+            var right = card.Child.RenderTransform.Value;
+            if (SystemParameters.ClientAreaAnimation && !SystemParameters.HighContrast)
+                Require(left.OffsetY < -1 && right.OffsetY < -1 && left.M12 * right.M12 < 0,
+                    $"The hovered ring option did not lift and change tilt direction. {left} / {right}");
+            Require(neighbor.Child.RenderTransform.Value.IsIdentity && parent.PointToScreen(new Point()) == initial,
+                "The adjacent option or group moved.");
+            var root = (FrameworkElement)window.Content;
+            var image = new System.Windows.Media.Imaging.RenderTargetBitmap((int)Math.Ceiling(root.ActualWidth),
+                (int)Math.Ceiling(root.ActualHeight), 96, 96, PixelFormats.Pbgra32);
+            image.Render(root);
+            var png = new System.Windows.Media.Imaging.PngBitmapEncoder();
+            png.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(image));
+            System.IO.Directory.CreateDirectory("artifacts");
+            using (var output = System.IO.File.Create("artifacts/settings-local-hover.png")) png.Save(output);
+
+            var outside = window.PointToScreen(new Point(window.ActualWidth / 2, 22));
+            System.Windows.Forms.Cursor.Position = new System.Drawing.Point((int)outside.X, (int)outside.Y);
+            TaskbarEmbeddingChecks.Pump(240);
+            Require(card.Child.RenderTransform.Value.IsIdentity, "The local option did not settle after the pointer left.");
+        }
+        finally
+        {
+            window.Close();
+            System.Windows.Forms.Cursor.Position = originalPointer;
+        }
+
+        static IEnumerable<DependencyObject> VisualAncestors(DependencyObject element)
+        {
+            for (DependencyObject? current = element; current != null; current = VisualTreeHelper.GetParent(current))
+                yield return current;
+        }
+
+        static void Move(HoverCard card, double x)
+        {
+            var point = card.PointToScreen(new Point(card.ActualWidth * x, card.ActualHeight * .52));
+            System.Windows.Forms.Cursor.Position = new System.Drawing.Point((int)point.X, (int)point.Y);
+            TaskbarEmbeddingChecks.Pump(110);
+        }
+    }
+
     internal static void RemovedWaterStyle()
     {
         var previous = SettingsStore.TestDirectory;

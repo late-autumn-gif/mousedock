@@ -452,10 +452,8 @@ namespace MouseDock
             menu.Items.Add("显示电量窗", null, (_, _) => ShowCurrentSurface());
             menu.Items.Add("收起电量窗", null, (_, _) => HideCurrentSurface());
             menu.Items.Add(new WinForms.ToolStripSeparator());
-            menu.Items.Add(new WinForms.ToolStripLabel("显示方式") { TextAlign = System.Drawing.ContentAlignment.MiddleLeft });
-            var picker = new TraySurfacePicker(SetSurface);
-            menu.Items.Add(picker);
-            menu.Items.Add(new WinForms.ToolStripSeparator());
+            var surfaceMenu = new TraySurfaceMenu(SetSurface);
+            menu.Items.Add(surfaceMenu);
             menu.Items.Add(CreateTrayAppearanceMenu());
             var glass = new WinForms.ToolStripMenuItem("玻璃任务栏") { Checked = Settings.TaskbarGlassOverlay };
             glass.Click += (_, _) => SetTaskbarGlassOverlay(!Settings.TaskbarGlassOverlay);
@@ -479,7 +477,7 @@ namespace MouseDock
             menu.Opening += (_, _) =>
             {
                 _trayClickTimer?.Stop();
-                picker.Refresh(Theme, Settings.SurfaceMode);
+                surfaceMenu.RefreshSelection(Settings.SurfaceMode);
                 glass.Checked = Settings.TaskbarGlassOverlay;
                 pin.Checked = Settings.AlwaysOnTop;
                 through.Checked = Settings.ClickThrough;
@@ -1534,15 +1532,11 @@ namespace MouseDock
             settings.SelectSection("display");
             using (var trayMenu = CreateTrayMenu())
             {
-                foreach (var picker in trayMenu.Items.OfType<TraySurfacePicker>()) picker.Refresh(Theme, Settings.SurfaceMode);
-                TrayMenuRenderer.Apply(trayMenu, Theme);
                 trayMenu.Show(new System.Drawing.Point(40, 40));
                 Pump(TimeSpan.FromMilliseconds(180));
                 trayMenu.Size = trayMenu.GetPreferredSize(System.Drawing.Size.Empty);
                 using var image = new System.Drawing.Bitmap(trayMenu.Width, trayMenu.Height);
                 trayMenu.DrawToBitmap(image, trayMenu.ClientRectangle);
-                foreach (var picker in trayMenu.Items.OfType<TraySurfacePicker>())
-                    picker.Control.DrawToBitmap(image, picker.Bounds);
                 image.Save(Path.Combine(dir, "tray-menu.png"), System.Drawing.Imaging.ImageFormat.Png);
                 trayMenu.Close();
             }

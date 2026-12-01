@@ -18,7 +18,19 @@ internal sealed class HoverCard : Border
         set => SetValue(GlowBrushProperty, value);
     }
 
-    public double GlowRadius { get; set; } = 128;
+    public static readonly DependencyProperty HoverBackgroundProperty = DependencyProperty.Register(
+        nameof(HoverBackground), typeof(Brush), typeof(HoverCard),
+        new FrameworkPropertyMetadata(null, FrameworkPropertyMetadataOptions.AffectsRender));
+
+    public Brush HoverBackground
+    {
+        get => (Brush)GetValue(HoverBackgroundProperty);
+        set => SetValue(HoverBackgroundProperty, value);
+    }
+
+    public double GlowRadius { get; set; } = 28;
+
+    private double Lift(double strength) => SystemParameters.ClientAreaAnimation ? 2 * strength : 0;
 
     private readonly HoverCardMotion motion = new();
     private readonly MatrixTransform contentTilt = new();
@@ -38,7 +50,7 @@ internal sealed class HoverCard : Border
     protected override void OnPreviewMouseMove(MouseEventArgs e)
     {
         base.OnPreviewMouseMove(e);
-        if (!IsMouseOver || SystemParameters.HighContrast || !motion.Follow(e.GetPosition(this))) return;
+        if (!IsEnabled || !IsMouseOver || SystemParameters.HighContrast || !motion.Follow(e.GetPosition(this))) return;
         resetTimer.Stop();
         UpdateProjection();
     }
@@ -64,7 +76,10 @@ internal sealed class HoverCard : Border
         {
             if (!ReferenceEquals(Child.RenderTransform, contentTilt)) Child.RenderTransform = contentTilt;
             var content = new Rect((Point)VisualTreeHelper.GetOffset(Child), Child.RenderSize);
-            contentTilt.Matrix = motion.ContentTransform(new Rect(RenderSize), content, motion.Strength);
+            double strength = motion.Strength;
+            var transform = motion.ContentTransform(new Rect(RenderSize), content, strength);
+            transform.OffsetY -= Lift(strength);
+            contentTilt.Matrix = transform;
         }
         InvalidateVisual();
     }
@@ -81,20 +96,31 @@ internal sealed class HoverCard : Border
         var bounds = new Rect(RenderSize);
         double radius = CornerRadius.TopLeft;
         // 保留原卡片范围，让指针停在边缘时也能稳定命中。
-        drawing.DrawRoundedRectangle(Brushes.Transparent, null, bounds, radius, radius);
+        drawing.DrawRectangle(Brushes.Transparent, null, bounds);
         var outline = new StreamGeometry();
+        // Leave room for the projected corners within the fixed hit area.
+        bounds.Inflate(-Math.Min(6, bounds.Width * .025) * strength, -Math.Min(3, bounds.Height * .12) * strength);
         var points = motion.Outline(bounds, radius, strength);
+        var lift = new Vector(0, Lift(strength));
         using (var context = outline.Open())
         {
-            context.BeginFigure(points[0], true, true);
-            for (int i = 1; i < points.Length; i++) context.LineTo(points[i], true, false);
+            context.BeginFigure(points[0] - lift, true, true);
+            for (int i = 1; i < points.Length; i++) context.LineTo(points[i] - lift, true, false);
         }
         outline.Freeze();
 
         Color color = GlowBrush?.Color ?? Colors.White;
         drawing.DrawGeometry(Background, null, outline);
-        drawing.DrawGeometry(RadialGlow(color, 34, GlowRadius, strength), null, outline);
-        drawing.DrawGeometry(null, new Pen(RadialGlow(color, 115, GlowRadius * .69, strength), 1.35), outline);
+        if (HoverBackground != null)
+        {
+            drawing.PushOpacity(strength);
+            drawing.DrawGeometry(HoverBackground, null, outline);
+            drawing.Pop();
+        }
+        if (BorderBrush != null && BorderThickness.Left > 0)
+            drawing.DrawGeometry(null, new Pen(BorderBrush, BorderThickness.Left), outline);
+        drawing.DrawGeometry(RadialGlow(color, 23, GlowRadius, strength), null, outline);
+        drawing.DrawGeometry(null, new Pen(RadialGlow(color, 85, GlowRadius * .69, strength), 1), outline);
     }
 
     private RadialGradientBrush RadialGlow(Color color, byte alpha, double radius, double strength)

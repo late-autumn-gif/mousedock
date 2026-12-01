@@ -177,27 +177,35 @@ internal static class TrayInteractionChecks
             Require(changed > 150, "The hovered menu row did not repaint.");
             hover.Save(output + "/menu-hover.png");
 
-            var picker = menu.Items.OfType<MouseDock.Services.TraySurfacePicker>().Single();
-            var button = picker.Control.Controls.OfType<Forms.Button>().First();
-            var buttonOrigin = menu.PointToClient(button.PointToScreen(System.Drawing.Point.Empty));
-            var buttonBounds = new System.Drawing.Rectangle(buttonOrigin, button.ClientSize);
-            Move(button, button.ClientRectangle, 9);
+            var surfaceMenu = menu.Items.OfType<MouseDock.Services.TraySurfaceMenu>().Single();
+            Move(menu, surfaceMenu.Bounds, 52);
+            surfaceMenu.PerformClick();
+            TaskbarEmbeddingChecks.Pump(220);
+            var popup = surfaceMenu.DropDown;
+            Require(popup.Visible && popup.Left >= menu.Right - 4, "The display modes did not open at the right.");
+            var rows = popup.Items.OfType<Forms.ToolStripMenuItem>().ToArray();
+            Require(rows.Length == 6 && rows.Select(row => row.Bounds.Left).Distinct().Count() == 1 &&
+                rows.Zip(rows.Skip(1)).All(pair => pair.First.Bounds.Bottom <= pair.Second.Bounds.Top),
+                "The display modes did not form a single column.");
+            var row = rows[0];
+            Move(popup, row.Bounds, 15);
             TaskbarEmbeddingChecks.Pump(260);
-            using var left = Capture(menu);
-            Move(button, button.ClientRectangle, button.Width - 10);
+            using var left = Capture(popup);
+            Move(popup, row.Bounds, row.Width - 16);
             TaskbarEmbeddingChecks.Pump(200);
-            using var tiles = Capture(menu);
-            int tileChanges = 0;
-            for (int y = 0; y < tiles.Height; y++)
-            for (int x = 0; x < tiles.Width; x++)
+            using var right = Capture(popup);
+            int changedRowPixels = 0;
+            for (int y = 0; y < right.Height; y++)
+            for (int x = 0; x < right.Width; x++)
             {
-                if (left.GetPixel(x, y) == tiles.GetPixel(x, y)) continue;
-                Require(buttonBounds.Contains(x, y), "Pointer movement changed pixels outside the hovered picker button.");
-                tileChanges++;
+                if (left.GetPixel(x, y) == right.GetPixel(x, y)) continue;
+                Require(y >= row.Bounds.Top - 5 && y <= row.Bounds.Bottom + 5,
+                    "Pointer movement changed pixels outside the hovered display mode.");
+                changedRowPixels++;
             }
-            Require(tileChanges > 100, "Opposite sides of the picker button rendered the same hover pose.");
-            tiles.Save(output + "/picker-hover.png");
-            left.Save(output + "/picker-hover-left.png");
+            Require(changedRowPixels > 35, "Opposite sides of the display mode used the same hover pose.");
+            right.Save(output + "/surface-menu-hover.png");
+            popup.Close();
 
             var appearance = menu.Items.OfType<Forms.ToolStripMenuItem>().Single(item => item.Text == "外观模式");
             Move(menu, appearance.Bounds, 52);

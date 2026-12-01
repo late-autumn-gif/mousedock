@@ -11,7 +11,7 @@ using Wpf = System.Windows;
 
 namespace MouseDock.Services;
 
-internal sealed class TraySubmenuItem : Forms.ToolStripMenuItem
+internal class TraySubmenuItem : Forms.ToolStripMenuItem
 {
     private readonly Forms.ToolStripDropDownMenu ownedMenu = new() { DropShadowEnabled = false };
 
@@ -140,8 +140,7 @@ internal sealed class TrayMenuRenderer : Forms.ToolStripProfessionalRenderer
             return;
         }
 
-        // 原生菜单项、子菜单和六宫格按钮各有鼠标消息路径。只在菜单打开时采样，
-        // 令整张卡片使用同一个坐标系，并在指针静止时跳过绘制。
+        // 菜单与子菜单共享绘制规则，各自使用本窗口的鼠标坐标。
         var screen = Forms.Control.MousePosition;
         var point = menu.PointToClient(screen);
         var hit = menu.GetItemAt(point);
@@ -162,7 +161,7 @@ internal sealed class TrayMenuRenderer : Forms.ToolStripProfessionalRenderer
             changed = true;
         }
 
-        var selected = hit is TraySurfacePicker ? null : item ?? menu.Items.OfType<Forms.ToolStripMenuItem>()
+        var selected = item ?? menu.Items.OfType<Forms.ToolStripMenuItem>()
             .FirstOrDefault(candidate => candidate.Enabled && (candidate.Selected || candidate.Pressed));
         var target = selected == null ? RectangleF.Empty : ItemPlate(selected);
         if (target != highlightTo)
@@ -262,7 +261,7 @@ internal sealed class TrayMenuRenderer : Forms.ToolStripProfessionalRenderer
         finally { graphics.Restore(state); }
     }
 
-    internal static GraphicsPath ProjectedPlate(HoverCardMotion motion, RectangleF bounds, float radius, double strength)
+    private static GraphicsPath ProjectedPlate(HoverCardMotion motion, RectangleF bounds, float radius, double strength)
     {
         var points = motion.Outline(new Wpf.Rect(bounds.X, bounds.Y, bounds.Width, bounds.Height), radius, strength);
         var path = new GraphicsPath();
@@ -293,7 +292,7 @@ internal sealed class TrayMenuRenderer : Forms.ToolStripProfessionalRenderer
             from.Width + (to.Width - from.Width) * t, from.Height + (to.Height - from.Height) * t + stretch);
     }
 
-    internal static PathGradientBrush Glow(Wpf.Point pointer, Color color, int alpha, float radius, double strength)
+    private static PathGradientBrush Glow(Wpf.Point pointer, Color color, int alpha, float radius, double strength)
     {
         using var ellipse = new GraphicsPath();
         float x = (float)pointer.X;
@@ -311,7 +310,7 @@ internal sealed class TrayMenuRenderer : Forms.ToolStripProfessionalRenderer
     {
         if (Wpf.SystemParameters.HighContrast) base.OnRenderToolStripBorder(e);
     }
-    internal static GraphicsPath Rounded(Rectangle bounds, int radius)
+    private static GraphicsPath Rounded(Rectangle bounds, int radius)
     {
         var path = new GraphicsPath();
         radius = Math.Max(1, Math.Min(radius, Math.Min(bounds.Width, bounds.Height) / 2));
