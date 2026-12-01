@@ -142,6 +142,74 @@ internal static class KeyboardExpansionTransactions
         Check(byResult.Level == 82 && byResult.ChargingKnown && byResult.Charging && byResult.Model == null,
             "MCHOSE BY uses two checksummed fresh replies with documented high-nibble charging");
 
+        const string k87Product = "MCHOSE 2.4G Wireless";
+        var k87Route = ExtraDeviceRoutes.Find(0x05AC, 0x024F, k87Product);
+        Check(k87Route?.Reader == KeyboardExpansionK87By.Reader &&
+            ExtraDeviceRoutes.Find(0x05AC, 0x024F, "Apple Keyboard") == null &&
+            ExtraDeviceRoutes.Find(0x05AC, 0x024F, "2.4G Wireless Receiver")?.Family == "Shared024F",
+            "K87 route preserves shared receiver and Apple routing");
+        var k87Profile = KeyboardExpansionProfiles.Find(0x05AC, 0x024F, k87Product)!;
+        var k87Channel = new HidDiscovery.VendorCollectionInfo
+        {
+            Path = "hid#vid_05ac&pid_024f&mi_01&col01#instance", Vid = 0x05AC, Pid = 0x024F,
+            UsagePage = 0xFF02, Usage = 2, Input = 20, Output = 20, Product = k87Product
+        };
+        Check(k87Profile.Matches(k87Channel) && k87Profile.RevisionAllowed(0x3000, k87Product) &&
+            !k87Profile.RevisionAllowed(0x2007, k87Product) &&
+            Reject(() => k87Profile.ValidateIds(k87Channel, [0x13, 0x14], [0x13], [], out _, out _, out _)),
+            "K87 requires the observed firmware and sole descriptor report ID");
+        k87Channel.UsagePage = 0xFF60;
+        Check(!k87Profile.Matches(k87Channel), "K87 rejects other protocols on the shared VID/PID");
+
+        byte[] K87Model(bool expected) => Frame(20, (0, 0x13), (1, 5), (2, 1),
+            (4, 6), (5, 3), (9, 1), (10, expected ? (byte)0x35 : (byte)0x77));
+        byte[] K87Battery(byte level, byte charge) => Frame(20, (0, 0x13), (1, 0x4A), (2, 1),
+            (4, 2), (5, level), (6, charge));
+
+        var k87Trace = new BatteryReplay.Trace();
+        var k87 = new Input(packet => packet[1] == 5
+            ? [packet, K87Model(true)]
+            : [Frame(20, (0, 0x13), (1, 0x0A)), K87Battery(84, 0x10)]);
+        var k87Reading = KeyboardExpansionK87By.Read(new KeyboardExpansionWire(k87, 20, 20, 0,
+            0x13, 0x13, 0, trace: k87Trace));
+        Check(k87Reading is { Level: 84, Charging: true, Model: "MCHOSE K87" } &&
+            k87.Outputs.Select(b => b[1]).SequenceEqual(new byte[] {5, 0x4A, 0x4A, 5}) &&
+            k87.Outputs.Select(b => b[19]).SequenceEqual(new byte[] {0x19, 0x5E, 0x5E, 0x19}),
+            "K87 confirms identity before and after two fresh battery replies");
+        var query = new BatteryReplay.Query("receiver-1", null, KeyboardExpansionK87By.Reader, "Charging",
+            "MCHOSE K87", 84, k87Trace.Snapshot());
+        BatteryReplay.Collection[] channels =
+        [
+            new("receiver-1", 6, 0x05AC, 0x024F, k87Product, 0xFF02, 2, 20, 20, 0, false, false,
+                InterfaceLabel: "MI_01/COL_01", UsbRevision: 0x3000, ReportIds: "IN[13] OUT[13] FEATURE[]"),
+            new("receiver-1", 5, 0x05AC, 0x024F, k87Product, 0xFF04, 2, 0, 0, 8, false, false,
+                InterfaceLabel: "MI_01/COL_06", UsbRevision: 0x3000, ReportIds: "IN[] OUT[] FEATURE[06]")
+        ];
+        Check(query.Samples.All(s => s.Stage != "keyboard-input") &&
+            BatteryReplay.Replay(query, channels) is { Percent: 84, Charging: true, ValueKind: "captured" },
+            "K87 replay uses approved frames and omits unrelated input");
+        Check(BatteryReplay.Replay(query, [channels[0], channels[1] with { Receiver = "receiver-2" }]).Percent == null &&
+            BatteryReplay.Replay(query with { Samples = query.Samples[..^1] }, channels).Percent == null,
+            "K87 replay refuses cross-instance collection or incomplete transaction");
+        var other = new Input(_ => [K87Model(false)]);
+        Check(Reject(() => KeyboardExpansionK87By.Read(Wire(other, 20, 20, 0x13))) && other.Outputs.Count == 1,
+            "K87 sends no battery query when paired to a different model");
+        var silent = new Input(_ => []);
+        Check(Reject(() => KeyboardExpansionK87By.Read(Wire(silent, 20, 20, 0x13))) && silent.Outputs.Count == 1,
+            "K87 times out without probing for battery");
+        foreach (var invalid in new[] { K87Battery(101, 0), K87Battery(70, 2), K87Battery(70, 0)[..19] })
+            Check(Reject(() => KeyboardExpansionK87By.Read(command => command == 5 ? K87Model(true) : invalid)),
+                "K87 rejects invalid percent, status or length");
+        var badChecksum = K87Battery(70, 0);
+        badChecksum[19] = 0xFF;
+        Check(Reject(() => KeyboardExpansionK87By.Read(command => command == 5 ? K87Model(true) : badChecksum)),
+            "K87 rejects an invalid nonzero checksum");
+        int modelReads = 0;
+        Check(Reject(() => KeyboardExpansionK87By.Read(command => command == 5
+            ? K87Model(++modelReads == 1) : K87Battery(65, 1))), "K87 rejects a changed final identity");
+        Check(KeyboardExpansionK87By.Read(command => command == 5 ? K87Model(true) : K87Battery(0, 1))
+            is { Level: 0, Charging: false, ChargingKnown: true }, "K87 accepts zero and distinguishes full from charging");
+
         Input Glw(bool change)
         {
             int baseReads = 0;

@@ -139,6 +139,8 @@ internal static class DeviceRoutes
             return new Route { Reader = "MchoseModernScoped", Kind = DeviceKind.Mouse, Transport = "2.4G" };
         if (VendorProtocol.IsScopedG7(vid, pid, product))
             return new Route { Reader = "MchoseG7", Kind = DeviceKind.Mouse, Transport = null };
+        if (ZeroRainyProtocol.IsAtkA9Candidate(vid, pid, product))
+            return new Route { Reader = ZeroRainyProtocol.AtkA9Reader, Kind = DeviceKind.Mouse, Transport = "2.4G" };
         // 373B:1154/1155/124F 是共享接收器号段：只有产品名明确 ATK ZERO 才归鼠标，
         // 8K 接收器上的 "Wireless Gaming Keyboard" 不能被这条路由抢走。
         if (VendorProtocol.IsAtkZeroBitMouse(vid, pid) &&

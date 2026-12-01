@@ -119,7 +119,7 @@ internal sealed class ChargeSweep
     }
 
     internal static void Fill(DrawingContext dc, Rect track, double fraction, double radius,
-        Brush brush, double phase, bool vertical = false)
+        Brush brush, double phase, bool vertical = false, bool tide = false)
     {
         if (fraction <= 0 || track.Width <= 0 || track.Height <= 0) return;
         fraction = Math.Min(1, fraction);
@@ -139,7 +139,9 @@ internal sealed class ChargeSweep
         Point At(int i)
         {
             double part = i / 16d;
-            double offset = amplitude * Math.Sin((part + phase) * 2 * Math.PI);
+            double ripple = Math.Sin((part + phase) * 2 * Math.PI);
+            // 潮汐只在当前读数附近往复，接近两端时振幅随可用空间收敛。
+            double offset = amplitude * (tide ? .6 * ripple + .4 * Math.Sin(phase * 2 * Math.PI) : ripple);
             return vertical ? new Point(track.X + part * track.Width, fill.Top + offset)
                 : new Point(fill.Right + offset, track.Y + part * track.Height);
         }

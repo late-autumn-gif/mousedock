@@ -169,7 +169,7 @@ public sealed class ReferenceBatteryIcon : FrameworkElement
                 dc.DrawRoundedRectangle(background, track, new Rect(4, 25, 81, 48), 10, 10);
                 dc.DrawRoundedRectangle(fill, null, new Rect(89, 42, 4, 14), 2, 2);
                 ChargeSweep.Fill(dc, new Rect(9, 30, 71, 38), drawn / 100, 5,
-                    lowBattery ? fill : Alpha(fill, .7), item.Charging && !item.Stale ? _phase : -1);
+                    lowBattery ? fill : Alpha(fill, .7), item.Charging && !item.Stale ? _phase : -1, tide: true);
                 Number(dc, item.Level, 28, new Point(45, 49), 72, batteryStyle: true, slot: slot);
                 break;
             default:
@@ -225,10 +225,9 @@ public sealed class ReferenceBatteryIcon : FrameworkElement
                 charging: item.Charging && !item.Stale, full: IsFull(i), slot: i);
             if (style is "battery" or "plain")
             {
-                bool lowBattery = style == "battery" && AppearanceColors.IsLowBattery(item.Level, LowBatteryThreshold);
                 Bar(dc, new Rect(59, y + rowHeight * .35, Math.Max(0, width - 76), 2), drawn,
                     item.Charging && !item.Stale ? _phase : -1,
-                    style == "battery" ? BatteryStyleFill(item.Level, item.Charging && !item.Stale, IsFull(i)) : StatusBrush(item.Level, charging: item.Charging && !item.Stale, full: IsFull(i)));
+                    style == "battery" ? BatteryStyleFill(item.Level, item.Charging && !item.Stale, IsFull(i)) : StatusBrush(item.Level, charging: item.Charging && !item.Stale, full: IsFull(i)), tide: style == "battery");
             }
             dc.Pop();
         }
@@ -288,10 +287,11 @@ public sealed class ReferenceBatteryIcon : FrameworkElement
         ChargeSweep.Absorb(dc, center, radius, charging && level >= 0 ? _phase : -1, fill);
     }
 
-    private void Bar(DrawingContext dc, Rect bounds, double level, double phase, Brush fill)
+    private void Bar(DrawingContext dc, Rect bounds, double level, double phase, Brush fill, bool tide = false)
     {
         dc.DrawRoundedRectangle(Outline, null, bounds, bounds.Height / 2, bounds.Height / 2);
         if (level <= 0) return;
+        if (tide) { ChargeSweep.Fill(dc, bounds, level / 100, bounds.Height / 2, fill, phase, tide: true); return; }
         ChargeSweep.HorizontalLine(dc, bounds, level / 100, bounds.Height / 2, fill, phase);
     }
     private Brush BatteryStyleFill(int level, bool charging, bool full) => level < 0 ? FloatingContrast(Muted)
@@ -341,7 +341,7 @@ public sealed class ReferenceBatteryIcon : FrameworkElement
             {
                 var inside = body;
                 inside.Inflate(-3, -3);
-                ChargeSweep.Fill(drawing, inside, fraction, 2, low ? accent : Alpha(accent, .65), _phase, Vertical);
+                ChargeSweep.Fill(drawing, inside, fraction, 2, low ? accent : Alpha(accent, .65), _phase, Vertical, tide: true);
             }
         }
         if (StyleName is "tile" or "plain")

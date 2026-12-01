@@ -30,6 +30,10 @@ internal static partial class VendorProtocol
             !split && selected.Length != 1 ||
             split && selected.Length > (profile.Family is "MchoseBy" or "Shared024F" ? 3 : 2))
             return ReferenceBatteryProtocol.Reading.Failed("Missing or ambiguous keyboard collection");
+        if (profile.Family == KeyboardExpansionK87By.Family &&
+            channels.Count(c => c != null && InstanceScope.Allows(c.Path) &&
+                KeyboardExpansionK87By.IsCompanion(c)) != 1)
+            return ReferenceBatteryProtocol.Reading.Failed("K87 BY companion collection missing or ambiguous");
         string key = InstanceScope.Current + ":keyboard-expansion";
         return ReferenceQueryGate.Run(key, () =>
         {
@@ -143,6 +147,8 @@ internal static partial class VendorProtocol
                     if (profile.Family == "MchoseBy" || profile.Family == "Shared024F" &&
                         opened.UsagePage is 0xFF02 or 0xFF04)
                         Require(HasInput19 || HasOutput19,"MCHOSE report19 length was not proven");
+                    if (profile.Family == KeyboardExpansionK87By.Family)
+                        Require(HasInput19 && HasOutput19, "K87 BY 20-byte Report 13 was not proven");
                     if (profile.Family == "VgnV3")
                         Require(HasInput19 && HasOutput19,"VGN V3 report19 length was not proven");
                     if (profile.Family is "VgnV4" or "Exx")

@@ -18,7 +18,7 @@ namespace MouseDock.Services.Detection
         // ATK HUB 3.2.31 BITMOUSE uses report ID 8 with a 63-byte WebHID payload.
         internal static byte[] BuildAtkZeroRequest(byte command, bool receiver)
         {
-            bool identity = command == AtkZeroPairedModelCommand;
+            bool identity = command is AtkZeroPairedModelCommand or ZeroRainyProtocol.AtkA9IdentityCommand;
             var request = new byte[64];
             request[0] = 0x08;
             request[2] = 0x72;

@@ -15,6 +15,55 @@ internal static class ChargingVisualRegression
 {
     [DllImport("user32.dll")] private static extern int GetGuiResources(IntPtr process, int flag);
 
+    internal static int RunBatteryTide(string directory)
+    {
+        Directory.CreateDirectory(directory);
+        Exception? failure = null;
+        int checks = 0;
+        var thread = new Thread(() =>
+        {
+            var icon = new ReferenceBatteryIcon { StyleName = "battery", Compact = true,
+                AnimateCompactCharge = true, CompactCharging = true, CompactLevel = 42 };
+            var window = new Window { Content = icon, Width = 96, Height = 72, Left = -30000,
+                ShowInTaskbar = false, WindowStyle = WindowStyle.None };
+            byte[] Capture(string file)
+            {
+                var frame = new DispatcherFrame();
+                var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(140) };
+                timer.Tick += (_, _) => { timer.Stop(); frame.Continue = false; };
+                timer.Start(); Dispatcher.PushFrame(frame);
+                var bitmap = new RenderTargetBitmap(96, 72, 96, 96, PixelFormats.Pbgra32);
+                bitmap.Render(icon);
+                using var stream = File.Create(Path.Combine(directory, file + ".png"));
+                var encoder = new PngBitmapEncoder(); encoder.Frames.Add(BitmapFrame.Create(bitmap)); encoder.Save(stream);
+                var pixels = new byte[96 * 72 * 4]; bitmap.CopyPixels(pixels, 96 * 4, 0); return pixels;
+            }
+            try
+            {
+                window.Show();
+                foreach (bool vertical in new[] { false, true })
+                {
+                    icon.Vertical = vertical;
+                    foreach (bool charging in new[] { true, false })
+                    {
+                        icon.CompactCharging = charging;
+                        icon.InvalidateVisual();
+                        string name = $"battery-{vertical}-{charging}";
+                        bool moves = !Capture(name + "-1").SequenceEqual(Capture(name + "-2"));
+                        if (moves != (charging && SystemParameters.ClientAreaAnimation))
+                            throw new Exception("Unexpected battery motion " + name);
+                        checks++;
+                    }
+                }
+            }
+            catch (Exception ex) { failure = ex; }
+            finally { window.Close(); Dispatcher.CurrentDispatcher.InvokeShutdown(); }
+        });
+        thread.SetApartmentState(ApartmentState.STA); thread.Start(); thread.Join();
+        if (failure != null) throw failure;
+        return checks;
+    }
+
     internal static int Run(string directory)
     {
         Exception? failure = null;

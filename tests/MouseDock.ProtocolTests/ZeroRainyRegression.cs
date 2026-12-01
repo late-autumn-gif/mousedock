@@ -11,7 +11,7 @@ internal static class ZeroRainyRegression
         Check(ZeroRainyProtocol.Candidate(0x320F,0x5088,"Wireless Gaming Keyboard"),"Generic receiver is candidate, not identity");
         // 通用产品串不映射型号：WOB 官方驱动没有任何电量/型号查询命令。
         foreach(string other in new[]{"ATK V75X","VGN V98 Pro","Rainy68","WOB Other","VXE V75"})Check(!ZeroRainyProtocol.Candidate(0x320F,0x5088,other),"Other shared-ID products gated");
-        Check(!ZeroRainyProtocol.Channel(0x320F,0x5088,"Rainy75",0xFF1C,0x92,64,64,64),"Wrong feature caps rejected");
+        Check(!ZeroRainyProtocol.Channel("",0x320F,0x5088,"Rainy75",0xFF1C,0x92,64,64,64),"Wrong feature caps rejected");
         var atk=new Link(true);var r=ZeroRainyProtocol.Read(atk,0x373B,0x1155,"Receiver");
         Check(r.Level==42 && r.Model=="ATK ZERO" && r.Charging && atk.Commands.SequenceEqual(new byte[]{0x89,0x89,7,7,15}),"Two identities, two batteries, separate charge query");
         var badId=new Link(true){WrongModel=true};r=ZeroRainyProtocol.Read(badId,0x373B,0x1155,"Receiver");
@@ -44,16 +44,108 @@ internal static class ZeroRainyRegression
         channels.RemoveAll(c=>c.Path==aPath);HidDiscovery.QueryZeroRainy(buckets,channels,false,null,Query);Check(calls==0,"Other receiver cannot lend collection");
         Check(VendorProtocol.ProbeDevice(0x320F,0x5088,"Alias",false).Exchanges==0,"Export cannot reopen all shared-PID devices");
         Check(VendorProtocol.ReadZeroRainy(aPath,0x320F,0x5088).Level==-1,"Unscoped native call rejected");
+        const ushort a9Vid = 0x373B, a9Pid = 0x11DC;
+        const string a9Product = "NK mouse 8K NANO dongle";
+        const string a9Path = @"\\?\hid#vid_373b&pid_11dc&mi_02&col02#synthetic";
+        Check(DeviceRoutes.IsKnown(a9Vid, a9Pid, a9Product) &&
+            DeviceRoutes.Find(a9Vid, a9Pid, a9Product)?.Reader == ZeroRainyProtocol.AtkA9Reader,
+            "Reported A9 receiver reaches the scoped reader");
+        Check(!ZeroRainyProtocol.Candidate(a9Vid, a9Pid, "Wireless mouse") &&
+            !ZeroRainyProtocol.Candidate(a9Vid, 0x1216, a9Product),
+            "Only the reported receiver product and PID are accepted");
+        Check(ZeroRainyProtocol.Channel(a9Path, a9Vid, a9Pid, a9Product, 0xFF05, 1, 64, 64, 0) &&
+            !ZeroRainyProtocol.Channel(a9Path.Replace("col02", "col01"), a9Vid, a9Pid, a9Product, 0xFF05, 1, 64, 64, 0) &&
+            !ZeroRainyProtocol.Channel(a9Path, a9Vid, a9Pid, a9Product, 0xFFB1, 1, 0, 13, 0),
+            "Only the reported A9 collection is accepted");
+        Check(VendorProtocol.BuildAtkZeroRequest(0x4A, true).Take(8).SequenceEqual(
+            new byte[] { 8, 0xCB, 0x72, 8, 0, 1, 0x4A, 6 }), "A9 identity request targets mouse");
+        foreach (byte model in new byte[] { 1, 14, 27 })
+        foreach (byte percent in new byte[] { 0, 42, 100 })
+        {
+            var link = new Link(true) { A9Model = model, Percent = percent };
+            var reading = ZeroRainyProtocol.Read(link, a9Vid, a9Pid, a9Product, readDpi: true);
+            Check(reading.Level == percent && reading.Model == ZeroRainyProtocol.AtkA9Model &&
+                reading.ChargingKnown && reading.Charging && reading.Dpi == null &&
+                link.Commands.SequenceEqual(new byte[] { 0x4A, 7, 7, 0x0F, 0x4A }),
+                "A9 identity surrounds battery reads and does not unlock ZERO DPI");
+        }
+        foreach (var link in new Link[]
+        {
+            new(true) { A9Model = 8 }, new(true) { A9Model = 1, HighModelByte = 1 },
+            new(true) { A9Model = 1, ShortIdentity = true }, new(true) { A9Model = 1, WrongMarker = true },
+            new(true) { A9Model = 1, Truncated = true }, new(true) { A9Model = 1, NoReply = true }
+        })
+        {
+            var reading = ZeroRainyProtocol.Read(link, a9Vid, a9Pid, a9Product);
+            Check(reading.Level == -1 && reading.Model == null && link.Commands.SequenceEqual(new byte[] { 0x4A }),
+                "Wrong, incomplete and timed-out identities stop before battery");
+        }
+        foreach (var link in new Link[]
+        {
+            new(true) { A9Model = 1, Percent = 101 }, new(true) { A9Model = 1, MissingSecond = true },
+            new(true) { A9Model = 1, NextModel = 14 }
+        })
+        {
+            var reading = ZeroRainyProtocol.Read(link, a9Vid, a9Pid, a9Product);
+            Check(reading.Level == -1 && reading.Model == null, "A9 rejects invalid battery and changed identity");
+        }
+        var a9UnknownCharge = ZeroRainyProtocol.Read(new Link(true) { A9Model = 1, BadCharge = true },
+            a9Vid, a9Pid, a9Product);
+        Check(a9UnknownCharge.Level == 42 && !a9UnknownCharge.ChargingKnown, "Unknown A9 charge retains valid battery");
+        InstanceScope.BeginScan();
+        string a9Instance = InstanceScope.Register(a9Path, new[] { (@"USB\VID_373B&PID_11DC\SYNTHETIC_A9", "usbccgp") });
+        var a9Bucket = new HidDiscovery.Bucket { Vid = a9Vid, Pid = a9Pid, Product = a9Product,
+            InstanceId = a9Instance, Kind = DeviceKind.Mouse };
+        HidDiscovery.QueryZeroRainy(new() { [a9Instance] = a9Bucket }, new()
+        {
+            new() { Path = a9Path, Vid = a9Vid, Pid = a9Pid, Product = a9Product,
+                UsagePage = 0xFF05, Usage = 1, Input = 64, Output = 64 }
+        }, false, null, (path, vid, pid) =>
+        {
+            Check(path == a9Path && InstanceScope.Allows(path), "A9 query is bound to its physical receiver");
+            return ZeroRainyProtocol.Read(new Link(true) { A9Model = 14 }, vid, pid, a9Product);
+        });
+        var a9Device = a9Bucket.ToDevice();
+        Check(a9Device.Level == 42 && a9Device.Name == ZeroRainyProtocol.AtkA9Model &&
+            a9Device.Kind == DeviceKind.Mouse && a9Device.ReceiverDiscovered && a9Device.Transport == "2.4G",
+            "A9 reading is delivered through regular device discovery");
         return n;
     }
     private sealed class Link(bool atk):ReferenceBatteryProtocol.ILink
     {
         public long Now{get;private set;}public Queue<byte[]> Input=new();public List<byte>Commands=new();
         public bool WrongModel,Pending,MissingSecond,BadCharge,WrongCode,WrongOpcode;public byte Percent=42,Charge=1;private int batteries;
+        public byte A9Model, HighModelByte, NextModel;
+        public bool ShortIdentity, WrongMarker, Truncated, NoReply;
+        private int identityReads;
         public byte[]? Read(int ms){Now+=Math.Max(1,ms);return Input.Count>0?Input.Dequeue():null;}
         public bool Write(byte[] tx,int ms)
         {
             byte command=atk?tx[6]:(byte)0x1A;Commands.Add(command);Input.Enqueue(tx.ToArray());
+            if (NoReply) return true;
+            if (A9Model != 0)
+            {
+                var reply = new byte[64];
+                reply[0] = 8;
+                reply[1] = WrongMarker ? (byte)0x71 : (byte)0x72;
+                reply[5] = command;
+                reply[6] = 1;
+                if (command == 0x4A)
+                {
+                    reply[6] = ShortIdentity ? (byte)5 : (byte)6;
+                    reply[8] = 2;
+                    reply[9] = ++identityReads > 1 && NextModel != 0 ? NextModel : A9Model;
+                    reply[10] = HighModelByte;
+                }
+                else if (command == 7)
+                {
+                    if (++batteries > 1 && MissingSecond) return true;
+                    reply[7] = Percent;
+                }
+                else reply[7] = BadCharge ? (byte)2 : Charge;
+                Input.Enqueue(Truncated ? reply[..13] : reply);
+                return true;
+            }
             var r=new byte[64];
             if(atk){r[0]=8;r[5]=command;if(command==0x89){r[8]=WrongModel?(byte)0:(byte)1;r[9]=WrongModel?(byte)0:(byte)1;}else if(command==7){batteries++;if(MissingSecond&&batteries>1)return true;r[7]=Percent;}else r[7]=BadCharge?(byte)255:Charge;
                 if(Pending){var waiting=r.ToArray();waiting[2]=1;Input.Enqueue(waiting);}}

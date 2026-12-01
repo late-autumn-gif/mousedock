@@ -14,12 +14,28 @@ public static partial class HidDiscovery
             if(!ZeroRainyProtocol.Candidate(b.Vid,b.Pid,b.Product))continue;
             b.HandledBy=HandledBy.ZeroRainy;b.ZeroRainyModel=null;b.Battery=-1;b.Charging=false;b.ReadStale=false;b.Identity="";b.BatterySource="";b.RainyIdentified=false;
             var channels=collections.Where(c=>c.Vid==b.Vid && c.Pid==b.Pid && InstanceScope.ForPath(c.Path,"")==b.InstanceId &&
-                ZeroRainyProtocol.Channel(c.Vid,c.Pid,c.Product,c.UsagePage,c.Usage,c.Input,c.Output,c.Feature)).GroupBy(c=>c.Path,StringComparer.OrdinalIgnoreCase).Select(g=>g.First()).ToList();
+                ZeroRainyProtocol.Channel(c.Path,c.Vid,c.Pid,c.Product,c.UsagePage,c.Usage,c.Input,c.Output,c.Feature)).GroupBy(c=>c.Path,StringComparer.OrdinalIgnoreCase).Select(g=>g.First()).ToList();
             if(channels.Count==1 && ZeroRainyProtocol.RainyName(b.Product))b.ZeroRainyModel="WOBKEY Rainy 75";
             string why=safe?"安全模式未查询ZERO/Rainy":!(preferences?.CanRead(b.InstanceId,null)??true)||!(preferences?.CanRead($"hid-{b.Vid:X4}-{b.Pid:X4}",null)??true)?"此实例识别已停用":channels.Count!=1?"本实例ZERO/Rainy精确集合不唯一/缺失":null;
-            if(why!=null){b.BatteryFailures.Add(why);LastDiagnostics.Add($"{b.InstanceId} ZERO/Rainy边界：{why}");continue;}
+            var scan = ZeroRainyProtocol.IsAtkA9Receiver(b.Vid, b.Pid) ? BatteryReplay.Current : null;
+            if (why != null)
+            {
+                scan?.AddQuery(b.InstanceId, null, ZeroRainyProtocol.AtkA9Reader, why, null);
+                b.BatteryFailures.Add(why);
+                LastDiagnostics.Add($"{b.InstanceId} ZERO/Rainy边界：{why}");
+                continue;
+            }
+            string path = channels[0].Path;
             ReferenceBatteryProtocol.Reading r;
-            using(InstanceScope.Enter(b.InstanceId)){try{r=query(channels[0].Path,b.Vid,b.Pid);}catch(Exception ex){r=ReferenceBatteryProtocol.Reading.Failed(ex.GetType().Name);}}
+            using (InstanceScope.Enter(b.InstanceId))
+            {
+                try { r = query(path, b.Vid, b.Pid); }
+                catch (Exception ex)
+                {
+                    scan?.AddQuery(b.InstanceId, path, ZeroRainyProtocol.AtkA9Reader, ex.GetType().Name, null);
+                    r = ReferenceBatteryProtocol.Reading.Failed(ex.GetType().Name);
+                }
+            }
             r??=ReferenceBatteryProtocol.Reading.Failed("读取器未返回结果");
             if(r.Model!=null)b.ZeroRainyModel=r.Model;
             if(r.Level is >=0 and <=100 && r.Status is ReferenceBatteryProtocol.State.Online or ReferenceBatteryProtocol.State.Charging){b.Battery=r.Level;b.Charging=r.ChargingKnown&&r.Charging;b.BatterySource=r.Diagnostic;}
