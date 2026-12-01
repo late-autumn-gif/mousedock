@@ -171,10 +171,25 @@ internal static class TrayInteractionChecks
 
             var picker = menu.Items.OfType<MouseDock.Services.TraySurfacePicker>().Single();
             var button = picker.Control.Controls.OfType<Forms.Button>().First();
-            Move(button, button.ClientRectangle, button.Width - 10);
+            var buttonOrigin = menu.PointToClient(button.PointToScreen(System.Drawing.Point.Empty));
+            var buttonBounds = new System.Drawing.Rectangle(buttonOrigin, button.ClientSize);
+            Move(button, button.ClientRectangle, 9);
             TaskbarEmbeddingChecks.Pump(260);
+            using var left = Capture(menu);
+            Move(button, button.ClientRectangle, button.Width - 10);
+            TaskbarEmbeddingChecks.Pump(200);
             using var tiles = Capture(menu);
+            int tileChanges = 0;
+            for (int y = 0; y < tiles.Height; y++)
+            for (int x = 0; x < tiles.Width; x++)
+            {
+                if (left.GetPixel(x, y) == tiles.GetPixel(x, y)) continue;
+                Require(buttonBounds.Contains(x, y), "Pointer movement changed pixels outside the hovered picker button.");
+                tileChanges++;
+            }
+            Require(tileChanges > 100, "Opposite sides of the picker button rendered the same hover pose.");
             tiles.Save(output + "/picker-hover.png");
+            left.Save(output + "/picker-hover-left.png");
 
             var appearance = menu.Items.OfType<Forms.ToolStripMenuItem>().Single(item => item.Text == "外观模式");
             Move(menu, appearance.Bounds, 52);

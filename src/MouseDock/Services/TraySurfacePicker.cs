@@ -18,13 +18,13 @@ internal sealed class TraySurfacePicker : Forms.ToolStripControlHost
 
     internal TraySurfacePicker(Action<string> select) : base(new Forms.TableLayoutPanel
     {
-        ColumnCount = 3, RowCount = 2, Size = new Size(278, 109),
-        Margin = Forms.Padding.Empty, Padding = new Forms.Padding(3), TabStop = false,
+        ColumnCount = 3, RowCount = 2, Size = new Size(286, 116),
+        Margin = Forms.Padding.Empty, Padding = new Forms.Padding(2), TabStop = false,
         AccessibleName = "显示方式"
     })
     {
         AutoSize = false;
-        Size = new Size(278, 109);
+        Size = new Size(286, 116);
         Margin = new Forms.Padding(7, 3, 7, 6);
         var panel = (Forms.TableLayoutPanel)Control;
         for (int i = 0; i < 3; i++) panel.ColumnStyles.Add(new(Forms.SizeType.Percent, 100f / 3));
@@ -35,7 +35,7 @@ internal sealed class TraySurfacePicker : Forms.ToolStripControlHost
             var button = new SurfaceButton(mode, label)
             {
                 Text = label, Tag = mode, Dock = Forms.DockStyle.Fill,
-                FlatStyle = Forms.FlatStyle.Flat, Margin = new Forms.Padding(2),
+                FlatStyle = Forms.FlatStyle.Flat, Margin = new Forms.Padding(1),
                 AccessibleName = label, TabStop = true, UseVisualStyleBackColor = false
             };
             button.FlatAppearance.BorderSize = 0;
@@ -120,26 +120,36 @@ internal sealed class TraySurfacePicker : Forms.ToolStripControlHost
             var g = e.Graphics;
             static Color C(System.Windows.Media.Color c) => Color.FromArgb(c.R, c.G, c.B);
             float d = DeviceDpi / 96f;
-            float radius = Math.Min(8 * d, Height / 4f);
+            float radius = Math.Min(7 * d, Height / 4f);
             float right = Width - 1, bottom = Height - 1;
             if (right < 2 || bottom < 2) return;
             g.SmoothingMode = SmoothingMode.AntiAlias;
-            var bounds = new RectangleF(2, 2, right - 3, bottom - 3);
+            var bounds = new RectangleF(3, 3, right - 5, bottom - 5);
             if (bounds.Width < 2 || bounds.Height < 2) return;
-            using var tile = TrayMenuRenderer.ProjectedPlate(motion, bounds, radius, motion.Strength);
+            double strength = motion.Strength;
+            using var tile = TrayMenuRenderer.ProjectedPlate(motion, bounds, radius, strength);
             var accent = ColorContrast.Legible(Palette.InterfaceAccent(theme, App.Settings.AppearanceMode), new[] { theme.Surface }, 3);
-            using var fill = new SolidBrush(Color.FromArgb(selected ? 52 : hover ? 28 : 12, C(selected ? accent : theme.Text)));
-            using var border = new Pen(Color.FromArgb(selected ? 150 : Focused ? 105 : 36, C(selected || Focused ? accent : theme.Text)));
+            using var fill = new SolidBrush(Color.FromArgb(selected ? 42 : hover ? 20 : 9, C(selected ? accent : theme.Text)));
+            using var border = new Pen(Color.FromArgb(selected ? 125 : Focused ? 120 : 0, C(accent)));
             g.FillPath(fill, tile);
             g.DrawPath(border, tile);
-            if (motion.Strength > 0)
+            if (strength > 0)
             {
-                using var light = TrayMenuRenderer.Glow(motion.Pointer, C(accent), 36, 53 * d, motion.Strength);
+                using var light = TrayMenuRenderer.Glow(motion.Pointer, C(accent), 29, 22 * d, strength);
+                using var rim = TrayMenuRenderer.Glow(motion.Pointer, C(accent), 70, 16 * d, strength);
+                using var edge = new Pen(rim, 1);
                 g.FillPath(light, tile);
+                g.DrawPath(edge, tile);
             }
+            // 底板、图标和文字共用按钮自己的指针坐标。原生按钮的命中区保持稳定。
+            var pose = motion.ContentTransform(new System.Windows.Rect(bounds.X, bounds.Y, bounds.Width, bounds.Height),
+                new System.Windows.Rect(0, 0, Width, Height), strength);
+            using var projection = new Matrix((float)pose.M11, (float)pose.M12, (float)pose.M21, (float)pose.M22,
+                (float)pose.OffsetX, (float)pose.OffsetY);
+            g.MultiplyTransform(projection);
             float glyphScale = Math.Min(d, Height / 51f);
             var glyphState = g.Save();
-            g.TranslateTransform((Width - 16 * glyphScale) / 2, 4 * glyphScale);
+            g.TranslateTransform((Width - 16 * glyphScale) / 2, 6 * glyphScale);
             g.ScaleTransform(glyphScale, glyphScale);
             using var pen = new Pen(C(selected ? accent : theme.Text), 1.25f) { LineJoin = LineJoin.Round, StartCap = LineCap.Round, EndCap = LineCap.Round };
             switch (mode)
@@ -156,11 +166,12 @@ internal sealed class TraySurfacePicker : Forms.ToolStripControlHost
                     break;
             }
             g.Restore(glyphState);
-            int textStart = (int)Math.Ceiling(20 * glyphScale);
-            var textBounds = new Rectangle(1, textStart, Width - 2, Math.Max(1, Height - textStart - 1));
-            Forms.TextRenderer.DrawText(g, label, Font, textBounds, C(theme.Text),
-                Forms.TextFormatFlags.HorizontalCenter | Forms.TextFormatFlags.VerticalCenter | Forms.TextFormatFlags.NoPadding |
-                Forms.TextFormatFlags.SingleLine | Forms.TextFormatFlags.EndEllipsis | Forms.TextFormatFlags.NoPrefix);
+            float textStart = 21 * glyphScale;
+            var textBounds = new RectangleF(4, textStart, Width - 8, Math.Max(1, Height - textStart - 4));
+            using var textInk = new SolidBrush(C(theme.Text));
+            using var alignment = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center,
+                FormatFlags = StringFormatFlags.NoWrap, Trimming = StringTrimming.EllipsisCharacter };
+            g.DrawString(label, Font, textInk, textBounds, alignment);
         }
     }
 }

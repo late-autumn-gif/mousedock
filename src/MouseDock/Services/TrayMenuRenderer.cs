@@ -124,7 +124,8 @@ internal sealed class TrayMenuRenderer : Forms.ToolStripProfessionalRenderer
         // 令整张卡片使用同一个坐标系，并在指针静止时跳过绘制。
         var screen = Forms.Control.MousePosition;
         var point = menu.PointToClient(screen);
-        var item = menu.GetItemAt(point) as Forms.ToolStripMenuItem;
+        var hit = menu.GetItemAt(point);
+        var item = hit as Forms.ToolStripMenuItem;
         if (item?.Enabled != true) item = null;
         bool changed = false;
         if (item != null)
@@ -141,7 +142,7 @@ internal sealed class TrayMenuRenderer : Forms.ToolStripProfessionalRenderer
             changed = true;
         }
 
-        var selected = item ?? menu.Items.OfType<Forms.ToolStripMenuItem>()
+        var selected = hit is TraySurfacePicker ? null : item ?? menu.Items.OfType<Forms.ToolStripMenuItem>()
             .FirstOrDefault(candidate => candidate.Enabled && (candidate.Selected || candidate.Pressed));
         var target = selected == null ? RectangleF.Empty : ItemPlate(selected);
         if (target != highlightTo)
@@ -228,8 +229,8 @@ internal sealed class TrayMenuRenderer : Forms.ToolStripProfessionalRenderer
                 graphics.FillPath(ink, plate);
                 if (local)
                 {
-                    using var light = Glow(motion.Pointer, checkColor, 38, 78 * dpi, strength);
-                    using var edgeLight = Glow(motion.Pointer, checkColor, 116, 55 * dpi, strength);
+                    using var light = Glow(motion.Pointer, checkColor, 25, 34 * dpi, strength);
+                    using var edgeLight = Glow(motion.Pointer, checkColor, 72, 24 * dpi, strength);
                     using var edge = new Pen(edgeLight, dpi);
                     graphics.FillPath(light, plate);
                     graphics.DrawPath(edge, plate);
