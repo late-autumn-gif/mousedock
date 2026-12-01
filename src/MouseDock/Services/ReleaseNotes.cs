@@ -5,13 +5,13 @@ using MouseDock.Models;
 
 namespace MouseDock.Services;
 
-internal sealed record ReleaseNotes(string Version, IReadOnlyList<string> Features, IReadOnlyList<string> Fixes)
+internal sealed record ReleaseNotes(string Version, IReadOnlyList<string> Features, IReadOnlyList<string> Devices, IReadOnlyList<string> Fixes)
 {
     internal static ReleaseNotes Current()
     {
         string version = UpdateService.CurrentVersionText;
         using var stream = typeof(ReleaseNotes).Assembly.GetManifestResourceStream("MouseDock.ReleaseNotes.md");
-        if (stream == null) return new ReleaseNotes(version, [], []);
+        if (stream == null) return new ReleaseNotes(version, [], [], []);
         using var reader = new StreamReader(stream);
         return Read(reader, version);
     }
@@ -19,6 +19,7 @@ internal sealed record ReleaseNotes(string Version, IReadOnlyList<string> Featur
     internal static ReleaseNotes Read(TextReader reader, string version)
     {
         var features = new List<string>();
+        var devices = new List<string>();
         var fixes = new List<string>();
         List<string> section = null;
         bool matching = false;
@@ -33,11 +34,11 @@ internal sealed record ReleaseNotes(string Version, IReadOnlyList<string> Featur
             }
             if (!matching) continue;
             if (line.StartsWith("### ", StringComparison.Ordinal))
-                section = line.TrimEnd() switch { "### 新功能" => features, "### 修复" => fixes, _ => null };
+                section = line.TrimEnd() switch { "### 新功能" => features, "### 设备兼容性" => devices, "### 修复" => fixes, _ => null };
             else if (section != null && line.StartsWith("- ", StringComparison.Ordinal))
                 section.Add(line[2..].Trim());
         }
-        return new ReleaseNotes(version, features, fixes);
+        return new ReleaseNotes(version, features, devices, fixes);
     }
 
     internal static bool ObserveVersion(AppSettings settings, string currentVersion, bool existingProfile, Action show)

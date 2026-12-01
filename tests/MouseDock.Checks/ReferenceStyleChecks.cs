@@ -209,7 +209,12 @@ internal static class ReferenceStyleChecks
                 Require(strip.StyleName == style, $"{style} still falls back.");
                 Arrange(strip);
                 var numbers = Children<TextBlock>(strip).Where(n => n.Name == "BatteryNumber").ToArray();
-                Require(numbers.Select(n => n.Text).SequenceEqual(new[] { "100", "0", "\u2014" }), $"{style} lost values.");
+                var artwork = Children<CharacterBatteryIcon>(strip).ToArray();
+                if (style == "character")
+                    Require(numbers.Length == 0 && artwork.Select(icon => icon.Level).SequenceEqual(new[] { 100, 0, -1 }),
+                        "Character artwork lost its live bar or gained a numeric caption.");
+                else
+                    Require(numbers.Select(n => n.Text).SequenceEqual(new[] { "100", "0", "\u2014" }), $"{style} lost values.");
                 var glyphs = Children<DeviceGlyph>(strip).Where(g => g.IsVisible).ToArray();
                 for (int i = 0; i < numbers.Length; i++)
                 {
@@ -230,7 +235,7 @@ internal static class ReferenceStyleChecks
                 devices[0].Level = 73;
                 devices[1].IsStale = true;
                 Arrange(strip);
-                Require(numbers[0].Text == "73", $"{style} stopped updating live.");
+                Require(style == "character" ? artwork[0].Level == 73 : numbers[0].Text == "73", $"{style} stopped updating live.");
                 Require(Children<TextBlock>(strip).Where(n => n.Name == "ChargingMark").All(n => n.Visibility == Visibility.Collapsed),
                     $"{style} shows charging for stale data.");
                 Require((vertical ? strip.Width : strip.Height) <= 40, $"{style} exceeded the taskbar/edge thickness.");
@@ -351,6 +356,8 @@ internal static class ReferenceStyleChecks
             .Concat(Children<CharacterBatteryIcon>(surface).Select(i => i.Accent));
         Require(brushes.All(b => b is SolidColorBrush solid && solid.Color == expected),
             $"{style} edge progress ignores its effective color.");
+        Require(Children<BatteryOrb>(surface).All(orb => orb.Accent == expected),
+            $"{style} edge water ignores its effective color.");
         if (style == "character")
         {
             Require(!Children<TextBlock>(surface).Any(t => t.Name is "BatteryNumber" or "CharacterDeviceName"),

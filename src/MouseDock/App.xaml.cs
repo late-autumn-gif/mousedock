@@ -1800,7 +1800,7 @@ namespace MouseDock
             bool showedNotes = false;
             try
             {
-                if (ReleaseNotes.ObserveVersion(Settings, UpdateService.CurrentVersionText, existingProfile, () =>
+                if (ReleaseNotes.ObserveVersion(Settings, UpdateService.CurrentVersionText, existingProfile || IsTestProfile, () =>
                 {
                     var notice = new UpdateNotesWindow(ReleaseNotes.Current(), Theme) { ShowActivated = !QuietStartup };
                     notice.Show();

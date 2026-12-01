@@ -76,7 +76,7 @@ public sealed class TaskbarBatteryStrip : Border
         bool useEdgeColor = screenEdge && ScreenEdgeWindow.HasCustomColor(appearance);
         if (!useEdgeColor && !appearance.IconHideBackground && theme != null && StyleName is "tile" or "pill" or "battery" or "multi")
             foreground = new SolidColorBrush(theme.Text);
-        var textBrush = ResolveBrush(textColor, StyleName == "water" ? Brushes.White :
+        var textBrush = ResolveBrush(textColor, StyleName == "water" && !screenEdge && !appearance.IconFollowTheme ? Brushes.White :
             !useEdgeColor && appearance.IconFollowTheme && theme != null ? new SolidColorBrush(theme.Text) : foreground);
         var batteryBrush = ResolveBrush(batteryColor, themeAccent);
         var items = devices.ToArray();

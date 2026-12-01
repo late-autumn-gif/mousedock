@@ -9,7 +9,7 @@
     <LangVersion>latest</LangVersion>
     <AssemblyName>MouseDock</AssemblyName>
     <RootNamespace>MouseDock</RootNamespace>
-    <Version>1.2.7</Version>
+    <Version>1.2.8</Version>
     <Company>MouseDock</Company>
     <Product>MouseDock</Product>
     <Description>Windows 桌面外设电量面板：2.4G / 蓝牙 / 有线自动识别与实时电量</Description>

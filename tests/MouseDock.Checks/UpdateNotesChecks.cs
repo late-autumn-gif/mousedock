@@ -39,7 +39,8 @@ internal static class UpdateNotesChecks
     internal static void Layout()
     {
         var notes = ReleaseNotes.Current();
-        Require(notes.Version == UpdateService.CurrentVersionText && notes.Features.Count > 0 && notes.Fixes.Count > 0,
+        Require(notes.Version == UpdateService.CurrentVersionText && notes.Features.Count > 0 && notes.Fixes.Count > 0 &&
+            notes.Devices.Any(item => item.Contains("K87")) && notes.Devices.Any(item => item.Contains("373B:11DC")),
             "The running build has no matching categorized notes in the offline resource.");
         foreach (string theme in new[] { "dusk", "cloud" })
         {
@@ -56,9 +57,10 @@ internal static class UpdateNotesChecks
                 var heading = (StackPanel)header.Children[0];
                 Require(((TextBlock)heading.Children[1]).Text == $"MouseDock v{notes.Version}" &&
                     groups.Children.OfType<TextBlock>().Any(t => t.Text == "新功能") &&
+                    groups.Children.OfType<TextBlock>().Any(t => t.Text == "设备兼容性") &&
                     groups.Children.OfType<TextBlock>().Any(t => t.Text == "修复"), "The visible version or section headings are missing.");
                 Require(window.Dismiss.IsDefault && window.Dismiss.IsCancel && window.Dismiss.IsVisible &&
-                    body.ExtentHeight <= body.ViewportHeight + 1, "Default notes are clipped or the keyboard action is unavailable.");
+                    body.ViewportHeight > 0 && body.ScrollableHeight > 0, "Long notes cannot scroll alongside the fixed acknowledgment button.");
                 Require(banner.ActualHeight is >= 76 and <= 90, "The banner takes up too much room above the release notes.");
                 Directory.CreateDirectory("artifacts/update-notes");
                 var bitmap = new RenderTargetBitmap((int)Math.Ceiling(root.ActualWidth), (int)Math.Ceiling(root.ActualHeight), 96, 96, PixelFormats.Pbgra32);

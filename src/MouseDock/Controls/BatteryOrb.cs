@@ -161,7 +161,8 @@ internal sealed class OrbNumber : Decorator
         this.metrics = metrics;
         this.ink = ink;
         Child = metrics;
-        metrics.Foreground = Brushes.Transparent;
+        metrics.Foreground = ink;
+        metrics.Opacity = 0;
         metrics.SetBinding(TextBlock.TextProperty, new Binding(nameof(Text)) { Source = this });
         var color = (ink as SolidColorBrush)?.Color ?? Colors.White;
         var stroke = ColorContrast.Ratio(color, Colors.Black) >= ColorContrast.Ratio(color, Colors.White)
