@@ -21,16 +21,14 @@ internal sealed class TaskbarChangeMonitor : IDisposable
 
     private readonly Dispatcher _dispatcher;
     private readonly Action _update;
-    private readonly Action _layoutChanged;
     private readonly WinEventCallback _callback;
     private readonly IntPtr _foregroundHook, _windowHook;
     private bool _queued, _disposed;
 
-    public TaskbarChangeMonitor(Dispatcher dispatcher, Action update, Action layoutChanged = null)
+    public TaskbarChangeMonitor(Dispatcher dispatcher, Action update)
     {
         _dispatcher = dispatcher;
         _update = update;
-        _layoutChanged = layoutChanged;
         _callback = OnEvent;
         _foregroundHook = SetWinEventHook(3, 3, IntPtr.Zero, _callback, 0, 0, 0);
         _windowHook = SetWinEventHook(0x8000, 0x800B, IntPtr.Zero, _callback, 0, 0, 0);
@@ -47,7 +45,6 @@ internal sealed class TaskbarChangeMonitor : IDisposable
         bool taskbar = (type is 0x8000 or 0x8001 or 0x8002 or 0x8003 or 0x8004 or 0x800B) &&
             window != IntPtr.Zero && processId != Environment.ProcessId &&
             (window == bar || IsChild(bar, window));
-        if (taskbar) _layoutChanged?.Invoke();
         if (_queued || (type != 3 && !order && !taskbar)) return;
         _queued = true;
         _dispatcher.BeginInvoke(DispatcherPriority.Send, new Action(() =>

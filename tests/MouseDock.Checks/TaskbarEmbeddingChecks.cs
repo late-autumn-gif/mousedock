@@ -69,7 +69,11 @@ internal static class TaskbarEmbeddingChecks
         var pointer = (Pressed: false, Position: new Point(point.X, point.Y));
         using (var overlay = new TaskbarGlassOverlay(Dispatcher.CurrentDispatcher, () => pointer))
         {
-            Pump(850);
+            Require(FixtureWindow()?.RootVisual is Window { Opacity: 0 },
+                "The overlay must wait for its first frame before becoming visible.");
+            Pump(1050);
+            Require(FixtureWindow()?.RootVisual is Window { Opacity: 1 },
+                "The overlay must reveal the first complete frame.");
             var handle = FixtureWindow()?.Handle ?? IntPtr.Zero;
             Require(handle != IntPtr.Zero && GetWindowRect(handle, out var rect) &&
                 new Rect(rect.Left, rect.Top, rect.Right - rect.Left, rect.Bottom - rect.Top) == bounds,
@@ -138,9 +142,18 @@ internal static class TaskbarEmbeddingChecks
             pointer.Pressed = true;
             Pump(65);
             pixels = Render();
-            Require(DrawnIcons() == 0 && Alpha(center, span / 2) >= 70,
-                "Pressing the taskbar must immediately remove stale glass icons and keep the background.");
+            Require(DrawnIcons() > 0, "A stationary press must not clear the glass icons.");
+            pointer.Pressed = false;
+            Pump(125);
+            pixels = Render();
+            Require(DrawnIcons() > 0, "An ordinary click must keep the glass icons visible.");
+            pointer.Pressed = true;
+            Pump(65);
             pointer.Position = new Point(bounds.Left - 30, bounds.Top - 30);
+            Pump(65);
+            pixels = Render();
+            Require(DrawnIcons() == 0 && Alpha(center, span / 2) >= 70,
+                "Crossing the drag threshold must clear old icons while keeping the glass background.");
             Pump(580);
             pixels = Render();
             Require(DrawnIcons() == 0, "Dragging off the bar must not restore old icon silhouettes.");

@@ -32,8 +32,9 @@ internal sealed class TaskbarGlassIcons
     {
         if (_capture is { IsCompleted: true })
         {
-            current = _captureRevision == _revision && _captureBounds == bounds &&
-                _capture.IsCompletedSuccessfully ? _capture.Result : null;
+            if (_captureRevision == _revision && _captureBounds == bounds &&
+                _capture.IsCompletedSuccessfully && _capture.Result is { } frame)
+                current = frame;
             if (_capture.IsFaulted) _ = _capture.Exception;
             _capture = null;
         }

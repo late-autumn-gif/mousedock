@@ -15,7 +15,8 @@ internal sealed class TaskbarGlassOverlay : IDisposable
     private readonly Dictionary<IntPtr, GlassWindow> _windows = new();
     private readonly DispatcherTimer _timer, _frames, _pointer;
     private readonly TaskbarChangeMonitor _monitor;
-    private bool _pointerDragging, _pointerWasOnBar;
+    private bool _pointerDragging;
+    private Point? _pressOrigin;
     [DllImport("user32.dll")] private static extern short GetAsyncKeyState(int key);
     [DllImport("user32.dll")] private static extern bool GetCursorPos(out NativePoint point);
     [StructLayout(LayoutKind.Sequential)]
@@ -38,7 +39,7 @@ internal sealed class TaskbarGlassOverlay : IDisposable
             Interval = TimeSpan.FromMilliseconds(16)
         };
         _pointer.Tick += (_, _) => UpdatePointer((readPointer ?? ReadPointer)());
-        _monitor = new TaskbarChangeMonitor(dispatcher, Refresh, InvalidateIcons);
+        _monitor = new TaskbarChangeMonitor(dispatcher, Refresh);
         Refresh();
     }
 
@@ -62,7 +63,7 @@ internal sealed class TaskbarGlassOverlay : IDisposable
             }
             window.Update(host, bounds, light, _pointerDragging);
         }
-        bool visible = _windows.Values.Any(window => window.Opacity == 1);
+        bool visible = _windows.Values.Any(window => window.CanShow);
         _frames.IsEnabled = visible;
         _pointer.IsEnabled = visible || _pointerDragging;
     }
@@ -76,14 +77,21 @@ internal sealed class TaskbarGlassOverlay : IDisposable
 
     private void UpdatePointer((bool Pressed, Point Position) pointer)
     {
-        bool onBar = _windows.Values.Any(window => window.ContainsPointer(pointer.Position));
-        bool dragging = pointer.Pressed && (_pointerDragging || _pointerWasOnBar || onBar);
-        if (_pointerDragging != dragging)
+        bool wasDragging = _pointerDragging;
+        if (!pointer.Pressed)
         {
-            _pointerDragging = dragging;
-            InvalidateIcons();
+            _pressOrigin = null;
+            _pointerDragging = false;
         }
-        _pointerWasOnBar = onBar;
+        else
+        {
+            if (_pressOrigin == null && _windows.Values.Any(window => window.ContainsPointer(pointer.Position)))
+                _pressOrigin = pointer.Position;
+            if (_pressOrigin is Point origin)
+                _pointerDragging |= Math.Abs(pointer.Position.X - origin.X) >= SystemParameters.MinimumHorizontalDragDistance ||
+                    Math.Abs(pointer.Position.Y - origin.Y) >= SystemParameters.MinimumVerticalDragDistance;
+        }
+        if (wasDragging != _pointerDragging) InvalidateIcons();
     }
 
     private void InvalidateIcons()
@@ -111,6 +119,8 @@ internal sealed class TaskbarGlassOverlay : IDisposable
         private BitmapSource _iconFrame;
         private Rect _bounds, _screen;
         private (bool Light, bool Vertical)? _appearance;
+        private long _showDeadline;
+        internal bool CanShow { get; private set; }
 
         internal GlassWindow()
         {
@@ -141,7 +151,7 @@ internal sealed class TaskbarGlassOverlay : IDisposable
                 _appearance = appearance;
             }
 
-            if (_bounds != bounds || _host != host) InvalidateIcons();
+            if (_host != IntPtr.Zero && (_bounds != bounds || _host != host)) InvalidateIcons();
             _host = host;
             _bounds = bounds;
             var screen = System.Windows.Forms.Screen.FromHandle(host).Bounds;
@@ -149,18 +159,23 @@ internal sealed class TaskbarGlassOverlay : IDisposable
             TaskbarAnchor.Move(this, bounds);
             bool visible = !SystemParameters.HighContrast &&
                 TaskbarAnchor.EnsureOrder(this, false, false, bounds, host);
-            if (Opacity == (visible ? 1 : 0)) return;
-            Opacity = visible ? 1 : 0;
-            if (visible) RefreshRefraction(pointerDragging);
-            else
+            if (CanShow == visible) return;
+            CanShow = visible;
+            if (visible)
             {
-                _refraction.Dispose();
-                InvalidateIcons();
-                _glass.SetMaterial(null, null, false, null);
+                // Keep the native taskbar visible until the complete first frame is ready.
+                // Some Explorer layouts do not support icon capture, so bound the wait.
+                _showDeadline = Environment.TickCount64 + 1200;
+                RefreshRefraction(pointerDragging);
+                return;
             }
+            Opacity = 0;
+            _refraction.Dispose();
+            InvalidateIcons();
+            _glass.SetMaterial(null, null, false, null);
         }
 
-        internal bool ContainsPointer(Point point) => Opacity == 1 && _bounds.Contains(point);
+        internal bool ContainsPointer(Point point) => CanShow && _bounds.Contains(point);
 
         internal void InvalidateIcons()
         {
@@ -171,11 +186,13 @@ internal sealed class TaskbarGlassOverlay : IDisposable
 
         internal void RefreshRefraction(bool pointerDragging)
         {
-            if (Opacity != 1) return;
+            if (!CanShow) return;
             double dpi = VisualTreeHelper.GetDpi(this).DpiScaleX;
             var (body, lens) = _refraction.Update(_bounds, _screen, dpi, out bool leading);
             if (!pointerDragging) _iconFrame = _icons.Refresh(_host, _bounds, dpi, _iconFrame);
             _glass.SetMaterial(body, lens, leading, _iconFrame);
+            if (Opacity == 0 && (_iconFrame != null || pointerDragging || Environment.TickCount64 >= _showDeadline))
+                Opacity = 1;
         }
     }
 
