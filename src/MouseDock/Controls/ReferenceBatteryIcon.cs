@@ -119,6 +119,7 @@ public sealed class ReferenceBatteryIcon : FrameworkElement
             _sweep ??= new ChargeSweep(this);
             _phase = _sweep.Phase(items.Any(item => item.Charging && !item.Stale && item.Level >= 0));
             if (style == "multi") DrawMulti(drawing, items);
+            else if (items.Length > 1 && style == "ring") DrawRingRows(drawing, items);
             else if (items.Length > 1) DrawRows(drawing, style, items);
             else DrawSingle(drawing, style, items[0]);
         }
@@ -183,6 +184,37 @@ public sealed class ReferenceBatteryIcon : FrameworkElement
         dc.Pop();
     }
 
+    private void DrawRingRows(DrawingContext dc, (DeviceKind Kind, int Level, bool Stale, bool Charging)[] items)
+    {
+        double rowHeight = (ActualHeight - 16) / items.Length;
+        double radius = Math.Min(12, rowHeight * .32);
+        if (radius <= 0 || ActualWidth < 55) return;
+        if (!HideBackground)
+            dc.DrawRoundedRectangle(Surface, new Pen(Alpha(Outline, .65), 1),
+                new Rect(4, 4, ActualWidth - 8, ActualHeight - 8), 17, 17);
+
+        const double iconX = 27;
+        for (int i = 0; i < items.Length; i++)
+        {
+            var item = items[i];
+            double y = 8 + rowHeight * (i + .5);
+            bool full = IsFull(i);
+            bool charging = item.Charging && !item.Stale;
+            double drawn = DrawnLevel(i, full ? 100 : item.Level, charging, ring: true);
+            double glyph = radius * (item.Kind == DeviceKind.Headset
+                ? BatteryRingDrawing.HeadsetGlyphRadiusRatio : BatteryRingDrawing.GlyphRadiusRatio);
+            var glyphBounds = new Rect(iconX - glyph / 2, y - glyph / 2, glyph, glyph);
+            // 用环的明暗区分上次读数，保留大号数字的对比度。
+            dc.PushOpacity(item.Stale ? .65 : 1);
+            DrawRing(dc, new Point(iconX, y), radius, drawn, charging && !full);
+            if (TransparentFloating) DeviceGlyph.Draw(dc, item.Kind, glyphBounds, HaloInk, 4);
+            DeviceGlyph.Draw(dc, item.Kind, glyphBounds, FloatingContrast(item.Level < 0 ? Muted : Ink), 1.6);
+            dc.Pop();
+            Number(dc, item.Level, Math.Min(22, rowHeight * .59), new Point(ActualWidth - 16, y),
+                ActualWidth - 63, charging: charging, full: full, slot: i, rightAligned: true);
+        }
+    }
+
     private void DrawRows(DrawingContext dc, string style,
         (DeviceKind Kind, int Level, bool Stale, bool Charging)[] items)
     {
@@ -190,28 +222,20 @@ public sealed class ReferenceBatteryIcon : FrameworkElement
         double rowHeight = (height - 12) / items.Length;
         var body = new Rect(4, 4, width - 8, height - 8);
         var track = new Pen(Outline, 1.2);
-        if (style is "ring" or "tile" or "battery")
+        if (style is "tile" or "battery")
             dc.DrawRoundedRectangle(HideBackground ? Brushes.Transparent : Surface, HideBackground ? null : track, body, 24, 24);
         for (int i = 0; i < items.Length; i++)
         {
             var item = items[i];
             double y = 6 + rowHeight * (i + .5);
-            double drawn = DrawnLevel(i, IsFull(i) ? 100 : item.Level, item.Charging && !item.Stale, style == "ring");
+            double drawn = DrawnLevel(i, IsFull(i) ? 100 : item.Level, item.Charging && !item.Stale);
             if (style == "pill")
                 dc.DrawRoundedRectangle(HideBackground ? Brushes.Transparent : Surface, null,
                     new Rect(5, 7 + i * rowHeight, width - 10, Math.Max(1, rowHeight - 5)), rowHeight / 2, rowHeight / 2);
-            if (i > 0 && style is "ring" or "tile" or "battery")
+            if (i > 0 && style is "tile" or "battery")
                 dc.DrawLine(track, new Point(16, 6 + i * rowHeight), new Point(width - 16, 6 + i * rowHeight));
             dc.PushOpacity(StaleOpacity(item.Stale));
             double glyphSize = Math.Min(25, rowHeight * .42);
-            if (style == "ring")
-            {
-                double radius = Math.Min(17, rowHeight * .3);
-                double glyphRatio = item.Kind == DeviceKind.Headset
-                    ? BatteryRingDrawing.HeadsetGlyphRadiusRatio : BatteryRingDrawing.GlyphRadiusRatio;
-                glyphSize = Math.Min(glyphSize, radius * glyphRatio);
-                DrawRing(dc, new Point(31, y), radius, drawn, item.Charging && !item.Stale);
-            }
             {
                 var glyphBounds = new Rect(31 - glyphSize / 2, y - glyphSize / 2, glyphSize, glyphSize);
                 bool batteryStyle = style == "battery";
@@ -221,7 +245,7 @@ public sealed class ReferenceBatteryIcon : FrameworkElement
                     batteryStyle ? BatteryStyleInk(item.Level) : StatusBrush(item.Level), 1.8);
             }
             Number(dc, item.Level, Math.Min(32, rowHeight * .6), new Point((width + 46) / 2, y), width - 62, batteryStyle: style == "battery",
-                breath: style is not ("ring" or "battery" or "plain") && item.Charging && !item.Stale && item.Level >= 0 ? _phase : -1,
+                breath: style is not ("battery" or "plain") && item.Charging && !item.Stale && item.Level >= 0 ? _phase : -1,
                 charging: item.Charging && !item.Stale, full: IsFull(i), slot: i);
             if (style is "battery" or "plain")
             {
@@ -258,7 +282,7 @@ public sealed class ReferenceBatteryIcon : FrameworkElement
         }
     }
 
-    private void Number(DrawingContext dc, int level, double size, Point center, double maxWidth, bool batteryStyle = false, double breath = -1, bool charging = false, bool full = false, int slot = 0)
+    private void Number(DrawingContext dc, int level, double size, Point center, double maxWidth, bool batteryStyle = false, double breath = -1, bool charging = false, bool full = false, int slot = 0, bool rightAligned = false)
     {
         string value = Digits(level, slot);
         bool outline = batteryStyle && AppearanceColors.IsLowBattery(level, LowBatteryThreshold);
@@ -273,7 +297,7 @@ public sealed class ReferenceBatteryIcon : FrameworkElement
             suffix = Format(level < 0 ? "" : "%", size * .45, ink);
             width = digits.Width + suffix.Width + 2;
         }
-        double left = center.X - width / 2;
+        double left = center.X - (rightAligned ? width : width / 2);
         dc.PushOpacity(ChargeBreath.OpacityAt(breath));
         LegibleText(dc, digits, new Point(left, center.Y - digits.Height / 2), outline);
         LegibleText(dc, suffix, new Point(left + digits.Width + 2, center.Y + digits.Height * .36 - suffix.Height), outline);

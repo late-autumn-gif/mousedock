@@ -13,6 +13,7 @@ public static class IconComposition
         count = Math.Clamp(count, 1, 6);
         if (style == "multi" && count != 4) return new Size(Math.Max(72, count * 58 + 16), 80);
         if (count == 1) return new Size(112, 112);
+        if (style == "ring") return new Size(120, count * 38 + 16);
         return count <= 4 ? new Size(144, 144) : new Size(176, 176);
     }
 

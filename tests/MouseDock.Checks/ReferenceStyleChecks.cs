@@ -88,6 +88,35 @@ internal static class ReferenceStyleChecks
             "Multiple readings still render as one standalone ring instead of a shared panel.");
     }
 
+    internal static void GroupedRingLayout()
+    {
+        var size = IconComposition.Measure("ring", 3);
+        Require(size.Width < 144 && size.Height < 144, "Three floating ring readings no longer use a compact panel.");
+        var icon = new ReferenceBatteryIcon { Width = size.Width, Height = size.Height,
+            Devices = new() { (DeviceKind.Mouse, 93, false, false), (DeviceKind.Keyboard, 85, true, false),
+                (DeviceKind.Headset, 90, false, false) } };
+        foreach (string mode in new[] { "dark", "light" })
+        {
+            icon.ApplyPalette(ReferenceThemes.Resolve("reference-mint", mode), true);
+            icon.Devices[1] = (DeviceKind.Keyboard, 85, true, false);
+            icon.InvalidateVisual();
+            Arrange(icon);
+            var stale = Snapshot(icon);
+            Save(icon, $"artifacts/floating-ring-{mode}.png");
+            icon.Devices[1] = (DeviceKind.Keyboard, 85, false, false);
+            icon.InvalidateVisual();
+            Arrange(icon);
+            var fresh = Snapshot(icon);
+            Require(!Pixels(stale).SequenceEqual(Pixels(fresh)), "The stale state did not dim the ring.");
+            var number = new Int32Rect(51, 48, 57, 34);
+            var staleInk = new byte[number.Width * number.Height * 4];
+            var freshInk = new byte[staleInk.Length];
+            stale.CopyPixels(number, staleInk, number.Width * 4, 0);
+            fresh.CopyPixels(number, freshInk, number.Width * 4, 0);
+            Require(staleInk.SequenceEqual(freshInk), "The stale state reduced readability of the percentage.");
+        }
+    }
+
     internal static void Rendering()
     {
         var ring = new DeviceBatteryRing { Level = 100, ShowGlyph = false, AnimateCharge = false };
