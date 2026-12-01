@@ -91,29 +91,41 @@ internal static class ReferenceStyleChecks
     internal static void GroupedRingLayout()
     {
         var size = IconComposition.Measure("ring", 3);
-        Require(size.Width < 144 && size.Height < 144, "Three floating ring readings no longer use a compact panel.");
+        Require(size.Width > 144 && size.Height < 144, "Three floating ring readings no longer use a compact panel.");
         var icon = new ReferenceBatteryIcon { Width = size.Width, Height = size.Height,
-            Devices = new() { (DeviceKind.Mouse, 93, false, false), (DeviceKind.Keyboard, 85, true, false),
-                (DeviceKind.Headset, 90, false, false) } };
+            DeviceModels = new DeviceInfo[] {
+                new() { Name = "毒蝰 V3 Pro", Kind = DeviceKind.Mouse, Level = 93 },
+                new() { Name = "Neon75 Air", Kind = DeviceKind.Keyboard, Level = 85, IsStale = true },
+                new() { Name = "Cloud III S", Kind = DeviceKind.Headset, Level = 80 }
+            } };
         foreach (string mode in new[] { "dark", "light" })
         {
             icon.ApplyPalette(ReferenceThemes.Resolve("reference-mint", mode), true);
-            icon.Devices[1] = (DeviceKind.Keyboard, 85, true, false);
+            icon.DeviceModels[1].IsStale = true;
             icon.InvalidateVisual();
             Arrange(icon);
             var stale = Snapshot(icon);
+            // 长型号只占名称列。与短名称比，数字区的像素与位置必须一致。
+            icon.DeviceModels[1].Name = "Neon75 Air Wireless Mechanical Keyboard";
+            Arrange(icon);
+            var longName = Snapshot(icon);
+            icon.DeviceModels[1].Name = "Neon75 Air";
+            Arrange(icon);
             Save(icon, $"artifacts/floating-ring-{mode}.png");
-            icon.Devices[1] = (DeviceKind.Keyboard, 85, false, false);
+            icon.DeviceModels[1].IsStale = false;
             icon.InvalidateVisual();
             Arrange(icon);
             var fresh = Snapshot(icon);
             Require(!Pixels(stale).SequenceEqual(Pixels(fresh)), "The stale state did not dim the ring.");
-            var number = new Int32Rect(51, 48, 57, 34);
+            var number = new Int32Rect(108, 43, 45, 32);
             var staleInk = new byte[number.Width * number.Height * 4];
             var freshInk = new byte[staleInk.Length];
             stale.CopyPixels(number, staleInk, number.Width * 4, 0);
             fresh.CopyPixels(number, freshInk, number.Width * 4, 0);
             Require(staleInk.SequenceEqual(freshInk), "The stale state reduced readability of the percentage.");
+            longName.CopyPixels(number, freshInk, number.Width * 4, 0);
+            Require(staleInk.SequenceEqual(freshInk) && !Pixels(longName).SequenceEqual(Pixels(stale)),
+                "A long device name clipped its percentage or failed to render.");
         }
     }
 

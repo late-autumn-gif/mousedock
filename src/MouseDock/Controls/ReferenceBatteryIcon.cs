@@ -187,13 +187,14 @@ public sealed class ReferenceBatteryIcon : FrameworkElement
     private void DrawRingRows(DrawingContext dc, (DeviceKind Kind, int Level, bool Stale, bool Charging)[] items)
     {
         double rowHeight = (ActualHeight - 16) / items.Length;
-        double radius = Math.Min(12, rowHeight * .32);
-        if (radius <= 0 || ActualWidth < 55) return;
+        double radius = Math.Min(8.75, rowHeight * .29);
+        if (radius <= 0 || ActualWidth < 110) return;
         if (!HideBackground)
             dc.DrawRoundedRectangle(Surface, new Pen(Alpha(Outline, .65), 1),
-                new Rect(4, 4, ActualWidth - 8, ActualHeight - 8), 17, 17);
+                new Rect(4, 4, ActualWidth - 8, ActualHeight - 8), 13, 13);
 
-        const double iconX = 27;
+        const double iconX = 23, nameX = 39, readingWidth = 43;
+        double readingRight = ActualWidth - 14;
         for (int i = 0; i < items.Length; i++)
         {
             var item = items[i];
@@ -204,15 +205,28 @@ public sealed class ReferenceBatteryIcon : FrameworkElement
             double glyph = radius * (item.Kind == DeviceKind.Headset
                 ? BatteryRingDrawing.HeadsetGlyphRadiusRatio : BatteryRingDrawing.GlyphRadiusRatio);
             var glyphBounds = new Rect(iconX - glyph / 2, y - glyph / 2, glyph, glyph);
-            // 用环的明暗区分上次读数，保留大号数字的对比度。
+            // 用环的明暗区分上次读数，保留读数的对比度。
             dc.PushOpacity(item.Stale ? .65 : 1);
             DrawRing(dc, new Point(iconX, y), radius, drawn, charging && !full);
             if (TransparentFloating) DeviceGlyph.Draw(dc, item.Kind, glyphBounds, HaloInk, 4);
-            DeviceGlyph.Draw(dc, item.Kind, glyphBounds, FloatingContrast(item.Level < 0 ? Muted : Ink), 1.6);
+            DeviceGlyph.Draw(dc, item.Kind, glyphBounds, FloatingContrast(item.Level < 0 ? Muted : Ink), 1.35);
             dc.Pop();
-            Number(dc, item.Level, Math.Min(22, rowHeight * .59), new Point(ActualWidth - 16, y),
-                ActualWidth - 63, charging: charging, full: full, slot: i, rightAligned: true);
+            var name = Format(RowDeviceName(i, item.Kind), Math.Min(12, rowHeight * .45), FloatingContrast(Ink));
+            name.MaxTextWidth = readingRight - readingWidth - nameX - 7;
+            name.MaxLineCount = 1;
+            name.Trimming = TextTrimming.CharacterEllipsis;
+            LegibleText(dc, name, new Point(nameX, y - name.Height / 2));
+            Number(dc, item.Level, Math.Min(17, rowHeight * .56), new Point(readingRight, y),
+                readingWidth, charging: charging, full: full, slot: i, rightAligned: true);
         }
+    }
+
+    private string RowDeviceName(int slot, DeviceKind kind)
+    {
+        var device = _models != null && slot < _models.Count ? _models[slot] : null;
+        return !string.IsNullOrWhiteSpace(device?.Name)
+            ? device.Name.Trim()
+            : DeviceInfo.LabelForKind(kind);
     }
 
     private void DrawRows(DrawingContext dc, string style,

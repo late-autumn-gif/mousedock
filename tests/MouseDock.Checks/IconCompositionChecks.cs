@@ -18,7 +18,7 @@ internal static class IconCompositionChecks
         }
         var ringSizes = Enumerable.Range(2, 5).Select(count => (Size)measure.Invoke(null, ["ring", count])!).ToArray();
         Require(ringSizes.All(size => size.Width == ringSizes[0].Width) &&
-            ringSizes.Zip(ringSizes.Skip(1)).All(pair => pair.Second.Height - pair.First.Height == 38),
+            ringSizes.Zip(ringSizes.Skip(1)).All(pair => pair.Second.Height - pair.First.Height == 34),
             "Floating ring groups must grow by one full row per device at a consistent width.");
         var cells = (Rect[])type.GetMethod("CompactCells")!.Invoke(null, [4, new Size(144, 144)])!;
         Require(cells.Length == 4 && cells[0].Top == cells[1].Top && cells[2].Top == cells[3].Top &&

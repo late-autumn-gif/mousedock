@@ -181,7 +181,9 @@ namespace MouseDock.Models
         /// <summary>迷你格用的短文案：有电量为 86%，否则明确写「未知」。</summary>
         public string MiniText => !_connected ? "离线" : (_level >= 0 ? FormattedLevel : _batteryBand.Length > 0 ? "档位" : "未知");
 
-        public string KindLabel => Kind switch
+        public string KindLabel => LabelForKind(Kind);
+
+        internal static string LabelForKind(DeviceKind kind) => kind switch
         {
             DeviceKind.Mouse => "鼠标",
             DeviceKind.Headset => "耳机",
