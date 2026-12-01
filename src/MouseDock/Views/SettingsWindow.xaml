@@ -103,7 +103,8 @@
             <Setter Property="Opacity" Value="0.55" />
             <Setter Property="Margin" Value="3,18,0,10" />
         </Style>
-        <Style x:Key="Card" TargetType="Border">
+        <Style x:Key="Card" TargetType="c:HoverCard">
+            <Setter Property="GlowBrush" Value="{DynamicResource ControlAccentBrush}" />
             <Setter Property="CornerRadius" Value="12" />
             <Setter Property="Padding" Value="15,13" />
             <Setter Property="Background" Value="{DynamicResource CardBrush}" />
@@ -273,7 +274,7 @@
             </Grid>
 
 <Grid Grid.Row="1"><Grid.ColumnDefinitions><ColumnDefinition Width="160"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions><DockPanel Margin="0,18,16,0"><TextBlock DockPanel.Dock="Bottom" Text="安静常驻，抬眼即见。" FontSize="11" Opacity="0.65" TextWrapping="Wrap" Margin="8,18,0,12"/><StackPanel x:Name="SectionNavigation"><Button Content="显示与样式" Tag="display" Click="OnSectionClick" Style="{StaticResource GhostButton}" HorizontalContentAlignment="Left" Margin="0,0,0,7" Padding="12,11"/><Button Content="我的设备" Tag="devices" Click="OnSectionClick" Style="{StaticResource GhostButton}" HorizontalContentAlignment="Left" Margin="0,0,0,7" Padding="12,11"/><Button Content="外观" Tag="appearance" Click="OnSectionClick" Style="{StaticResource GhostButton}" HorizontalContentAlignment="Left" Margin="0,0,0,7" Padding="12,11"/><Button Content="常驻与交互" Tag="behavior" Click="OnSectionClick" Style="{StaticResource GhostButton}" HorizontalContentAlignment="Left" Margin="0,0,0,7" Padding="12,11"/><Button Content="电量与提醒" Tag="battery" Click="OnSectionClick" Style="{StaticResource GhostButton}" HorizontalContentAlignment="Left" Margin="0,0,0,7" Padding="12,11"/><Button Content="帮助与高级" Tag="help" Click="OnSectionClick" Style="{StaticResource GhostButton}" HorizontalContentAlignment="Left" Margin="0,0,0,7" Padding="12,11"/></StackPanel></DockPanel><ScrollViewer x:Name="RootScroll" Grid.Column="1" Margin="12,16,0,12" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"><StackPanel Margin="0,0,12,8"><StackPanel x:Name="PageDisplay" Visibility="Visible"><TextBlock Text="显示与样式" FontSize="22" FontWeight="SemiBold"/><TextBlock Text="选择电量陪伴你的方式。" FontSize="13" Opacity="0.7" Margin="0,6,0,12"/><TextBlock Text="显示方式" Style="{StaticResource Section}"/>
-<Border Style="{StaticResource Card}">
+<c:HoverCard Style="{StaticResource Card}">
                         <StackPanel>
                             <UniformGrid Columns="3" Margin="-4,0">
                                 <UniformGrid.Resources>
@@ -515,8 +516,8 @@
                                 </Grid>
                             </StackPanel>
                         </StackPanel>
-                    </Border></StackPanel><StackPanel x:Name="PageDevices" Visibility="Collapsed"><TextBlock Text="我的设备" FontSize="22" FontWeight="SemiBold"/><TextBlock Text="勾选要常驻显示的设备。" FontSize="13" Opacity="0.7" Margin="0,6,0,12"/><TextBlock Text="显示设备 · 全部视图同步（最多 6 台）" Style="{StaticResource Section}"/>
-<Border Style="{StaticResource Card}">
+                    </c:HoverCard></StackPanel><StackPanel x:Name="PageDevices" Visibility="Collapsed"><TextBlock Text="我的设备" FontSize="22" FontWeight="SemiBold"/><TextBlock Text="勾选要常驻显示的设备。" FontSize="13" Opacity="0.7" Margin="0,6,0,12"/><TextBlock Text="显示设备 · 全部视图同步（最多 6 台）" Style="{StaticResource Section}"/>
+<c:HoverCard Style="{StaticResource Card}">
                         <StackPanel>
                             <Grid Margin="0,0,0,6">
                                 <TextBlock Text="当前连接" FontSize="11" Opacity="0.6" VerticalAlignment="Center"/>
@@ -535,16 +536,16 @@
                                 </ItemsControl.ItemTemplate>
                             </ItemsControl>
                         </StackPanel>
-                    </Border>
+                    </c:HoverCard>
 <TextBlock x:Name="DeviceHint" Text="勾选同步到所有视图；右键可隐藏或重新识别" FontSize="10" Opacity="0.42" Margin="3,0,0,2" TextWrapping="Wrap"/><TextBlock Text="系统托盘" Style="{StaticResource Section}"/>
-<Border Style="{StaticResource Card}">
+<c:HoverCard Style="{StaticResource Card}">
                         <StackPanel>
                             <CheckBox x:Name="MultiTrayCheck" Content="每台设备显示独立托盘图标" Checked="OnMultiTrayChanged" Unchecked="OnMultiTrayChanged"/>
                             <CheckBox x:Name="TrayFollowMainCheck" Content="跟随主面板设备选择" Checked="OnTrayFollowMainChanged" Unchecked="OnTrayFollowMainChanged"/>
                             <StackPanel x:Name="TrayDeviceRows" Margin="24,3,0,0"/>
                             <CheckBox x:Name="TrayHoverCheck" Content="托盘悬停预览" Checked="OnTrayHoverChanged" Unchecked="OnTrayHoverChanged"/>
                         </StackPanel>
-                    </Border></StackPanel><StackPanel x:Name="PageAppearance" Visibility="Collapsed">
+                    </c:HoverCard></StackPanel><StackPanel x:Name="PageAppearance" Visibility="Collapsed">
                     <TextBlock Text="外观" FontSize="22" FontWeight="SemiBold"/>
                     <TextBlock x:Name="ThemeModeLabel" Text="外观模式" FontWeight="SemiBold" Margin="0,14,0,8"/>
                     <UniformGrid x:Name="ThemeModeChoices" Columns="3" Margin="0,0,-8,0"
@@ -595,7 +596,7 @@
 </DataTemplate></ListBox.ItemTemplate>
                     </ListBox>
                     <TextBlock Text="按界面自定义" Style="{StaticResource Section}"/>
-                    <Border Style="{StaticResource Card}">
+                    <c:HoverCard Style="{StaticResource Card}">
                         <StackPanel>
                             <DockPanel Margin="0,0,0,9">
                                 <Button DockPanel.Dock="Right" Content="编辑配色…" Tag="theme" Style="{StaticResource GhostButton}" Click="OnEditColors" AutomationProperties.Name="编辑界面主题配色"/>
@@ -637,7 +638,7 @@
                                 </StackPanel>
                             </DockPanel>
                         </StackPanel>
-                    </Border>
+                    </c:HoverCard>
                     <Grid Margin="0,3,0,8">
                         <TextBlock Text="设置窗口背景图" Style="{StaticResource RowText}"/>
                         <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
@@ -649,15 +650,15 @@
                               Foreground="{DynamicResource TextBrush}"
                               Checked="OnDockWallpaperEngineChanged" Unchecked="OnDockWallpaperEngineChanged"/>
 </StackPanel><StackPanel x:Name="PageBehavior" Visibility="Collapsed"><TextBlock Text="常驻与交互" FontSize="22" FontWeight="SemiBold"/><TextBlock Text="放在合适的位置，保持安静。" FontSize="13" Opacity="0.7" Margin="0,6,0,12"/><TextBlock Text="窗口行为" Style="{StaticResource Section}"/>
-<Border Style="{StaticResource Card}">
+<c:HoverCard Style="{StaticResource Card}">
                         <StackPanel>
                             <CheckBox x:Name="TopmostBox" Content="窗口置顶（一直压在其他窗口上面）" FontSize="11" Checked="OnTopmostChanged" Unchecked="OnTopmostChanged"/>
                             <CheckBox x:Name="ClickThroughBox" Content="鼠标穿透（点不到窗口，直接落到下面的程序上）" FontSize="11" Margin="0,9,0,0" Checked="OnClickThroughChanged" Unchecked="OnClickThroughChanged"/>
                             <TextBlock Text="穿透打开后用托盘图标右键菜单关掉" FontSize="10" Opacity="0.42" Margin="0,7,0,0" TextWrapping="Wrap"/>
                         </StackPanel>
-                    </Border>
+                    </c:HoverCard>
 <TextBlock Text="左键拖动窗口 · 右键打开快捷菜单 · 双击托盘图标显示当前面板" FontSize="10" Opacity="0.34" Margin="3,12,0,0" TextWrapping="Wrap"/><TextBlock Text="外观" Style="{StaticResource Section}"/>
-<Border Style="{StaticResource Card}">
+<c:HoverCard Style="{StaticResource Card}">
                         <StackPanel>
                             <Grid>
                                 <TextBlock Text="不透明度" Style="{StaticResource RowText}"/>
@@ -675,8 +676,8 @@
                             </Grid>
                             <CheckBox x:Name="AutoStartCheck" Content="开机自启" Margin="0,12,0,0" Click="OnAutoStartClick"/>
                         </StackPanel>
-                    </Border></StackPanel><StackPanel x:Name="PageBattery" Visibility="Collapsed"><TextBlock Text="电量与提醒" FontSize="22" FontWeight="SemiBold"/><TextBlock Text="只展示有依据的设备读数。" FontSize="13" Opacity="0.7" Margin="0,6,0,12"/><TextBlock Text="刷新与提醒" Style="{StaticResource Section}"/>
-<Border Style="{StaticResource Card}">
+                    </c:HoverCard></StackPanel><StackPanel x:Name="PageBattery" Visibility="Collapsed"><TextBlock Text="电量与提醒" FontSize="22" FontWeight="SemiBold"/><TextBlock Text="只展示有依据的设备读数。" FontSize="13" Opacity="0.7" Margin="0,6,0,12"/><TextBlock Text="刷新与提醒" Style="{StaticResource Section}"/>
+<c:HoverCard Style="{StaticResource Card}">
                         <StackPanel>
                             <Grid>
                                 <TextBlock Text="刷新间隔" Style="{StaticResource RowText}"/>
@@ -710,11 +711,11 @@
                                 </StackPanel>
                             </DockPanel>
                         </StackPanel>
-                    </Border></StackPanel><StackPanel x:Name="PageHelp" Visibility="Collapsed"><TextBlock Text="帮助与高级" FontSize="22" FontWeight="SemiBold"/><TextBlock Text="诊断、更新与维护。" FontSize="13" Opacity="0.7" Margin="0,6,0,12"/><Grid Margin="0,10,0,0">
+                    </c:HoverCard></StackPanel><StackPanel x:Name="PageHelp" Visibility="Collapsed"><TextBlock Text="帮助与高级" FontSize="22" FontWeight="SemiBold"/><TextBlock Text="诊断、更新与维护。" FontSize="13" Opacity="0.7" Margin="0,6,0,12"/><Grid Margin="0,10,0,0">
                                 <TextBlock Text="自动检查更新" Style="{StaticResource RowText}"/>
                                 <CheckBox x:Name="AutoUpdateBox" HorizontalAlignment="Right" VerticalAlignment="Center" Click="OnAutoUpdateClick"/>
                             </Grid><TextBlock Text="帮助与反馈" Style="{StaticResource Section}"/>
-<Border Style="{StaticResource Card}">
+<c:HoverCard Style="{StaticResource Card}">
                         <StackPanel>
                             <TextBlock Text="点「导出错误报告」会先让你选设备：选哪台就只抓哪台，产品名、接口、只读查询和原始应答都在里面。" FontSize="11" Opacity="0.6" TextWrapping="Wrap" Margin="0,0,0,10"/>
                             <TextBlock Text="2653880019@qq.com" FontSize="12" Foreground="#9CB4FF" Margin="0,0,0,4"/>
@@ -725,7 +726,7 @@
                                 <Button x:Name="BtnAbout" Content="关于" Style="{StaticResource GhostButton}" Padding="12,5" FontSize="11.5" Margin="8,0,0,0" Click="OnAboutClick"/>
                             </StackPanel>
                         </StackPanel>
-                    </Border><Border Style="{StaticResource Card}"><StackPanel><CheckBox x:Name="SafeModeChoice" Content="安全模式（限制厂商查询）" Click="OnSafeModeChoice"/><TextBlock Text="部分设备电量可能不可用。诊断报告不会自动上传。" TextWrapping="Wrap" FontSize="12" Opacity="0.7"/><Button Content="检查更新" Style="{StaticResource GhostButton}" HorizontalAlignment="Left" Click="OnCheckUpdateClick" Margin="0,12,0,0"/></StackPanel></Border></StackPanel></StackPanel></ScrollViewer></Grid>
+                    </c:HoverCard><c:HoverCard Style="{StaticResource Card}"><StackPanel><CheckBox x:Name="SafeModeChoice" Content="安全模式（限制厂商查询）" Click="OnSafeModeChoice"/><TextBlock Text="部分设备电量可能不可用。诊断报告不会自动上传。" TextWrapping="Wrap" FontSize="12" Opacity="0.7"/><Button Content="检查更新" Style="{StaticResource GhostButton}" HorizontalAlignment="Left" Click="OnCheckUpdateClick" Margin="0,12,0,0"/></StackPanel></c:HoverCard></StackPanel></StackPanel></ScrollViewer></Grid>
 <TextBlock x:Name="SaveStateText" Grid.Row="2" Text="更改即时生效" FontSize="12" Opacity="0.75" Margin="172,4,0,0" TextWrapping="Wrap"/>        </Grid>
     </Border>
 </Window>

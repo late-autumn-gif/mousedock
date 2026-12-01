@@ -50,12 +50,12 @@ internal sealed class TraySurfacePicker : Forms.ToolStripControlHost
     internal void Refresh(ThemePreset theme, string mode)
     {
         static Color C(System.Windows.Media.Color c) => Color.FromArgb(c.R, c.G, c.B);
-        Control.BackColor = C(theme.Surface);
+        Control.BackColor = Color.Transparent;
         foreach (var (key, button) in buttons)
         {
             bool selected = key == mode;
             button.Text = (selected ? "✓ " : "") + Array.Find(Choices, c => c.Mode == key).Label;
-            button.BackColor = C(selected ? Palette.Mix(theme.Surface, theme.Accent, .09) : theme.Surface);
+            button.BackColor = selected ? C(Palette.Mix(theme.Surface, theme.Accent, .09)) : Color.Transparent;
             button.ForeColor = C(theme.Text);
             button.FlatAppearance.MouseOverBackColor = C(Palette.Mix(theme.Surface, theme.Text, .07));
             button.FlatAppearance.MouseDownBackColor = C(Palette.Mix(theme.Surface, theme.Text, .11));
