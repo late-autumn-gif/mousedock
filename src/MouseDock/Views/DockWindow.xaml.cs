@@ -52,6 +52,8 @@ namespace MouseDock.Views
             LowBatteryThreshold = App.Settings.LowBatteryWarn;
             App.Battery.Refreshed += (_, __) => RefreshDevices();
             App.Battery.SourceChanged += (_, __) => RefreshDevices();
+            App.Battery.ScanSettled += (_, _) => SetRefreshBusy(false);
+            IsVisibleChanged += (_, _) => UpdateRefreshSpinner();
             RefreshDevices();
             Loaded += OnLoaded;
             PreviewKeyDown += OnDockKeyDown;
@@ -298,7 +300,7 @@ namespace MouseDock.Views
             int displayed = App.Battery.VisibleDevices.Count;
             if (DetailPanel.DataContext is DeviceInfo target && !App.Battery.VisibleDevices.Contains(target))
                 DetailPanel.Visibility = Visibility.Collapsed;
-            FooterText.Text = $"{displayed} 台设备 · 右键切换样式";
+            FooterText.Text = _refreshBusy ? "正在扫描已连接的设备…" : $"{displayed} 台设备 · 右键切换样式";
             PinButton.ToolTip = App.Settings.AlwaysOnTop ? "取消始终置顶" : "始终置顶";
             PinButton.Background = App.Settings.AlwaysOnTop ? TrackBrush : Brushes.Transparent;
             SourceText.Text = $"{label} · {displayed} 台显示";
@@ -317,8 +319,32 @@ namespace MouseDock.Views
         }
         private void OnRefreshDevicesClick(object sender, RoutedEventArgs e)
         {
+            if (_refreshBusy) return;
+            SetRefreshBusy(true);
             FooterText.Text = "正在扫描已连接的设备…";
             App.RescanDevices();
+        }
+
+        private bool _refreshBusy;
+
+        private void SetRefreshBusy(bool busy)
+        {
+            if (_refreshBusy == busy) return;
+            _refreshBusy = busy;
+            System.Windows.Automation.AutomationProperties.SetItemStatus(RefreshDevicesButton, busy ? "正在扫描" : "");
+            if (!busy) RefreshDevices();
+            UpdateRefreshSpinner();
+        }
+
+        private void UpdateRefreshSpinner()
+        {
+            if (RefreshSpinner == null) return;
+            RefreshGlyph.Visibility = _refreshBusy ? Visibility.Collapsed : Visibility.Visible;
+            RefreshSpinner.Visibility = _refreshBusy ? Visibility.Visible : Visibility.Collapsed;
+            RefreshRotation.BeginAnimation(RotateTransform.AngleProperty, null);
+            if (_refreshBusy && IsVisible && SystemParameters.ClientAreaAnimation && !SystemParameters.HighContrast)
+                RefreshRotation.BeginAnimation(RotateTransform.AngleProperty,
+                    new DoubleAnimation(0, 360, TimeSpan.FromMilliseconds(790)) { RepeatBehavior = RepeatBehavior.Forever });
         }
 
         private void OnSettingsClick(object sender, RoutedEventArgs e) => App.ShowSettings(this);

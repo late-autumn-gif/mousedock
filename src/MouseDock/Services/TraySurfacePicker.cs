@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Drawing;
+using System.Drawing.Drawing2D;
 using MouseDock.Models;
 using Forms = System.Windows.Forms;
 
@@ -9,28 +10,28 @@ namespace MouseDock.Services;
 /// <summary>Native tray quick choices: one shared mode, keyboard-focusable buttons.</summary>
 internal sealed class TraySurfacePicker : Forms.ToolStripControlHost
 {
-    private readonly Dictionary<string, Forms.Button> buttons = new();
+    private readonly Dictionary<string, SurfaceButton> buttons = new();
     internal static readonly (string Mode, string Label)[] Choices =
     [ ("dock", "卡片窗"), ("mini", "迷你窗"), ("icon", "悬浮图标"),
       ("taskbar", "任务栏"), ("edge", "屏幕右侧"), ("pet", "桌宠") ];
 
     internal TraySurfacePicker(Action<string> select) : base(new Forms.TableLayoutPanel
     {
-        ColumnCount = 3, RowCount = 2, Size = new Size(270, 76),
+        ColumnCount = 3, RowCount = 2, Size = new Size(278, 109),
         Margin = Forms.Padding.Empty, Padding = new Forms.Padding(3), TabStop = false,
         AccessibleName = "显示方式"
     })
     {
         AutoSize = false;
-        Size = new Size(270, 76);
-        Margin = new Forms.Padding(3, 4, 3, 4);
+        Size = new Size(278, 109);
+        Margin = new Forms.Padding(7, 3, 7, 6);
         var panel = (Forms.TableLayoutPanel)Control;
         for (int i = 0; i < 3; i++) panel.ColumnStyles.Add(new(Forms.SizeType.Percent, 100f / 3));
         for (int i = 0; i < 2; i++) panel.RowStyles.Add(new(Forms.SizeType.Percent, 50));
         foreach (var (mode, label) in Choices)
         {
             string target = mode;
-            var button = new Forms.Button
+            var button = new SurfaceButton(mode, label)
             {
                 Text = label, Tag = mode, Dock = Forms.DockStyle.Fill,
                 FlatStyle = Forms.FlatStyle.Flat, Margin = new Forms.Padding(2),
@@ -49,16 +50,79 @@ internal sealed class TraySurfacePicker : Forms.ToolStripControlHost
 
     internal void Refresh(ThemePreset theme, string mode)
     {
-        static Color C(System.Windows.Media.Color c) => Color.FromArgb(c.R, c.G, c.B);
         Control.BackColor = Color.Transparent;
         foreach (var (key, button) in buttons)
         {
             bool selected = key == mode;
             button.Text = (selected ? "✓ " : "") + Array.Find(Choices, c => c.Mode == key).Label;
-            button.BackColor = selected ? C(Palette.Mix(theme.Surface, theme.Accent, .09)) : Color.Transparent;
-            button.ForeColor = C(theme.Text);
-            button.FlatAppearance.MouseOverBackColor = C(Palette.Mix(theme.Surface, theme.Text, .07));
-            button.FlatAppearance.MouseDownBackColor = C(Palette.Mix(theme.Surface, theme.Text, .11));
+            button.AccessibleDescription = selected ? "当前显示方式" : "";
+            button.RefreshTheme(theme, selected);
+        }
+    }
+
+    private sealed class SurfaceButton(string mode, string label) : Forms.Button
+    {
+        private ThemePreset theme;
+        private bool selected;
+        private bool hover;
+
+        internal void RefreshTheme(ThemePreset value, bool active)
+        {
+            theme = value;
+            selected = active;
+            BackColor = Color.Transparent;
+            Invalidate();
+        }
+
+        protected override void OnMouseEnter(EventArgs e) { base.OnMouseEnter(e); hover = true; Invalidate(); }
+        protected override void OnMouseLeave(EventArgs e) { base.OnMouseLeave(e); hover = false; Invalidate(); }
+
+        protected override void OnPaint(Forms.PaintEventArgs e)
+        {
+            if (theme == null || System.Windows.SystemParameters.HighContrast) { base.OnPaint(e); return; }
+            OnPaintBackground(e);
+            var g = e.Graphics;
+            static Color C(System.Windows.Media.Color c) => Color.FromArgb(c.R, c.G, c.B);
+            float d = DeviceDpi / 96f;
+            float radius = Math.Min(8 * d, Height / 4f);
+            float right = Width - 1, bottom = Height - 1;
+            if (right < 2 || bottom < 2) return;
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            using var tile = new GraphicsPath();
+            tile.AddArc(1, 1, radius * 2, radius * 2, 180, 90);
+            tile.AddArc(right - radius * 2, 1, radius * 2, radius * 2, 270, 90);
+            tile.AddArc(right - radius * 2, bottom - radius * 2, radius * 2, radius * 2, 0, 90);
+            tile.AddArc(1, bottom - radius * 2, radius * 2, radius * 2, 90, 90);
+            tile.CloseFigure();
+            var accent = ColorContrast.Legible(theme.Accent, new[] { theme.Surface }, 3);
+            using var fill = new SolidBrush(Color.FromArgb(selected ? 52 : hover ? 28 : 12, C(selected ? accent : theme.Text)));
+            using var border = new Pen(Color.FromArgb(selected ? 150 : Focused ? 105 : 36, C(selected || Focused ? accent : theme.Text)));
+            g.FillPath(fill, tile);
+            g.DrawPath(border, tile);
+            float glyphScale = Math.Min(d, Height / 51f);
+            var glyphState = g.Save();
+            g.TranslateTransform((Width - 16 * glyphScale) / 2, 4 * glyphScale);
+            g.ScaleTransform(glyphScale, glyphScale);
+            using var pen = new Pen(C(selected ? accent : theme.Text), 1.25f) { LineJoin = LineJoin.Round, StartCap = LineCap.Round, EndCap = LineCap.Round };
+            switch (mode)
+            {
+                case "dock": g.DrawRectangle(pen, 1, 2, 14, 11); g.DrawLine(pen, 1, 5, 15, 5); break;
+                case "mini": g.DrawRectangle(pen, 2, 5, 12, 7); g.DrawLine(pen, 5, 8, 11, 8); break;
+                case "icon": g.DrawEllipse(pen, 2, 2, 12, 12); g.DrawArc(pen, 5, 5, 6, 6, 0, 255); break;
+                case "taskbar": g.DrawRectangle(pen, 1, 3, 14, 10); g.DrawLine(pen, 2, 10, 14, 10); break;
+                case "edge": g.DrawRectangle(pen, 1, 3, 14, 10); g.DrawLine(pen, 12, 4, 12, 12); break;
+                case "pet":
+                    g.DrawPolygon(pen, [new Point(2, 3), new Point(6, 6), new Point(10, 6), new Point(14, 3),
+                        new Point(14, 11), new Point(11, 14), new Point(5, 14), new Point(2, 11)]);
+                    g.DrawLine(pen, 6, 10, 6, 11); g.DrawLine(pen, 10, 10, 10, 11);
+                    break;
+            }
+            g.Restore(glyphState);
+            int textStart = (int)Math.Ceiling(20 * glyphScale);
+            var textBounds = new Rectangle(1, textStart, Width - 2, Math.Max(1, Height - textStart - 1));
+            Forms.TextRenderer.DrawText(g, label, Font, textBounds, C(theme.Text),
+                Forms.TextFormatFlags.HorizontalCenter | Forms.TextFormatFlags.VerticalCenter | Forms.TextFormatFlags.NoPadding |
+                Forms.TextFormatFlags.SingleLine | Forms.TextFormatFlags.EndEllipsis | Forms.TextFormatFlags.NoPrefix);
         }
     }
 }

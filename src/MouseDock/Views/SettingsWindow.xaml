@@ -10,6 +10,48 @@
         TextOptions.TextFormattingMode="Ideal">
 
     <Window.Resources>
+        <Style x:Key="NavigationButton" TargetType="Button">
+            <Setter Property="Height" Value="44"/>
+            <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border Background="Transparent" CornerRadius="9">
+                            <Grid ClipToBounds="True">
+                                <Grid.ColumnDefinitions><ColumnDefinition Width="48"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                                <Viewbox x:Name="NavigationGlyph" Width="20" Height="20" RenderTransformOrigin=".5,.5">
+                                    <Viewbox.RenderTransform><ScaleTransform/></Viewbox.RenderTransform>
+                                    <Path Data="{DynamicResource SectionGlyph}" Stroke="{TemplateBinding Foreground}" StrokeThickness="1.65"
+                                          StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/>
+                                </Viewbox>
+                                <ContentPresenter Grid.Column="1" VerticalAlignment="Center" RecognizesAccessKey="True"/>
+                            </Grid>
+                        </Border>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style x:Key="FluidChoice" TargetType="RadioButton">
+            <Setter Property="HorizontalContentAlignment" Value="Center"/>
+            <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="MinHeight" Value="28"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="RadioButton">
+                        <Border x:Name="ChoiceHit" Background="Transparent" BorderBrush="Transparent" BorderThickness="1" CornerRadius="9" Padding="6,3">
+                            <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="ChoiceHit" Property="Background" Value="{DynamicResource ButtonHoverBrush}"/></Trigger>
+                            <Trigger Property="IsChecked" Value="True"><Setter Property="FontWeight" Value="SemiBold"/></Trigger>
+                            <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="ChoiceHit" Property="BorderBrush" Value="{DynamicResource ControlAccentBrush}"/></Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
         <Style x:Key="ColorSwatchButton" TargetType="Button">
             <Setter Property="Width" Value="30"/>
             <Setter Property="Height" Value="30"/>
@@ -268,15 +310,50 @@
                     <TextBlock Text="MouseDock / 设置" FontSize="15" FontWeight="SemiBold" />
                     <TextBlock x:Name="VersionText" FontSize="10.5" Opacity="0.45" VerticalAlignment="Bottom" Margin="0,0,0,2" />
                 </StackPanel>
+                <Border HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,40,0"
+                        CornerRadius="10" Padding="2" Background="{DynamicResource ControlFillBrush}">
+                    <c:FluidSelectionGrid x:Name="ThemeModeChoices" Width="228" Columns="3" Fill="{DynamicResource ThemeChoiceBrush}"
+                                          AutomationProperties.Name="外观模式">
+                        <RadioButton GroupName="ThemeMode" Tag="light" Content="日间" Style="{StaticResource FluidChoice}" Checked="OnThemeModeChanged"/>
+                        <RadioButton GroupName="ThemeMode" Tag="theme" Content="默认" Style="{StaticResource FluidChoice}" Checked="OnThemeModeChanged" ToolTip="跟随主题"/>
+                        <RadioButton GroupName="ThemeMode" Tag="dark" Content="夜间" Style="{StaticResource FluidChoice}" Checked="OnThemeModeChanged"/>
+                    </c:FluidSelectionGrid>
+                </Border>
                 <Button x:Name="CloseButton" HorizontalAlignment="Right" Width="30" Height="28" Style="{StaticResource GhostButton}" Padding="0" Click="OnCloseButtonClick" AutomationProperties.Name="关闭设置">
                     <TextBlock Text="&#xE711;" FontFamily="Segoe MDL2 Assets" FontSize="11" HorizontalAlignment="Center" VerticalAlignment="Center" Opacity="0.8" />
                 </Button>
             </Grid>
 
-<Grid Grid.Row="1"><Grid.ColumnDefinitions><ColumnDefinition Width="160"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions><DockPanel Margin="0,18,16,0"><TextBlock DockPanel.Dock="Bottom" Text="安静常驻，抬眼即见。" FontSize="11" Opacity="0.65" TextWrapping="Wrap" Margin="8,18,0,12"/><StackPanel x:Name="SectionNavigation"><Button Content="显示与样式" Tag="display" Click="OnSectionClick" Style="{StaticResource GhostButton}" HorizontalContentAlignment="Left" Margin="0,0,0,7" Padding="12,11"/><Button Content="我的设备" Tag="devices" Click="OnSectionClick" Style="{StaticResource GhostButton}" HorizontalContentAlignment="Left" Margin="0,0,0,7" Padding="12,11"/><Button Content="外观" Tag="appearance" Click="OnSectionClick" Style="{StaticResource GhostButton}" HorizontalContentAlignment="Left" Margin="0,0,0,7" Padding="12,11"/><Button Content="常驻与交互" Tag="behavior" Click="OnSectionClick" Style="{StaticResource GhostButton}" HorizontalContentAlignment="Left" Margin="0,0,0,7" Padding="12,11"/><Button Content="电量与提醒" Tag="battery" Click="OnSectionClick" Style="{StaticResource GhostButton}" HorizontalContentAlignment="Left" Margin="0,0,0,7" Padding="12,11"/><Button Content="帮助与高级" Tag="help" Click="OnSectionClick" Style="{StaticResource GhostButton}" HorizontalContentAlignment="Left" Margin="0,0,0,7" Padding="12,11"/></StackPanel></DockPanel><ScrollViewer x:Name="RootScroll" Grid.Column="1" Margin="12,16,0,12" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"><StackPanel Margin="0,0,12,8"><StackPanel x:Name="PageDisplay" Visibility="Visible"><TextBlock Text="显示与样式" FontSize="22" FontWeight="SemiBold"/><TextBlock Text="选择电量陪伴你的方式。" FontSize="13" Opacity="0.7" Margin="0,6,0,12"/><TextBlock Text="显示方式" Style="{StaticResource Section}"/>
+            <Grid Grid.Row="1"><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                <Border x:Name="SectionRail" Width="48" HorizontalAlignment="Left" VerticalAlignment="Top"
+                        Margin="0,18,0,0" CornerRadius="14" ClipToBounds="True" Background="{DynamicResource MenuSurfaceBrush}"
+                        MouseEnter="OnNavigationEnter" MouseLeave="OnNavigationLeave" PreviewMouseMove="OnNavigationMove"
+                        IsKeyboardFocusWithinChanged="OnNavigationFocus">
+                    <c:FluidSelectionGrid x:Name="SectionNavigation" Rows="6" Columns="1" Fill="{DynamicResource ThemeChoiceBrush}">
+                        <Button Tag="display" Content="显示与样式" AutomationProperties.Name="显示与样式" Click="OnSectionClick" Style="{StaticResource NavigationButton}">
+                            <Button.Resources><Geometry x:Key="SectionGlyph">M 3,4 H 19 V 15 H 3 Z M 8,19 H 14 M 11,15 V 19</Geometry></Button.Resources>
+                        </Button>
+                        <Button Tag="devices" Content="我的设备" AutomationProperties.Name="我的设备" Click="OnSectionClick" Style="{StaticResource NavigationButton}">
+                            <Button.Resources><Geometry x:Key="SectionGlyph">M 8,2 H 14 A 4,4 0 0 1 18,6 V 15 A 7,7 0 0 1 4,15 V 6 A 4,4 0 0 1 8,2 Z M 11,5 V 9</Geometry></Button.Resources>
+                        </Button>
+                        <Button Tag="appearance" Content="外观" AutomationProperties.Name="外观" Click="OnSectionClick" Style="{StaticResource NavigationButton}">
+                            <Button.Resources><Geometry x:Key="SectionGlyph">M 11,2 A 9,9 0 1 0 20,11 H 16 A 5,5 0 0 1 11,6 Z M 14,2 Q 19,3 20,8 M 7,8 H 7.2 M 7,13 H 7.2 M 11,16 H 11.2</Geometry></Button.Resources>
+                        </Button>
+                        <Button Tag="behavior" Content="常驻与交互" AutomationProperties.Name="常驻与交互" Click="OnSectionClick" Style="{StaticResource NavigationButton}">
+                            <Button.Resources><Geometry x:Key="SectionGlyph">M 4,6 H 18 M 4,16 H 18 M 8,3 V 9 M 14,13 V 19</Geometry></Button.Resources>
+                        </Button>
+                        <Button Tag="battery" Content="电量与提醒" AutomationProperties.Name="电量与提醒" Click="OnSectionClick" Style="{StaticResource NavigationButton}">
+                            <Button.Resources><Geometry x:Key="SectionGlyph">M 3,6 H 17 V 16 H 3 Z M 19,9 V 13 M 10,8 L 8,11 H 12 L 10,14</Geometry></Button.Resources>
+                        </Button>
+                        <Button Tag="help" Content="帮助与高级" AutomationProperties.Name="帮助与高级" Click="OnSectionClick" Style="{StaticResource NavigationButton}">
+                            <Button.Resources><Geometry x:Key="SectionGlyph">M 11,2 A 9,9 0 1 1 10.99,2 Z M 8,8 Q 8,5.5 11,5.5 Q 14.8,6 13.6,9 Q 11,10 11,12.5 M 11,16 H 11.15</Geometry></Button.Resources>
+                        </Button>
+                    </c:FluidSelectionGrid>
+                </Border>
+<ScrollViewer x:Name="RootScroll" Grid.Column="1" Margin="12,16,0,12" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"><StackPanel Margin="0,0,12,8"><StackPanel x:Name="PageDisplay" Visibility="Visible"><TextBlock Text="显示与样式" FontSize="22" FontWeight="SemiBold"/><TextBlock Text="选择电量陪伴你的方式。" FontSize="13" Opacity="0.7" Margin="0,6,0,12"/><TextBlock Text="显示方式" Style="{StaticResource Section}"/>
 <c:HoverCard Style="{StaticResource Card}">
                         <StackPanel>
-                            <UniformGrid Columns="3" Margin="-4,0">
+                            <c:FluidSelectionGrid x:Name="SurfaceChoices" Columns="3" Margin="-4,0" Fill="{DynamicResource ThemeChoiceBrush}" TileBrush="{DynamicResource ControlFillBrush}">
                                 <UniformGrid.Resources>
                                     <Style TargetType="Button">
                                         <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
@@ -316,28 +393,28 @@
                                 <Button x:Name="SurfaceTaskbar" Content="任务栏" Tag="taskbar"/>
                                 <Button x:Name="SurfaceEdge" Content="屏幕右侧" Tag="edge"/>
                                 <Button x:Name="SurfacePet" Content="桌宠" Tag="pet"/>
-                            </UniformGrid>
+                            </c:FluidSelectionGrid>
                             <CheckBox x:Name="TaskbarGlassOverlayBox" Content="玻璃任务栏" Margin="4,10,0,0"
                                       Click="OnTaskbarGlassOverlayClick" ToolTip="独立于电量显示方式，开启整条 Windows 任务栏的玻璃背景。"/>
                             <TextBlock Text="电量环样式" FontWeight="SemiBold" Margin="0,14,0,5"/>
-                            <UniformGrid Columns="2" Margin="0,0,-8,0">
-                                <RadioButton x:Name="RingContinuous" GroupName="BatteryRing" Style="{StaticResource DisplayChoice}" Checked="OnBatteryRingStyleChanged">
+                            <c:FluidSelectionGrid Columns="2" Margin="0,0,-8,0" Fill="{DynamicResource ThemeChoiceBrush}" TileBrush="{DynamicResource ControlFillBrush}">
+                                <RadioButton x:Name="RingContinuous" GroupName="BatteryRing" Style="{StaticResource FluidChoice}" Margin="0,0,8,8" Checked="OnBatteryRingStyleChanged">
                                     <StackPanel Orientation="Horizontal">
                                         <Ellipse Width="15" Height="15" Margin="0,0,8,0" Stroke="{DynamicResource ControlAccentBrush}" StrokeThickness="1.7"/>
                                         <TextBlock Text="连续圆环"/>
                                     </StackPanel>
                                 </RadioButton>
-                                <RadioButton x:Name="RingSegmented" GroupName="BatteryRing" Style="{StaticResource DisplayChoice}" Checked="OnBatteryRingStyleChanged">
+                                <RadioButton x:Name="RingSegmented" GroupName="BatteryRing" Style="{StaticResource FluidChoice}" Margin="0,0,8,8" Checked="OnBatteryRingStyleChanged">
                                     <StackPanel Orientation="Horizontal">
                                         <Path Width="15" Height="15" Margin="0,0,8,0" Stretch="Uniform" Stroke="{DynamicResource ControlAccentBrush}" StrokeThickness="1.7"
                                               StrokeStartLineCap="Round" StrokeEndLineCap="Round" Data="M 9,1 A 6,6 0 0 1 14,9 M 12,12 A 6,6 0 0 1 4,12 M 2,9 A 6,6 0 0 1 6,1"/>
                                         <TextBlock Text="三段电量弧"/>
                                     </StackPanel>
                                 </RadioButton>
-                            </UniformGrid>
+                            </c:FluidSelectionGrid>
                             <StackPanel x:Name="IconOptionsPanel">
                             <TextBlock Text="悬浮图标样式" FontWeight="SemiBold" Margin="0,14,0,5"/>
-                            <UniformGrid x:Name="IconStyleChoices" Columns="3" Margin="-3,5,-3,0"/>
+                            <c:FluidSelectionGrid x:Name="IconStyleChoices" Columns="3" Margin="-3,5,-3,0" Fill="{DynamicResource ThemeChoiceBrush}" TileBrush="{DynamicResource ControlFillBrush}"/>
                             <TextBlock Text="悬浮图标大小（滚轮也可调节）" Margin="0,12,0,5"/>
                             <Grid>
                                 <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="48"/><ColumnDefinition Width="54"/></Grid.ColumnDefinitions>
@@ -382,26 +459,26 @@
                             </StackPanel>
                             <StackPanel x:Name="TaskbarPositionChoiceRow" Margin="0,16,0,0">
                                 <TextBlock x:Name="TaskbarPositionTitle" Text="任务栏显示位置" FontWeight="SemiBold"/>
-                                <UniformGrid x:Name="TaskbarPositionChoices" Columns="3" Margin="0,8,-8,-8" AutomationProperties.LabeledBy="{Binding ElementName=TaskbarPositionTitle}">
-                                    <RadioButton GroupName="TaskbarPosition" Tag="follow" Style="{StaticResource DisplayChoice}" Checked="OnTaskbarPositionChanged" AutomationProperties.Name="跟随图标">
+                                <c:FluidSelectionGrid x:Name="TaskbarPositionChoices" Columns="3" Margin="0,8,-8,-8" AutomationProperties.LabeledBy="{Binding ElementName=TaskbarPositionTitle}" Fill="{DynamicResource ThemeChoiceBrush}" TileBrush="{DynamicResource ControlFillBrush}">
+                                    <RadioButton GroupName="TaskbarPosition" Tag="follow" Style="{StaticResource FluidChoice}" Margin="0,0,8,8" Checked="OnTaskbarPositionChanged" AutomationProperties.Name="跟随图标">
                                         <StackPanel Margin="3,3,10,3">
                                             <TextBlock Text="跟随图标" FontWeight="SemiBold"/>
                                             <TextBlock Text="随应用图标移动" FontSize="11" Opacity="0.75" Margin="0,3,0,0" TextWrapping="Wrap"/>
                                         </StackPanel>
                                     </RadioButton>
-                                    <RadioButton GroupName="TaskbarPosition" Tag="tray" Style="{StaticResource DisplayChoice}" Checked="OnTaskbarPositionChanged" AutomationProperties.Name="固定靠右">
+                                    <RadioButton GroupName="TaskbarPosition" Tag="tray" Style="{StaticResource FluidChoice}" Margin="0,0,8,8" Checked="OnTaskbarPositionChanged" AutomationProperties.Name="固定靠右">
                                         <StackPanel Margin="3,3,10,3">
                                             <TextBlock Text="固定靠右" FontWeight="SemiBold"/>
                                             <TextBlock Text="贴近系统托盘" FontSize="11" Opacity="0.75" Margin="0,3,0,0" TextWrapping="Wrap"/>
                                         </StackPanel>
                                     </RadioButton>
-                                    <RadioButton GroupName="TaskbarPosition" Tag="manual" Style="{StaticResource DisplayChoice}" Checked="OnTaskbarPositionChanged" AutomationProperties.Name="手动位置">
+                                    <RadioButton GroupName="TaskbarPosition" Tag="manual" Style="{StaticResource FluidChoice}" Margin="0,0,8,8" Checked="OnTaskbarPositionChanged" AutomationProperties.Name="手动位置">
                                         <StackPanel Margin="3,3,10,3">
                                             <TextBlock Text="手动位置" FontWeight="SemiBold"/>
                                             <TextBlock Text="按百分比定位" FontSize="11" Opacity="0.75" Margin="0,3,0,0" TextWrapping="Wrap"/>
                                         </StackPanel>
                                     </RadioButton>
-                                </UniformGrid>
+                                </c:FluidSelectionGrid>
                             </StackPanel>
                             <Grid x:Name="TaskbarIconOffsetRow" Margin="0,10,0,0">
                                 <Grid.ColumnDefinitions>
@@ -438,7 +515,7 @@
                             </Grid>
                             <StackPanel x:Name="TaskbarStylePanel" Margin="0,14,0,0">
                                 <TextBlock Text="电量样式" FontWeight="SemiBold"/>
-                                <UniformGrid x:Name="TaskbarStyleChoices" Columns="2" Margin="0,8,-8,0"/>
+                                <c:FluidSelectionGrid x:Name="TaskbarStyleChoices" Columns="2" Margin="0,8,-8,0" Fill="{DynamicResource ThemeChoiceBrush}" TileBrush="{DynamicResource ControlFillBrush}"/>
                                 <Grid Margin="0,10,0,0">
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/>
@@ -474,7 +551,7 @@
                             </StackPanel>
                             <StackPanel x:Name="EdgeOptionsPanel" Margin="0,12,0,0">
                                 <TextBlock Text="屏幕右侧样式" FontWeight="SemiBold" Margin="0,0,0,6"/>
-                                <UniformGrid x:Name="EdgeStyleChoices" Columns="3" Margin="0,2,-8,8"/>
+                                <c:FluidSelectionGrid x:Name="EdgeStyleChoices" Columns="3" Margin="0,2,-8,8" Fill="{DynamicResource ThemeChoiceBrush}" TileBrush="{DynamicResource ControlFillBrush}"/>
                                 <Grid Margin="0,0,0,12">
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="48"/>
@@ -547,19 +624,12 @@
                         </StackPanel>
                     </c:HoverCard></StackPanel><StackPanel x:Name="PageAppearance" Visibility="Collapsed">
                     <TextBlock Text="外观" FontSize="22" FontWeight="SemiBold"/>
-                    <TextBlock x:Name="ThemeModeLabel" Text="外观模式" FontWeight="SemiBold" Margin="0,14,0,8"/>
-                    <UniformGrid x:Name="ThemeModeChoices" Columns="3" Margin="0,0,-8,0"
-                                 AutomationProperties.LabeledBy="{Binding ElementName=ThemeModeLabel}">
-                        <RadioButton GroupName="ThemeMode" Tag="light" Content="浅色（日间）" MinHeight="38" Style="{StaticResource DisplayChoice}" Checked="OnThemeModeChanged"/>
-                        <RadioButton GroupName="ThemeMode" Tag="dark" Content="深色（夜间）" MinHeight="38" Style="{StaticResource DisplayChoice}" Checked="OnThemeModeChanged"/>
-                        <RadioButton GroupName="ThemeMode" Tag="theme" Content="跟随主题" MinHeight="38" Style="{StaticResource DisplayChoice}" Checked="OnThemeModeChanged"/>
-                    </UniformGrid>
                     <Grid Margin="0,14,0,10">
                         <TextBlock Text="主题配色" FontSize="13" FontWeight="SemiBold"/>
                         <TextBlock x:Name="CurrentThemeText" HorizontalAlignment="Right" FontSize="11" Foreground="{DynamicResource TextBrush}" Opacity="0.75"/>
                     </Grid>
 <ListBox x:Name="ThemeList" Background="Transparent" BorderThickness="0" Foreground="{DynamicResource TextBrush}" ScrollViewer.HorizontalScrollBarVisibility="Disabled" SelectionChanged="OnThemeSelected">
-                        <ListBox.ItemsPanel><ItemsPanelTemplate><UniformGrid Columns="2"/></ItemsPanelTemplate></ListBox.ItemsPanel>
+                        <ListBox.ItemsPanel><ItemsPanelTemplate><c:FluidSelectionGrid Columns="2" Fill="{DynamicResource ThemeChoiceBrush}" TileBrush="{DynamicResource CardBrush}"/></ItemsPanelTemplate></ListBox.ItemsPanel>
 <ListBox.Template>
                             <ControlTemplate TargetType="ListBox">
                                 <ItemsPresenter/>
@@ -569,7 +639,7 @@
                             <Style TargetType="ListBoxItem">
                                 <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
                                 <Setter Property="FocusVisualStyle" Value="{x:Null}"/><Setter Property="Padding" Value="0"/>
-                                <Setter Property="Margin" Value="0"/>
+                                <Setter Property="Margin" Value="0,0,8,8"/>
                                 <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
                                 <Setter Property="Template">
                                     <Setter.Value>
@@ -581,7 +651,7 @@
                             </Style>
                         </ListBox.ItemContainerStyle>
 <ListBox.ItemTemplate><DataTemplate>
-    <Border x:Name="Box" CornerRadius="10" Padding="9,7" Margin="0,0,8,8" Background="{DynamicResource CardBrush}" BorderThickness="1" BorderBrush="Transparent">
+    <Border x:Name="Box" CornerRadius="10" Padding="9,7" Background="Transparent" BorderThickness="1" BorderBrush="Transparent">
         <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="43"/><ColumnDefinition Width="*"/><ColumnDefinition Width="14"/></Grid.ColumnDefinitions>
             <Border Width="34" Height="23" CornerRadius="6" Background="{Binding Swatch}" HorizontalAlignment="Left"/>
             <TextBlock Grid.Column="1" Text="{Binding Name}" FontSize="12" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ToolTip="{Binding Name}"/>
@@ -590,7 +660,7 @@
     </Border>
     <DataTemplate.Triggers>
         <Trigger SourceName="Box" Property="IsMouseOver" Value="True"><Setter TargetName="Box" Property="Background" Value="{DynamicResource ButtonHoverBrush}"/></Trigger>
-        <DataTrigger Binding="{Binding IsSelected}" Value="True"><Setter TargetName="Box" Property="Background" Value="{DynamicResource ThemeChoiceBrush}"/><Setter TargetName="Box" Property="BorderBrush" Value="{DynamicResource ControlOutlineBrush}"/><Setter TargetName="Tick" Property="Opacity" Value="1"/></DataTrigger>
+        <DataTrigger Binding="{Binding IsSelected}" Value="True"><Setter TargetName="Tick" Property="Opacity" Value="1"/></DataTrigger>
         <DataTrigger Binding="{Binding IsKeyboardFocusWithin, RelativeSource={RelativeSource AncestorType=ListBoxItem}}" Value="True"><Setter TargetName="Box" Property="BorderBrush" Value="{DynamicResource ControlAccentBrush}"/></DataTrigger>
     </DataTemplate.Triggers>
 </DataTemplate></ListBox.ItemTemplate>

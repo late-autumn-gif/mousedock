@@ -151,6 +151,8 @@ namespace MouseDock.Views
 
 
         private string _section = "display";
+        private bool _navigationKeyboard;
+
         public void SelectSection(string section)
         {
             var pages = new[] { ("display", PageDisplay), ("devices", PageDevices), ("appearance", PageAppearance), ("behavior", PageBehavior), ("battery", PageBattery), ("help", PageHelp) };
@@ -160,13 +162,80 @@ namespace MouseDock.Views
             foreach (var button in SectionNavigation.Children.OfType<Button>())
             {
                 bool selected = (string)button.Tag == section;
-                button.Background = selected ? new SolidColorBrush(Palette.Mix(App.Theme.Surface, App.Theme.Accent, .18)) : Brushes.Transparent;
-                button.BorderThickness = new Thickness(0);
+                if (selected) SectionNavigation.Select(button);
+                System.Windows.Automation.AutomationProperties.SetItemStatus(button, selected ? "当前页面" : "");
                 button.FontWeight = selected ? FontWeights.SemiBold : FontWeights.Normal;
             }
             RootScroll.ScrollToTop();
         }
         private void OnSectionClick(object sender, RoutedEventArgs e) => SelectSection((string)((Button)sender).Tag);
+
+        private void OnNavigationEnter(object sender, MouseEventArgs e) => SetNavigationExpanded(true);
+
+        private void OnNavigationLeave(object sender, MouseEventArgs e)
+        {
+            SetNavigationExpanded(_navigationKeyboard && SectionRail.IsKeyboardFocusWithin);
+            UpdateNavigationGlyphs(null);
+        }
+
+        private void OnNavigationFocus(object sender, DependencyPropertyChangedEventArgs e)
+        {
+            _navigationKeyboard = (bool)e.NewValue && Mouse.LeftButton != MouseButtonState.Pressed;
+            SetNavigationExpanded(_navigationKeyboard || SectionRail.IsMouseOver);
+        }
+
+        private void SetNavigationExpanded(bool expanded)
+        {
+            double target = expanded ? 154 : 48;
+            double current = SectionRail.ActualWidth;
+            SectionRail.BeginAnimation(WidthProperty, null);
+            SectionRail.Width = target;
+            if (current > 0 && current != target && SystemParameters.ClientAreaAnimation && !SystemParameters.HighContrast)
+                SectionRail.BeginAnimation(WidthProperty, new DoubleAnimation(current, target, TimeSpan.FromMilliseconds(195))
+                {
+                    EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }, FillBehavior = FillBehavior.Stop
+                });
+        }
+
+        private void OnNavigationMove(object sender, MouseEventArgs e)
+            => UpdateNavigationGlyphs(e.GetPosition(SectionNavigation).Y);
+
+        private void UpdateNavigationGlyphs(double? pointer)
+        {
+            foreach (var button in SectionNavigation.Children.OfType<Button>())
+            {
+                if (button.Template?.FindName("NavigationGlyph", button) is not FrameworkElement glyph) continue;
+                if (glyph.RenderTransform is not ScaleTransform { IsFrozen: false } scale)
+                {
+                    scale = new ScaleTransform();
+                    glyph.RenderTransform = scale;
+                }
+                double distance = pointer.HasValue && SystemParameters.ClientAreaAnimation && !SystemParameters.HighContrast
+                    ? Math.Abs(pointer.Value - button.TranslatePoint(new Point(0, button.ActualHeight / 2), SectionNavigation).Y)
+                    : double.PositiveInfinity;
+                double target = 1 + .36 * Math.Pow(Math.Max(0, 1 - distance / 88), 1.6);
+                if (pointer.HasValue)
+                {
+                    scale.BeginAnimation(ScaleTransform.ScaleXProperty, null);
+                    scale.BeginAnimation(ScaleTransform.ScaleYProperty, null);
+                    scale.ScaleX = scale.ScaleY = target;
+                }
+                else
+                {
+                    double start = scale.ScaleX;
+                    scale.BeginAnimation(ScaleTransform.ScaleXProperty, null);
+                    scale.BeginAnimation(ScaleTransform.ScaleYProperty, null);
+                    scale.ScaleX = scale.ScaleY = 1;
+                    if (start != 1 && SystemParameters.ClientAreaAnimation && !SystemParameters.HighContrast)
+                    {
+                        var animation = new DoubleAnimation(start, 1, TimeSpan.FromMilliseconds(160)) { FillBehavior = FillBehavior.Stop };
+                        scale.BeginAnimation(ScaleTransform.ScaleXProperty, animation);
+                        scale.BeginAnimation(ScaleTransform.ScaleYProperty, animation);
+                    }
+                }
+            }
+        }
+
         private void OnCloseButtonClick(object sender, RoutedEventArgs e) => Hide();
         private void OnSettingsSaveCompleted(bool success) => SaveStateText.Text = success ? $"已保存 · {DateTime.Now:HH:mm:ss}" : "保存失败，请检查数据目录是否可写";
         private void OnSafeModeChoice(object sender, RoutedEventArgs e)
@@ -220,7 +289,8 @@ namespace MouseDock.Views
             bool isLight = theme.IsLight;
             Resources["TextBrush"] = new SolidColorBrush(theme.Text);
             Resources["MenuSurfaceBrush"] = new SolidColorBrush(theme.Surface);
-            Resources["ThemeChoiceBrush"] = new SolidColorBrush(Palette.Mix(theme.Surface, theme.Accent, .10));
+            var selectionAccent = ColorContrast.Legible(theme.Accent, new[] { theme.Surface }, 2);
+            Resources["ThemeChoiceBrush"] = new SolidColorBrush(Palette.Mix(theme.Surface, selectionAccent, .17));
             Resources["CardBrush"] = new SolidColorBrush(isLight
                 ? Color.FromArgb(0x14, 0x00, 0x00, 0x00)
                 : Color.FromArgb(0x0D, 0xFF, 0xFF, 0xFF));
@@ -245,8 +315,6 @@ namespace MouseDock.Views
             Resources["ControlFillBrush"] = new SolidColorBrush(Palette.Mix(theme.Surface, theme.Text, .06));
             Resources["ControlAccentBrush"] = new SolidColorBrush(controlAccent);
             Resources["ControlMarkBrush"] = new SolidColorBrush(ColorContrast.Ratio(Colors.White, controlAccent) > ColorContrast.Ratio(Colors.Black, controlAccent) ? Colors.White : Colors.Black);
-            foreach (var button in SectionNavigation.Children.OfType<Button>())
-                button.Background = (string)button.Tag == _section ? new SolidColorBrush(Palette.Mix(theme.Surface, theme.Accent, .10)) : Brushes.Transparent;
             var accent = new SolidColorBrush(theme.Accent);
             accent.Freeze();
             AccentBrush = accent;
@@ -353,7 +421,7 @@ namespace MouseDock.Views
 
             App.RefreshTheme();
             App.SaveSettings();
-            Reload();
+            CurrentThemeText.Text = "当前 · " + row.Name;
         }
 
         private void OnDockWallpaperEngineChanged(object sender, RoutedEventArgs e)
@@ -738,6 +806,10 @@ namespace MouseDock.Views
                 {
                     preview = IconWindow.CreateCharacterBadge(entry.Item1, devices[0], settings, palette);
                 }
+                else if (entry.Item1 == "water")
+                {
+                    preview = IconWindow.CreateWaterStrip(devices.Take(2), settings, theme);
+                }
                 else
                 {
                     var size = IconComposition.Measure(entry.Item1, devices.Length);
@@ -755,10 +827,11 @@ namespace MouseDock.Views
                 bool selected=App.Settings.IconStyle==entry.Item1;
                 var button=new Button { Tag=entry.Item1,Content=content,Margin=new Thickness(3),Padding=new Thickness(3,6,3,6),
                     Style=(Style)FindResource("GhostButton"),ToolTip="切换到"+entry.Item2,
-                    BorderBrush=selected?new SolidColorBrush(theme.Accent):Brushes.Transparent,BorderThickness=new Thickness(1),
+                    BorderBrush=Brushes.Transparent,BorderThickness=new Thickness(1),
                     FontWeight=selected?FontWeights.Bold:FontWeights.Normal };
-                button.SetResourceReference(BackgroundProperty, selected ? "ThemeChoiceBrush" : "ControlFillBrush");
+                button.Background = Brushes.Transparent;
                 button.Click+=OnIconStyleClick;IconStyleChoices.Children.Add(button);
+                if (selected) IconStyleChoices.Select(button);
             }
         }
 
@@ -767,9 +840,15 @@ namespace MouseDock.Views
             if (_loading || sender is not Button {Tag:string style}) return;
             App.Settings.IconStyle=style;
             App.Icon?.ApplyStyle(style,false);
-            App.SetSurface("icon");
+            if (App.Settings.SurfaceMode != "icon") App.SetSurface("icon");
+            else App.SaveSettings();
             ApplySurfaceButtons("icon");
-            RebuildIconStyles();
+            foreach (var choice in IconStyleChoices.Children.OfType<Button>())
+            {
+                bool selected = Equals(choice.Tag, style);
+                choice.FontWeight = selected ? FontWeights.Bold : FontWeights.Normal;
+                if (selected) IconStyleChoices.Select(choice);
+            }
             SyncIconScale();
         }
 
@@ -979,15 +1058,17 @@ namespace MouseDock.Views
             bool vertical = TaskbarWindow.IsVerticalTaskbar();
             DeviceInfo[] devices = _styleDevices.Length == 0 ? [EmptyStyleDevice] : _styleDevices;
             if (vertical && devices.Length > 1) devices = [devices[0]];
-            var backdrop = new SolidColorBrush(systemInk == Colors.Black ? ThemePreset.C("#EBEDF0") : ThemePreset.C("#22262C"));
+            var previewColor = systemInk == Colors.Black ? ThemePreset.C("#ECEFF1") : ThemePreset.C("#242D34");
+            var backdrop = new SolidColorBrush(theme.IsLight == (systemInk == Colors.Black)
+                ? Palette.Mix(theme.Surface, previewColor, .48) : previewColor);
             var current = TaskbarBatteryStrip.NormalizeStyle(settings.TaskbarStyle);
             TaskbarStyleChoices.Children.Clear();
             foreach (var (style, label) in TaskbarBatteryStrip.Styles(vertical))
             {
-                var preview = new TaskbarBatteryStrip(devices, style, true, vertical, foreground,
+                var preview = new TaskbarBatteryStrip(devices.Take(2), style, true, vertical, foreground,
                     settings.LowBatteryWarn, settings.TaskbarTextColor, settings.TaskbarBatteryColor, accent, settings, theme);
                 var choice = CreateSharedStyleChoice("TaskbarStyle", style, label, current, preview, backdrop,
-                    new Size(100, 42), previewOnRight: true);
+                    new Size(115, 34), previewOnRight: true);
                 choice.Checked += (_, __) =>
                 {
                     if (!_loading && App.Settings.TaskbarStyle != style) App.SetTaskbarStyle(style);
@@ -1024,24 +1105,26 @@ namespace MouseDock.Views
         private RadioButton CreateSharedStyleChoice(string group, string style, string label, string current,
             FrameworkElement preview, Brush backdrop, Size previewSize, bool previewOnRight = false)
         {
-            var content = new DockPanel { IsHitTestVisible = false, Margin = new Thickness(0, 0, 12, 0) };
+            var content = new DockPanel { IsHitTestVisible = false, Margin = previewOnRight
+                ? new Thickness(6, 1, 1, 1) : new Thickness(0, 0, 12, 0) };
             var frame = new Border
             {
                 Width = previewSize.Width, Height = previewSize.Height, CornerRadius = new CornerRadius(6),
-                Background = backdrop, Child = new Viewbox { Margin = new Thickness(3), Child = preview }
+                Background = backdrop, Child = new Viewbox { Margin = new Thickness(4, 2, 4, 2), Child = preview }
             };
             DockPanel.SetDock(frame, previewOnRight ? Dock.Right : Dock.Left);
             content.Children.Add(frame);
             content.Children.Add(new TextBlock
             {
                 Text = label, FontSize = 12, VerticalAlignment = VerticalAlignment.Center,
-                Margin = previewOnRight ? new Thickness(4, 0, 6, 0) : new Thickness(7, 0, 0, 0),
+                Margin = previewOnRight ? new Thickness(0, 0, 9, 0) : new Thickness(7, 0, 0, 0),
                 TextWrapping = TextWrapping.Wrap
             });
             var choice = new RadioButton
             {
                 Tag = style, GroupName = group, Content = content,
-                Style = (Style)FindResource("DisplayChoice"), IsChecked = current == style
+                Style = (Style)FindResource("FluidChoice"), IsChecked = current == style,
+                HorizontalContentAlignment = HorizontalAlignment.Stretch, Margin = new Thickness(0, 0, 8, 8)
             };
             System.Windows.Automation.AutomationProperties.SetName(choice, label);
             return choice;
@@ -1122,6 +1205,7 @@ namespace MouseDock.Views
             {
                 if (btn == null) continue;
                 bool on = m == mode;
+                if (on) SurfaceChoices.Select(btn);
                 btn.SetResourceReference(Control.ForegroundProperty, on ? "ControlAccentBrush" : "TextBrush");
                 System.Windows.Automation.AutomationProperties.SetItemStatus(btn, on ? "当前显示方式" : "");
                 btn.FontWeight = on ? FontWeights.SemiBold : FontWeights.Normal;

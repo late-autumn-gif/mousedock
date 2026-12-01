@@ -19,6 +19,7 @@ internal sealed class HoverCard : Border
     }
 
     private readonly HoverCardMotion motion = new();
+    private readonly MatrixTransform contentTilt = new();
     private readonly DispatcherTimer resetTimer = new(DispatcherPriority.Render) { Interval = TimeSpan.FromMilliseconds(16) };
 
     public HoverCard()
@@ -26,7 +27,7 @@ internal sealed class HoverCard : Border
         resetTimer.Tick += (_, _) =>
         {
             if (motion.Strength == 0) Reset();
-            else InvalidateVisual();
+            else UpdateProjection();
         };
         IsVisibleChanged += (_, _) => { if (!IsVisible) Reset(); };
         Unloaded += (_, _) => Reset();
@@ -37,7 +38,7 @@ internal sealed class HoverCard : Border
         base.OnPreviewMouseMove(e);
         if (!IsMouseOver || SystemParameters.HighContrast || !motion.Follow(e.GetPosition(this))) return;
         resetTimer.Stop();
-        InvalidateVisual();
+        UpdateProjection();
     }
 
     protected override void OnMouseLeave(MouseEventArgs e)
@@ -52,6 +53,17 @@ internal sealed class HoverCard : Border
     {
         resetTimer.Stop();
         motion.Reset();
+        UpdateProjection();
+    }
+
+    private void UpdateProjection()
+    {
+        if (Child != null && ActualWidth > 4 && ActualHeight > 4)
+        {
+            if (!ReferenceEquals(Child.RenderTransform, contentTilt)) Child.RenderTransform = contentTilt;
+            var content = new Rect((Point)VisualTreeHelper.GetOffset(Child), Child.RenderSize);
+            contentTilt.Matrix = motion.ContentTransform(new Rect(RenderSize), content, motion.Strength);
+        }
         InvalidateVisual();
     }
 
@@ -66,7 +78,7 @@ internal sealed class HoverCard : Border
 
         var bounds = new Rect(RenderSize);
         double radius = CornerRadius.TopLeft;
-        // 保留原卡片范围供输入命中，动效只绘制在控件内容后方。
+        // 保留原卡片范围，让指针停在边缘时也能稳定命中。
         drawing.DrawRoundedRectangle(Brushes.Transparent, null, bounds, radius, radius);
         var outline = new StreamGeometry();
         var points = motion.Outline(bounds, radius, strength);

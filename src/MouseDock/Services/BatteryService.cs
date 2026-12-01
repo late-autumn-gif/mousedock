@@ -323,6 +323,7 @@ namespace MouseDock.Services
         public event EventHandler PreferencesChanged;
 
         public event EventHandler Refreshed;
+        internal event EventHandler ScanSettled;
         internal event Action<DeviceInfo> ChargeCompleted;
         private readonly HashSet<(string Id, string Transport, string Detail)> _chargingSessions = new();
 
@@ -423,6 +424,7 @@ namespace MouseDock.Services
                     _refreshRequested = false;
                     _ = _timer.Dispatcher.BeginInvoke(new Action(Poll));
                 }
+                else if (!_disposed) ScanSettled?.Invoke(this, EventArgs.Empty);
             }
         }
 

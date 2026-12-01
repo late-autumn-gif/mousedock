@@ -1,6 +1,7 @@
 using System;
 using System.Diagnostics;
 using System.Windows;
+using System.Windows.Media;
 
 namespace MouseDock.Controls;
 
@@ -37,15 +38,50 @@ internal sealed class HoverCardMotion
         leaveStarted = 0;
     }
 
+    internal Matrix ContentTransform(Rect bounds, Rect content, double strength)
+    {
+        if (strength == 0 || content.Width < 1 || content.Height < 1) return Matrix.Identity;
+        var projection = new Perspective(bounds, Pointer, strength);
+        var origin = projection.Project(content.TopLeft);
+        var across = (projection.Project(content.TopRight) - origin) / content.Width;
+        var down = (projection.Project(content.BottomLeft) - origin) / content.Height;
+        var translate = origin - content.TopLeft;
+        return new Matrix(across.X, across.Y, down.X, down.Y, translate.X, translate.Y);
+    }
+
+    private readonly struct Perspective
+    {
+        private readonly Point center;
+        private readonly Vector direction;
+        private readonly double focalLength, sine, cosine;
+
+        internal Perspective(Rect bounds, Point pointer, double strength)
+        {
+            center = new Point(bounds.Left + bounds.Width / 2, bounds.Top + bounds.Height / 2);
+            double x = Math.Clamp((pointer.X - center.X) / (bounds.Width / 2), -1, 1);
+            double y = Math.Clamp((pointer.Y - center.Y) / (bounds.Height / 2), -1, 1);
+            double length = Math.Sqrt(x * x + y * y);
+            double angle = SystemParameters.ClientAreaAnimation && !SystemParameters.HighContrast
+                ? MaxTilt * Math.Min(length, 1) * strength : 0;
+            direction = length > 0 ? new Vector(x / length, y / length) : default;
+            focalLength = 1.12 * Math.Max(bounds.Width, bounds.Height);
+            sine = Math.Sin(angle);
+            cosine = Math.Cos(angle);
+        }
+
+        internal Point Project(Point point)
+        {
+            // 沿指针方向旋转并透视投影，使近端放大、远端缩小。
+            var offset = point - center;
+            double along = offset * direction;
+            double scale = focalLength / (focalLength - along * sine);
+            return center + (offset + direction * (along * (cosine - 1))) * scale;
+        }
+    }
+
     internal Point[] Outline(Rect bounds, double radius, double strength)
     {
-        var center = new Point(bounds.Left + bounds.Width / 2, bounds.Top + bounds.Height / 2);
-        double x = Math.Clamp((Pointer.X - center.X) / (bounds.Width / 2), -1, 1);
-        double y = Math.Clamp((Pointer.Y - center.Y) / (bounds.Height / 2), -1, 1);
-        double length = Math.Sqrt(x * x + y * y);
-        double angle = SystemParameters.ClientAreaAnimation ? MaxTilt * Math.Min(length, 1) * strength : 0;
-        var direction = length > 0 ? new Vector(x / length, y / length) : default;
-        double focalLength = 4 * Math.Max(bounds.Width, bounds.Height);
+        var projection = new Perspective(bounds, Pointer, strength);
         radius = Math.Min(radius, Math.Min(bounds.Width, bounds.Height) / 2);
         Point[] corners =
         [
@@ -55,20 +91,14 @@ internal sealed class HoverCardMotion
             new(bounds.Right - radius, bounds.Top + radius)
         ];
 
-        // 先绕与指针方向垂直的轴旋转，再透视投影。对角悬停时总旋转角仍限制为 5°。
         var points = new Point[24];
-        double sine = Math.Sin(angle);
-        double cosine = Math.Cos(angle);
         for (int corner = 0; corner < corners.Length; corner++)
         {
             for (int sample = 0; sample < 6; sample++)
             {
                 double arc = (corner + sample / 5d) * Math.PI / 2;
                 var point = corners[corner] + new Vector(Math.Cos(arc) * radius, Math.Sin(arc) * radius);
-                var offset = point - center;
-                double along = offset * direction;
-                double scale = focalLength / (focalLength - along * sine);
-                points[corner * 6 + sample] = center + (offset + direction * (along * (cosine - 1))) * scale;
+                points[corner * 6 + sample] = projection.Project(point);
             }
         }
 
