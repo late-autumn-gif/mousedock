@@ -89,7 +89,7 @@ internal sealed class KeyboardExpansionWire
         throw new InvalidDataException("Old input queue did not drain");
     }
 
-    internal byte[] Wait(Func<byte[], bool> accept, int budget = 1000)
+    internal byte[] Wait(Func<byte[], bool> accept, int budget = 1000, bool recordTrace = true)
     {
         long until = Math.Min(deadline, Link.Now + budget);
         for (int i = 0; i < 128 && Link.Now < until; i++)
@@ -99,22 +99,22 @@ internal sealed class KeyboardExpansionWire
             if (b is not { Length: > 0 }) continue;
             CheckInput?.Invoke(b);
             bool ok = accept(b);
-            Trace?.Add("keyboard-input", ok, raw: b, keep: true);
+            if (recordTrace) Trace?.Add("keyboard-input", ok, raw: b, keep: true);
             if (ok) return b;
         }
         throw new IOException("No fresh matching keyboard response");
     }
 
     internal byte[] Exchange(byte[] packet, Func<byte[], bool> accept, int budget = 1000,
-        bool drain = true, bool allowEcho = false, Action beforeWrite = null)
+        bool drain = true, bool allowEcho = false, Action beforeWrite = null, bool recordTrace = true)
     {
         if (drain) Drain();
         CheckTime();
         if (packet?.Length == Output) beforeWrite?.Invoke();
         bool sent = packet?.Length == Output && Link.Write(packet, 250);
-        Trace?.Add("keyboard-output", sent, raw: packet, keep: true);
+        if (recordTrace) Trace?.Add("keyboard-output", sent, raw: packet, keep: true);
         KeyboardExpansionProtocol.Require(sent, "Incomplete keyboard output");
-        return Wait(b => (allowEcho || !b.AsSpan().SequenceEqual(packet)) && accept(b), budget);
+        return Wait(b => (allowEcho || !b.AsSpan().SequenceEqual(packet)) && accept(b), budget, recordTrace);
     }
 
     internal byte[] CleanupExchange(byte[] packet, Func<byte[], bool> accept)

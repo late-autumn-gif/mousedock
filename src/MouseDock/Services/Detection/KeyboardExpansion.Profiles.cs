@@ -47,6 +47,7 @@ internal static class KeyboardExpansionProfiles
                 "Neon" =>
                     c.UsagePage >= 0xFF00 && c.Feature == 65,
                 "Cherry" => Mi(1) && Page(0xFF1C,0x92) && Io(11,65),
+                KeyboardExpansionK87By.Family => KeyboardExpansionK87By.IsChannel(c),
                 "MchoseBy" => Mi(1) && c.UsagePage is 0xFF02 or 0xFF04 && c.Usage == 2 &&
                     (c.Input is >= 20 and <= 65 || c.Output is >= 20 and <= 65),
                 "Glw" => (Named(Product,"MCHOSE K99 V3 2.4G") || Mi(1)) && Page(1,0) &&
@@ -78,6 +79,7 @@ internal static class KeyboardExpansionProfiles
         }
         internal bool RevisionAllowed(ushort revision, string product)
         {
+            if (Family == KeyboardExpansionK87By.Family) return revision == KeyboardExpansionK87By.Revision;
             if (Family == "Nova" && Vid == 0x0C45) return revision == 0x0136;
             if (Family is not ("MchoseBy" or "Shared024F")) return true;
             if (Vid == 0x41E4 && Named(product,"MCHOSE 2.4G Wireless"))
@@ -93,6 +95,13 @@ internal static class KeyboardExpansionProfiles
         {
             inputId = outputId = featureId = 0;
             bool One(HashSet<byte> ids, byte id) => ids.Count == 1 && ids.Contains(id);
+            if (Family == KeyboardExpansionK87By.Family)
+            {
+                Require(One(input, 0x13) && One(output, 0x13) && feature.Count == 0,
+                    "K87 BY requires only Report 13 input and output");
+                inputId = outputId = 0x13;
+                return;
+            }
             if (Family == "MchoseBy" || Family == "Shared024F" && c.UsagePage is 0xFF02 or 0xFF04)
             {
                 Require((input.Contains(19) || output.Contains(19)) &&
@@ -145,6 +154,7 @@ internal static class KeyboardExpansionProfiles
             (0x373B,0x111E or 0x111F or 0x114D or 0x114E or 0x1151 or 0x1152 or 0x1231) => "AtkHfd",
             (0x0C45,0xFEFC or 0xFEFE or 0xFEF9) when KeyboardExpansionAulaHub.HasProfile(pid,product) => "AulaHub",
             (0x0C45,0xFEF9) when Named(product,"NUT75 2.4G","NUT75 2.4G WIRELESS") => "Weikav",
+            (0x05AC,0x024F) when KeyboardExpansionK87By.MatchesProduct(product) => KeyboardExpansionK87By.Family,
             (0x05AC,0x024F) when Named(product,"2.4G Wireless Receiver") => "Shared024F",
             (0x05AC,0x024F) when Named(product,"2.4G Dongle","F98Pro V3 Dongle","LT75PRO-2.4G",
                 "VK 75 Wireless Receiver","VK99Pro Wireless Receiver") => "Nova",
@@ -188,6 +198,7 @@ internal static class KeyboardExpansionProfiles
     }
     internal static ReferenceBatteryProtocol.Reading Read(Profile p, KeyboardExpansionWire wire) => p.Family switch
     {
+        KeyboardExpansionK87By.Family => KeyboardExpansionK87By.Read(wire),
         "AtkHfd" => KeyboardExpansionAtk.Read(wire, p.Pid is 0x111E or 0x114D or 0x1151 or 0x1231),
         "AulaHub" => KeyboardExpansionAulaHub.Read(wire, p.Pid, p.Product, false),
         "Weikav" => KeyboardExpansionAulaHub.Read(wire, p.Pid, p.Product, true),
