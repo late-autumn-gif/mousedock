@@ -180,8 +180,6 @@ namespace MouseDock.Views
         {
             if (!IsVisible) return;
             bool alwaysOnTop = App.Settings.AlwaysOnTop;
-            if (alwaysOnTop) TaskbarAnchor.Detach(this);
-            Topmost = alwaysOnTop;
             bool pinToTray = App.Settings.TaskbarPinToTray;
             bool useMeasuredLayout = pinToTray || App.Settings.TaskbarFollowIcons;
             if (!TaskbarAnchor.TryGet(out var bounds, out uint edge, out double dpi, out var host))
@@ -224,10 +222,11 @@ namespace MouseDock.Views
                 ResetFlyoutRecovery();
                 placement = TaskbarPlacement.Calculate(bounds, edge, contentSize, App.Settings.TaskbarOffset, dpi);
             }
-            bool attached = !alwaysOnTop && TaskbarAnchor.AttachToTaskbar(this);
-            if (!alwaysOnTop && !attached) TaskbarAnchor.Detach(this);
+            bool attached = TaskbarAnchor.AttachToExplorer(this, host);
+            if (!attached) TaskbarAnchor.Detach(this);
+            Topmost = !attached && alwaysOnTop;
             TaskbarAnchor.Move(this, placement);
-            bool visible = TaskbarAnchor.EnsureOrder(this, attached, alwaysOnTop, placement);
+            bool visible = TaskbarAnchor.EnsureOrder(this, attached, alwaysOnTop, placement, host);
             Opacity = visible ? 1 : 0;
             IsHitTestVisible = visible;
             SetOverflow(false);
@@ -317,7 +316,7 @@ namespace MouseDock.Views
 
         internal void ApplyTopmostPreference()
         {
-            if (Topmost == App.Settings.AlwaysOnTop) return;
+            if (Topmost == App.Settings.AlwaysOnTop || TaskbarAnchor.IsAttached(this)) return;
             if (!App.Settings.AlwaysOnTop)
             {
                 Topmost = false;

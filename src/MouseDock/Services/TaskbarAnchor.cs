@@ -51,6 +51,7 @@ namespace MouseDock.Services
             public uint ParentProcessId;
         }
         private static readonly ConditionalWeakTable<Window, FailedAttachment> FailedAttachments = new();
+        private const int ChildStyle = 0x40000000;
         private const int TopmostStyle = 0x00000008;
         private const uint OrderOnly = 0x0001 | 0x0002 | 0x0010 | 0x0200;
         private static readonly IntPtr Topmost = new(-1);
@@ -75,20 +76,28 @@ namespace MouseDock.Services
             Marshal.SetLastPInvokeError(0);SetParent(handle,IntPtr.Zero);
             if(Marshal.GetLastPInvokeError()!=0)return false;
             int style=GetWindowLong(handle,-16);
-            SetWindowLong(handle,-16,(style & ~0x40000000) | unchecked((int)0x80000000));
+            SetWindowLong(handle,-16,(style & ~ChildStyle) | unchecked((int)0x80000000));
             SetWindowPos(handle,IntPtr.Zero,0,0,0,0,0x0001|0x0002|0x0004|0x0010|0x0020);
             return GetParent(handle)==IntPtr.Zero;
         }
 
-        public static bool AttachToTaskbar(Window window) => Attach(window, FindWindow("Shell_TrayWnd", null));
+        internal static bool IsAttached(Window window)
+        {
+            var handle = new WindowInteropHelper(window).Handle;
+            return handle != IntPtr.Zero && (GetWindowLong(handle, -16) & ChildStyle) != 0;
+        }
+
+        internal static bool AttachToExplorer(Window window, IntPtr parent)
+        {
+            // Build 26300 的 Explorer 接受子窗口，但实景合成会吞掉透明 WPF 子窗口。
+            if (window.AllowsTransparency && Environment.OSVersion.Version.Build == 26300) return false;
+            return Attach(window, parent);
+        }
 
         public static bool Attach(Window window, IntPtr parent)
         {
             var handle = new WindowInteropHelper(window).Handle;
             if (handle == IntPtr.Zero || parent == IntPtr.Zero || !IsWindow(parent)) return false;
-            // A transparent WPF child can disappear behind the Windows 11 taskbar compositor.
-            if (window.AllowsTransparency && OperatingSystem.IsWindowsVersionAtLeast(10, 0, 22000) &&
-                parent == FindWindow("Shell_TrayWnd", null)) return false;
             if (GetParent(handle) == parent) return true;
             var windowDpi = GetWindowDpiAwarenessContext(handle);
             var parentDpi = GetWindowDpiAwarenessContext(parent);
@@ -104,7 +113,7 @@ namespace MouseDock.Services
             if (!AreDpiAwarenessContextsEqual(windowDpi, parentDpi)) return false;
             int style = GetWindowLong(handle, -16);
             SetWindowPos(handle, new IntPtr(-2), 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0010);
-            SetWindowLong(handle, -16, (style & ~unchecked((int)0x80000000)) | 0x40000000);
+            SetWindowLong(handle, -16, (style & ~unchecked((int)0x80000000)) | ChildStyle);
             Marshal.SetLastPInvokeError(0);
             IntPtr previous = SetParent(handle, parent);
             if (previous == IntPtr.Zero && Marshal.GetLastPInvokeError() != 0)
@@ -248,15 +257,16 @@ namespace MouseDock.Services
                     SetWindowPos(handle, IntPtr.Zero, 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0010);
                 return true;
             }
-            if (alwaysOnTop)
+            if (alwaysOnTop && !IsTopmost(handle))
             {
-                if (!IsTopmost(handle)) SetWindowPos(handle, Topmost, 0, 0, 0, 0, OrderOnly);
+                SetWindowPos(handle, Topmost, 0, 0, 0, 0, OrderOnly);
                 return true;
             }
             if (taskbar == IntPtr.Zero) taskbar = FindWindow("Shell_TrayWnd", null);
             if (taskbar == IntPtr.Zero || !IsWindowVisible(taskbar) ||
-                ForegroundCoversPlacement(GetForegroundWindow(), handle, taskbar, placement))
+                (!alwaysOnTop && ForegroundCoversPlacement(GetForegroundWindow(), handle, taskbar, placement)))
             {
+                if (alwaysOnTop) return true;
                 ClearOverlayTopmost(window);
                 return false;
             }
@@ -272,8 +282,9 @@ namespace MouseDock.Services
                     SetWindowPos(handle, previous, 0, 0, 0, 0, OrderOnly);
                 return true;
             }
-            if (!shellTopmost) ClearOverlayTopmost(window);
+            if (!alwaysOnTop && !shellTopmost) ClearOverlayTopmost(window);
             // Repair only when the taskbar is above us, leaving its flyouts above both windows.
+            // Explorer can move ahead of an overlay even while both retain WS_EX_TOPMOST.
             for (var above = GetWindow(handle, 3); above != IntPtr.Zero; above = GetWindow(above, 3))
             {
                 if (above != taskbar) continue;
@@ -282,7 +293,8 @@ namespace MouseDock.Services
                     previous = IntPtr.Zero;
                 else if (previous == IntPtr.Zero)
                     previous = Topmost;
-                SetWindowPos(handle, previous, 0, 0, 0, 0, OrderOnly);
+                if (!SetWindowPos(handle, previous, 0, 0, 0, 0, OrderOnly) && alwaysOnTop)
+                    SetWindowPos(handle, Topmost, 0, 0, 0, 0, OrderOnly);
                 break;
             }
             return true;
