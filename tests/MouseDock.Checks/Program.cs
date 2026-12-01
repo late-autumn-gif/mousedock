@@ -157,7 +157,7 @@ internal static class Program
             ("Imported images normalize EXIF and transparent bounds", ImageImportChecks.Normalization),
             ("Background editor matches the settings aspect and resets only its draft", ImageImportChecks.BackgroundPreview),
             ("Floating edges resize with anchored geometry and independent sizes", FloatingInteractionChecks.Geometry),
-            ("Multi-device icons remain square and preserve identity colors", IconCompositionChecks.Layout),
+            ("Multi-device icon layouts preserve row sizing and identity colors", IconCompositionChecks.Layout),
             ("Independent theme floating and tray color overrides survive reset", AppearanceColorChecks.IndependentColors),
             ("Battery state colors update ordinary icons and character plates", BatteryColorChecks.LiveStatus),
             ("Estimated battery labels reach taskbar and screen-edge styles", BatteryColorChecks.EstimatedBatteryLabels),
