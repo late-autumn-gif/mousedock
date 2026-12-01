@@ -187,7 +187,7 @@ public sealed class ReferenceBatteryIcon : FrameworkElement
     private void DrawRingRows(DrawingContext dc, (DeviceKind Kind, int Level, bool Stale, bool Charging)[] items)
     {
         double rowHeight = (ActualHeight - 16) / items.Length;
-        double radius = Math.Min(8.75, rowHeight * .29);
+        double radius = Math.Min(9.75, rowHeight * .30);
         if (radius <= 0 || ActualWidth < 110) return;
         if (!HideBackground)
             dc.DrawRoundedRectangle(Surface, new Pen(Alpha(Outline, .65), 1),
@@ -202,7 +202,7 @@ public sealed class ReferenceBatteryIcon : FrameworkElement
             bool full = IsFull(i);
             bool charging = item.Charging && !item.Stale;
             double drawn = DrawnLevel(i, full ? 100 : item.Level, charging, ring: true);
-            double glyph = radius * (item.Kind == DeviceKind.Headset
+            double glyph = radius * .79 * (item.Kind == DeviceKind.Headset
                 ? BatteryRingDrawing.HeadsetGlyphRadiusRatio : BatteryRingDrawing.GlyphRadiusRatio);
             var glyphBounds = new Rect(iconX - glyph / 2, y - glyph / 2, glyph, glyph);
             // 用环的明暗区分上次读数，保留读数的对比度。
