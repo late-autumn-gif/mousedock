@@ -47,6 +47,9 @@ internal static partial class VendorProtocol
                 "ipi-uni" => MouseExpansionIpiUni(link,inputLength,outputLength),
                 "mchose-old" => MouseExpansionOldMchose(link),
                 "mchose-l7" => MouseExpansionL7(link),
+                "razer" when vid == 0x1532 && MouseExpansionRazer.Contains(pid) &&
+                    featureId == 0 && featureLength == RazerBatteryFeature.ReportLength =>
+                    MouseExpansionReadRazer(family, pid, link),
                 _ => ReferenceBatteryProtocol.Reading.Failed(family + ": exact report layout or transaction not established")
             };
             return result??ReferenceBatteryProtocol.Reading.Failed(family+": invalid battery percentage");

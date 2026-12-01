@@ -547,6 +547,73 @@ internal static class MouseExpansionChecks
         Check(Layout("infinity97",0,0,62,empty,empty,new byte[]{20},0xFF13), "Infinity97 sole Feature20 native62 accepted");
         Check(!Layout("infinity97",64,64,0,new byte[]{47},new byte[]{46},empty,0xFF14), "Infinity97 incorrect46/47 closed");
         Check(!Layout("mchose4d",64,64,64,new byte[]{77,78},new byte[]{77},new byte[]{77}), "MHUB ambiguous report length closed");
+        byte[] RazerReply(byte[] request, byte level, byte? charging = null, byte status = 2, byte? txOverride = null, bool badChecksum = false)
+        {
+            var reply = (byte[])request.Clone();
+            reply[1] = status;
+            if (txOverride.HasValue) reply[2] = txOverride.Value;
+            reply[10] = request[8] == RazerBatteryFeature.BatteryLevel ? level : charging ?? (byte)0;
+            byte xor = 0;
+            for (int i = 3; i < 89; i++) xor ^= reply[i];
+            reply[89] = badChecksum ? (byte)(xor ^ 1) : xor;
+            return reply;
+        }
+        ReferenceBatteryProtocol.Reading ReadRazer(ushort pid, ReplayLink link) =>
+            VendorProtocol.MouseExpansionTransaction("razer", 0x1532, pid, "", link,
+                featureId: 0, featureLength: RazerBatteryFeature.ReportLength, page: 1);
+        foreach (var (pid, transport) in new (ushort, string)[] { (0x00C0, "USB"), (0x00C1, "2.4G"), (0x00DE, "USB"), (0x00DF, "2.4G") })
+        {
+            Check(ExtraDeviceRoutes.Primary(0x1532, pid, "Razer Viper V3 Pro") is { Family: "razer", Transport: var actualTransport } &&
+                actualTransport == transport && DeviceRoutes.IsKnown(0x1532, pid, "Razer Viper V3 Pro"),
+                $"Viper V3 Pro 0x{pid:X4} routes to Razer with {transport} transport");
+            Check(DpiProfiles.Native(0x1532, pid) == null, $"Viper V3 Pro 0x{pid:X4} does not gain unverified DPI write permission");
+            foreach (ushort inputLen in new ushort[] { 9, 17 })
+            {
+                var channel = new HidDiscovery.VendorCollectionInfo
+                {
+                    Vid = 0x1532, Pid = pid, Path = $"\\\\?\\hid#vid_1532&pid_{pid:x4}&mi_00#test",
+                    UsagePage = 1, Usage = 2, Input = inputLen, Output = 0, Feature = 91
+                };
+                var layout = new VendorProtocol.MouseExpansionLayoutInfo(channel, new() { 0 }, new(), new() { 0 }, 0);
+                Check(VendorProtocol.MouseExpansionChannel("razer", channel) &&
+                    VendorProtocol.IsRazerMouseFeatureOnlyChannel("razer", channel) &&
+                    VendorProtocol.MouseExpansionLayout("razer", layout),
+                    $"Viper V3 Pro 0x{pid:X4} accepts zero-access MI_00 mouse Feature91 channel (Input={inputLen})");
+            }
+            var wrongMi = new HidDiscovery.VendorCollectionInfo
+            {
+                Vid = 0x1532, Pid = pid, Path = $"\\\\?\\hid#vid_1532&pid_{pid:x4}&mi_01#test",
+                UsagePage = 1, Usage = 2, Input = 9, Output = 0, Feature = 91
+            };
+            Check(!VendorProtocol.MouseExpansionChannel("razer", wrongMi), $"Viper V3 Pro 0x{pid:X4} rejects MI_01");
+            var link = new ReplayLink(req => RazerReply(req, 204, charging: 1));
+            var reading = ReadRazer(pid, link);
+            Check(reading is { Level: 80, Charging: true, ChargingKnown: true } &&
+                link.Writes.Count == 2 &&
+                link.Writes[0][2] == 0x1F && link.Writes[0][7] == 7 && link.Writes[0][8] == RazerBatteryFeature.BatteryLevel &&
+                link.Writes[1][2] == 0x1F && link.Writes[1][7] == 7 && link.Writes[1][8] == RazerBatteryFeature.ChargingStatus,
+                $"Viper V3 Pro 0x{pid:X4} reads 0..255 battery and 0x84 charging via tx 0x1F without pre-read GetFeature");
+        }
+        var viperNoCharge = new ReplayLink(req => req[8] == RazerBatteryFeature.BatteryLevel
+            ? RazerReply(req, 128) : RazerReply(req, 0, status: 4));
+        Check(ReadRazer(0x00C1, viperNoCharge) is { Level: 50, Charging: false, ChargingKnown: false },
+            "Viper V3 Pro keeps valid battery when 0x84 charging query fails");
+        Check(ReadRazer(0x00C1, new ReplayLink(req => RazerReply(req, 200, status: 5))).Level < 0 &&
+            ReadRazer(0x00C1, new ReplayLink(req => RazerReply(req, 200, txOverride: 0xFF))).Level < 0 &&
+            ReadRazer(0x00C1, new ReplayLink(req => RazerReply(req, 200, badChecksum: true))).Level < 0 &&
+            ReadRazer(0x00C1, new ReplayLink(req => req)).Level < 0,
+            "Viper V3 Pro rejects sleeping/timeout status, wrong transaction id, corrupted checksum, and echoed request");
+        Check(!VendorProtocol.IsRazerMouseFeatureOnlyChannel("razer", new HidDiscovery.VendorCollectionInfo
+            { Vid = 0x1532, Pid = 0x00C1, Path = "\\\\?\\hid#vid_1532&pid_00c1&mi_00#test", UsagePage = 1, Usage = 2, Input = 9, Output = 9, Feature = 91 }) &&
+            !VendorProtocol.IsRazerMouseFeatureOnlyChannel("razer", new HidDiscovery.VendorCollectionInfo
+            { Vid = 0x1532, Pid = 0x00C1, Path = "\\\\?\\hid#vid_1532&pid_00c1&mi_00#test", UsagePage = 1, Usage = 2, Input = 9, Output = 0, Feature = 65 }) &&
+            !VendorProtocol.IsRazerMouseFeatureOnlyChannel("razer", new HidDiscovery.VendorCollectionInfo
+            { Vid = 0x046D, Pid = 0x00C1, Path = "\\\\?\\hid#vid_046d&pid_00c1&mi_00#test", UsagePage = 1, Usage = 2, Input = 9, Output = 0, Feature = 91 }),
+            "Razer zero-access feature-only mode requires exact VID 1532, system mouse TLC, Output=0, Feature=91");
+        var viperUltimateLink = new ReplayLink(req => RazerReply(req, 255, charging: 0));
+        Check(ReadRazer(0x007B, viperUltimateLink) is { Level: 100, Charging: false, ChargingKnown: true } &&
+            viperUltimateLink.Writes.All(w => w[2] == 0xFF),
+            "Viper Ultimate retains tx 0xFF battery and charging behavior");
         foreach (string family in new[] { "sc525","zynoo","compx","hts","hitscan","nk","nordic54","akko","cube",
             "delux","aula-v9","keychron","hecate","rog-standard","rog8k","x7","mchose4d","incott","rapoo-short",
             "rapoo","delux-pro","x23-pro" })
