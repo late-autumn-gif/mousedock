@@ -442,6 +442,7 @@ assertions += LogitechReceiverRegression.Run();
 assertions += FreqRegression.Run();
 assertions += KeyboardExpansionRegression.Run();
 assertions += KeyboardExpansionTransactions.Run();
+assertions += K87ByRegression.Run();
 assertions += ExtraDiscoveryRegression.Run();
 assertions += StandardBatteryRegression.Run();
 

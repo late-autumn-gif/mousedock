@@ -110,6 +110,9 @@ internal static partial class BatteryReplay
 
         internal Capture Finish(IEnumerable<string> selectedIds)
         {
+            bool K87HasFreshBattery(string receiver) => queries.Any(q =>
+                q.Receiver == receiver && q.Protocol == "ExtraKeyboard:MchoseK87By" && q.ObservedPercent.HasValue);
+
             var selected = selectedIds?.Where(receivers.ContainsKey).Select(id => receivers[id]).ToHashSet();
             return new(1, typeof(BatteryReplay).Assembly.GetName().Version.ToString(),
                 typeof(BatteryReplay).Module.ModuleVersionId, Environment.OSVersion.Version.ToString(), ScanError,
@@ -120,7 +123,7 @@ internal static partial class BatteryReplay
                         (selected == null || selected.Contains(label)))
                     .Select(device => new Observation(receivers[device.Id], SafeLabel(device.ConfirmedModel), device.Transport,
                         device.Level is >= 0 and <= 100 ? device.Level : null, device.IsStale,
-                        device.Connected, device.IsStale || (!device.Charging &&
+                        device.Connected, device.IsStale || (!device.Charging && !K87HasFreshBattery(receivers[device.Id]) &&
                             !queries.Any(q => q.Receiver == receivers[device.Id] &&
                                 (q.Protocol is "Sc580Receiver" or "Neon75Feature" or "Zg4" or "ExtraKeyboard:MchoseBy" or "ExtraMouse:RapooVt3Max" or "ExtraMouse:mchose-g3a" or "ExtraMouse:rapoo-vt7" or ScyroxLegacyProtocol.Reader or VendorProtocol.A7UltraRoute or VendorProtocol.MonsGeekRoute) && q.ObservedPercent.HasValue))
                             ? null : device.Charging, device.ChargeFull && !device.IsStale ? true : null,
