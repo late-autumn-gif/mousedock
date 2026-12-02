@@ -47,6 +47,8 @@ internal static class KeyboardExpansionProfiles
                 "Neon" =>
                     c.UsagePage >= 0xFF00 && c.Feature == 65,
                 "Cherry" => Mi(1) && Page(0xFF1C,0x92) && Io(11,65),
+                "MchoseK87By" => Page(0xFF02, 2) && c.Input == 20 && c.Output == 20 && c.Feature == 0 &&
+                    c.Path?.Contains("&mi_01&col01#", StringComparison.OrdinalIgnoreCase) == true,
                 "MchoseBy" => Mi(1) && c.UsagePage is 0xFF02 or 0xFF04 && c.Usage == 2 &&
                     (c.Input is >= 20 and <= 65 || c.Output is >= 20 and <= 65),
                 "Glw" => (Named(Product,"MCHOSE K99 V3 2.4G") || Mi(1)) && Page(1,0) &&
@@ -79,6 +81,7 @@ internal static class KeyboardExpansionProfiles
         internal bool RevisionAllowed(ushort revision, string product)
         {
             if (Family == "Nova" && Vid == 0x0C45) return revision == 0x0136;
+            if (Family == "MchoseK87By") return revision == 0x3000;
             if (Family is not ("MchoseBy" or "Shared024F")) return true;
             if (Vid == 0x41E4 && Named(product,"MCHOSE 2.4G Wireless"))
                 return revision is 0x2008 or 0x3000 or 0x3001;
@@ -93,6 +96,13 @@ internal static class KeyboardExpansionProfiles
         {
             inputId = outputId = featureId = 0;
             bool One(HashSet<byte> ids, byte id) => ids.Count == 1 && ids.Contains(id);
+            if (Family == "MchoseK87By")
+            {
+                Require(One(input, 19) && One(output, 19) && feature.Count == 0,
+                    "K87 requires the dedicated report19 collection");
+                inputId = outputId = 19;
+                return;
+            }
             if (Family == "MchoseBy" || Family == "Shared024F" && c.UsagePage is 0xFF02 or 0xFF04)
             {
                 Require((input.Contains(19) || output.Contains(19)) &&
@@ -160,6 +170,7 @@ internal static class KeyboardExpansionProfiles
             (0x3837,0x201B) when Named(product,"MCHOSE 2.4G Wireless-G87_V2","2.4G Wireless Receiver-G87_V2",
                 "MCHOSE 2.4G Wireless","2.4G Wireless Receiver") => "MchoseBy",
             (0x05AC,0x024F) when Named(product,"MCHOSE 2.4G Wireless-K99","2.4G Wireless Receiver-K99") => "MchoseBy",
+            (0x05AC,0x024F) when Named(product,"MCHOSE 2.4G Wireless") => "MchoseK87By",
             (0x3837,0x3033) when Named(product,"MCHOSE K99 V3 2.4G","MCHOSE G87 V2 2.4G","MCHOSE G75 V2 2.4G") => "Glw",
             (0x3837,0x1015) when Named(product,"MCHOSE G98 V3 2.4G") => "Qhw",
             (0x320F,0x5088) when Named(product,"ATK V75X 2.4G Dongle","VXE V75X 2.4G dongle") => "AtkV75",
@@ -194,6 +205,7 @@ internal static class KeyboardExpansionProfiles
         "SonixRf32" => KeyboardExpansionNova.Read(wire, checkSum:p.Pid == 0x024F),
         "Nova" => KeyboardExpansionNova.Read(wire),
         "Shared024F" => wire.InputId == 19 ? KeyboardExpansionMchoseBy.Read(wire) : KeyboardExpansionNova.Read(wire),
+        "MchoseK87By" => KeyboardExpansionMchoseBy.ReadK87(wire),
         "Relay" => KeyboardExpansionRoyuan.ReadRelay(wire,p.Vid == 0x374A),
         "Irok" or "Neon" or "RoyuanLegacy" => KeyboardExpansionRoyuan.Read(wire,p.Family),
         "Cherry" => KeyboardExpansionCherry.Read(wire),
