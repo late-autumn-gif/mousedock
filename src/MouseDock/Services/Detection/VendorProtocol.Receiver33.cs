@@ -58,7 +58,8 @@ internal static partial class VendorProtocol
             chars[i] = (char)b;
         }
         string id = new string(chars).Trim();
-        if (id.Length < 2) return false;
+        // M220 的校验和及三态充电字段由 MI_02 身份查询专门验证。
+        if (id.Length < 2 || id == "M220") return false;
 
         model = id;
         isAula = head == 0x30;
@@ -82,7 +83,7 @@ internal static partial class VendorProtocol
     {
         bool aula = vid == 0x089D;
         if (!string.IsNullOrWhiteSpace(model)) return Receiver33Name(model.Trim(), aula);
-        return aula ? "狼蛛 2.4G 接收器（型号未确认）" : "英菲克 2.4G 接收器（型号未确认）";
+        return aula ? "狼蛛 2.4G 接收器（型号未确认）" : "2.4G 鼠标接收器（型号未确认）";
     }
 
     internal static ReferenceBatteryProtocol.Reading TryReadReceiver33(ushort vid, ushort pid)

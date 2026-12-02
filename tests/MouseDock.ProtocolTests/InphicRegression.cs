@@ -37,6 +37,50 @@ internal static class InphicRegression
             jReading.Level==86 && !jReading.Charging && jReading.Status==ReferenceBatteryProtocol.State.Online &&
             jReading.Identity=="J315" && jReading.Model=="英菲克 J315",
             "Unknown but structurally valid model shows as Inphic + code, not IN9");
+        // 上游 USB M220 握手样本。2.4G 路由、状态变化和超时使用离线样本。
+        byte[] m220 = Convert.FromHexString("1000010B4D323230170311010264010000000000000000000000000000000074");
+        bool Decode(byte[] bytes, out ReferenceBatteryProtocol.Reading value) =>
+            VendorProtocol.TryScopedInphicFrame(bytes, false, out value, 0x249A, 0x5C2F);
+        Check(Decode(m220, out var full) && full.Level == 100 && !full.Charging &&
+            full.Model == "瓦尔基里 VK M3 Lite", "M220 status 2 keeps reported level");
+        byte[] Changed(int index, byte value)
+        {
+            var bytes = (byte[])m220.Clone();
+            bytes[index] = value;
+            bytes[31] = (byte)bytes[4..31].Sum(b => b);
+            return bytes;
+        }
+        var chargingM220 = Changed(12, 1);
+        Check(Decode(new byte[]{0}.Concat(chargingM220).ToArray(), out var chargeReading) &&
+            chargeReading.Charging, "M220 numbered report and charge flag");
+        Check(Decode(Changed(13,0),out var empty) && empty.Level == 0, "M220 genuine zero");
+        Check(!Decode(Changed(13,101),out _) && !Decode(Changed(14,0),out _) &&
+            !Decode(Changed(12,3),out _), "M220 invalid percentage, offline or unknown charge");
+        Check(!Decode(m220[..31],out _) && !Decode(Changed(3,10),out _) &&
+            !Decode(m220[..31].Append((byte)0).ToArray(),out _), "M220 length, header and checksum");
+        Check(!VendorProtocol.TryScopedInphicFrame(m220,false,out _,0x249A,0x1234),
+            "M220 on another receiver cannot confirm model");
+        Check(!VendorProtocol.TryParseReceiver33Frame(chargingM220,out _,out _,out _,out _),
+            "Generic fallback cannot rebrand M220");
+        var collection = new BatteryReplay.Collection("rx",1,0x249A,0x5C2F,"Wireless-Receiver",1,0,33,33,0,false,true);
+        var write = new BatteryReplay.Sample("write-identity",true,Length:33,Hex:"0010"+new string('0',62));
+        var input = new BatteryReplay.Sample("input",true,Length:32,Hex:Convert.ToHexString(chargingM220));
+        var query = new BatteryReplay.Query("rx",1,"SharedReceiverGet10","Charging",null,null,[write,input,write,input]);
+        Check(BatteryReplay.Replay(query,[collection]) is { Percent:100, Charging:true, Model:"瓦尔基里 VK M3 Lite" },
+            "Two M220 responses replay on the owning receiver");
+        Check(BatteryReplay.Replay(query with {Samples=[write,input,write]},[collection]).Percent == null &&
+            BatteryReplay.Replay(query,[collection with {Mi02=false}]).Percent == null,
+            "Second response timeout and wrong interface leave battery unknown");
+        var wrongRequest = write with {Hex=new string('0',66)};
+        Check(BatteryReplay.Replay(query with {Samples=[write,input,wrongRequest,input]},[collection]).Percent == null &&
+            BatteryReplay.Replay(query with {Samples=[write,input,write,input with {Length=33,Hex=Convert.ToHexString(captured)}]},[collection]).Percent == null,
+            "Wrong command or a changed receiver identity cannot confirm M220 battery");
+        var displayed = new HidDiscovery.Bucket { Vid=collection.Vid, Pid=collection.Pid,
+            Product=collection.Product, Kind=MouseDock.Models.DeviceKind.Keyboard, HandledBy=HandledBy.Inphic, AulaModel=chargeReading.Model,
+            AulaOnline=true, Battery=chargeReading.Level, Charging=true }.ToDevice();
+        Check(displayed.Name == VendorProtocol.VkM3LiteName && displayed.ConfirmedModel == displayed.Name &&
+            displayed.Transport == "2.4G" && displayed.Kind == MouseDock.Models.DeviceKind.Mouse &&
+            displayed.Level == 100 && displayed.Charging, "M220 receiver presentation");
         // 原有已收录型号的解析和显示都不能变。
         foreach(string known in new[]{"M909","M910","IN90"})
         {

@@ -10,6 +10,7 @@ namespace MouseDock.Services.Detection;
 
 internal static partial class BatteryReplay
 {
+    private static readonly string Get10RequestHex = "0010" + new string('0', 62);
     internal const string EntryName = "battery-replay.json";
     private static readonly JsonSerializerOptions Json = new() { WriteIndented = true };
 
@@ -248,7 +249,8 @@ internal static partial class BatteryReplay
                 channel.Page, channel.Usage, channel.Input, channel.Output, channel.Feature);
             return route?.ToString() == protocol;
         }
-        return protocol is "InphicIn9" or "InphicIn9Pro" &&
+        return protocol is "InphicIn9" or "InphicIn9Pro" or "SharedReceiverGet10" &&
+            (protocol != "SharedReceiverGet10" || VendorProtocol.IsVkM3Receiver(channel.Vid, channel.Pid)) &&
             VendorProtocol.IsInphicSplitReceiver(channel.Vid, channel.Pid) == (protocol == "InphicIn9Pro") &&
             VendorProtocol.IsScopedInphicChannel(channel.Vid, channel.Pid, channel.Product,
                 channel.Mi02 ? "&mi_02" : "", channel.Page, channel.Usage, channel.Input, channel.Output);
@@ -376,7 +378,9 @@ internal static partial class BatteryReplay
         {
             if (sample.Stage is "write-identify" or "write-identity" or "set-feature")
             {
-                requestPending = sample.Ok && (query.Protocol != "Sc580Receiver" ||
+                requestPending = sample.Ok && (query.Protocol != "SharedReceiverGet10" ||
+                    (sample.Stage == "write-identity" && sample.Length == 33 && sample.Hex == Get10RequestHex)) &&
+                    (query.Protocol != "Sc580Receiver" ||
                     sample.Hex == Convert.ToHexString(AulaBatteryProtocol.IdentifyRequest()));
                 sequence = sample.Sequence;
                 continue;
@@ -398,8 +402,8 @@ internal static partial class BatteryReplay
                 VendorProtocol.TryParseAulaSc630Battery(bytes, sample.Sequence, out int level, out bool charging))
                 reading = new(level, charging, true, charging ? ReferenceBatteryProtocol.State.Charging :
                     ReferenceBatteryProtocol.State.Online, "", "AULA SC630 Pro");
-            else if (query.Protocol is "InphicIn9" or "InphicIn9Pro" && sample.Stage == "input" &&
-                VendorProtocol.TryScopedInphicFrame(bytes, query.Protocol == "InphicIn9Pro", out reading)) { }
+            else if (query.Protocol is "InphicIn9" or "InphicIn9Pro" or "SharedReceiverGet10" && sample.Stage == "input" &&
+                VendorProtocol.TryScopedInphicFrame(bytes, query.Protocol == "InphicIn9Pro", out reading, channel.Vid, channel.Pid)) { }
             else continue;
 
             if (last != null && last.Identity != reading.Identity) { mismatch = true; break; }

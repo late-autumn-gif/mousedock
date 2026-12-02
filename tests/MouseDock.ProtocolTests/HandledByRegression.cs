@@ -19,9 +19,9 @@ internal static class HandledByRegression
             Vid = 0x248A, Pid = 0x5C2F, Product = "Wireless-Receiver",
             Kind = DeviceKind.Keyboard, HandledBy = HandledBy.Receiver33
         }.ToDevice();
-        Check(inphic != null && inphic.Name == "英菲克 2.4G 接收器（型号未确认）" &&
+        Check(inphic != null && inphic.Name == "2.4G 鼠标接收器（型号未确认）" &&
               inphic.Kind == DeviceKind.Mouse && inphic.Transport == "2.4G",
-            "Receiver33 without identity keeps brand, mouse kind and 2.4G");
+            "Receiver33 without identity keeps neutral name, mouse kind and 2.4G");
 
         var inphicNamed = new HidDiscovery.Bucket
         {

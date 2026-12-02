@@ -70,9 +70,9 @@ internal static class Receiver33Regression
         // 也不能把鼠标接收器标成键盘。品牌按 VID 定，型号不猜。
         Check(VendorProtocol.Receiver33FallbackName(0x089D, null) == "狼蛛 2.4G 接收器（型号未确认）",
             "AULA receiver without a model keeps its brand");
-        Check(VendorProtocol.Receiver33FallbackName(0x248A, null) == "英菲克 2.4G 接收器（型号未确认）",
-            "Inphic receiver without a model keeps its brand");
-        Check(VendorProtocol.Receiver33FallbackName(0x249A, "") == "英菲克 2.4G 接收器（型号未确认）",
+        Check(VendorProtocol.Receiver33FallbackName(0x248A, null) == "2.4G 鼠标接收器（型号未确认）",
+            "Shared receiver without evidence keeps a neutral name");
+        Check(VendorProtocol.Receiver33FallbackName(0x249A, "") == "2.4G 鼠标接收器（型号未确认）",
             "Empty model string takes the same fallback");
         Check(VendorProtocol.Receiver33FallbackName(0x089D, "M137") == "狼蛛 SC580",
             "Verified AULA model still resolves to the retail name");

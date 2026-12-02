@@ -5,12 +5,15 @@ using System.Runtime.InteropServices;
 namespace MouseDock.Services.Detection;
 internal static partial class VendorProtocol
 {
+    internal const string VkM3LiteName = "瓦尔基里 VK M3 Lite";
+    internal static bool IsVkM3Receiver(ushort vid, ushort pid) => vid == 0x249A && pid == 0x5C2F;
+
     internal static bool IsScopedInphic(ushort vid, ushort pid, string product) =>
         IsInphicDevice(vid,pid,product) && ((vid is 0x248A or 0x249A) || IsInphicSplitReceiver(vid,pid));
     internal static bool IsScopedInphicChannel(ushort vid,ushort pid,string product,string path,ushort page,ushort usage,int input,int output) =>
         IsScopedInphic(vid,pid,product) && (IsInphicSplitReceiver(vid,pid)
             ? page==0x000A && usage==0 && input==5 && output==0
-            : page>=0xFF00 && input==33 && output==33 && path.Contains("&mi_02",StringComparison.OrdinalIgnoreCase));
+            : (page>=0xFF00 || (IsVkM3Receiver(vid,pid) && page==1 && usage==0 && !LooksLikeDeluxReceiver(product))) && input==33 && output==33 && path.Contains("&mi_02",StringComparison.OrdinalIgnoreCase));
     internal static bool IsInphicWakeCollection(ushort vid, ushort pid, string product, ushort page, ushort usage, int feature) =>
         vid == 0x1D57 && pid == 0xFA60 && IsInphicDevice(vid, pid, product) &&
         page == 0x000B && usage == 0 && feature == 262;
@@ -39,7 +42,7 @@ internal static partial class VendorProtocol
         finally { CloseHandle(handle); }
     }
 
-    internal static bool TryScopedInphicFrame(byte[] raw,bool pro,out ReferenceBatteryProtocol.Reading reading)
+    internal static bool TryScopedInphicFrame(byte[] raw,bool pro,out ReferenceBatteryProtocol.Reading reading, ushort vid = 0, ushort pid = 0)
     {
         reading=ReferenceBatteryProtocol.Reading.Failed("非目标型号/无效电量响应");
         if(pro)
@@ -47,6 +50,19 @@ internal static partial class VendorProtocol
             if(raw is not {Length:5} || raw[1]!=149 || raw[2] is not (0x40 or 0x41) || raw[3] is <1 or >3 || raw[4]>100)return false;
             int level=raw[3]==2?100:raw[4];bool charging=raw[3]==3;
             reading=new(level,charging,true,raw[3]==2?ReferenceBatteryProtocol.State.Full:charging?ReferenceBatteryProtocol.State.Charging:ReferenceBatteryProtocol.State.Online,"IN9 Pro 精确5字节状态","英菲克 IN9 Pro","I149");return true;
+        }
+        // M220 与其他品牌共用接收器号段，必须先核对本实例及实时身份。
+        ReadOnlySpan<byte> frame = raw;
+        if (frame.Length == 33 && frame[0] == 0) frame = frame[1..];
+        if (frame.Length == 32 && frame.Slice(4, 4).SequenceEqual("M220"u8))
+        {
+            if (!IsVkM3Receiver(vid, pid) || frame[..4] is not [0x10, 0, 1, 11] ||
+                frame[14] != 1 || frame[12] > 2 || frame[13] > 100 ||
+                MouseExpansionSum(frame.Slice(4, 27)) != frame[31]) return false;
+            bool charging = frame[12] == 1;
+            reading = new(frame[13], charging, true, charging ? ReferenceBatteryProtocol.State.Charging :
+                ReferenceBatteryProtocol.State.Online, "M220 实时身份与电量", VkM3LiteName, "M220");
+            return true;
         }
         if(raw is not {Length:32 or 33} || (raw.Length==33 && raw[0]!=0) || raw[raw.Length==33?3:2]!=1 ||
             !TryParseInphicLegacy(raw,out int pct,out bool chg,out string model) || model=="M900")return false;
@@ -100,7 +116,7 @@ internal static partial class VendorProtocol
                         var b=new byte[pro?5:33];
                         if(!Transfer(h,ev,b,false,(int)Math.Max(1,Math.Min(150,until-Environment.TickCount64)),out int n) || n<=0)continue;
                         var raw=b.AsSpan(0,n).ToArray();last=Convert.ToHexString(raw);
-                        bool decoded = TryScopedInphicFrame(raw, pro, out current);
+                        bool decoded = TryScopedInphicFrame(raw, pro, out current, vid, pid);
                         if (trace != null)
                         {
                             int offset = raw.Length == 33 && raw[0] == 0 ? 1 : 0;
@@ -113,8 +129,11 @@ internal static partial class VendorProtocol
                                 raw.AsSpan(0, offset + 8).CopyTo(evidence);
                                 raw.AsSpan(offset + 12, 3).CopyTo(evidence.AsSpan(offset + 12));
                             }
+                            // 导出的是脱敏回放帧。原始校验通过后，为掩码后的数据重新生成校验字节。
+                            bool redactedM220 = decoded && current.Identity == "M220";
+                            if (redactedM220) evidence[^1] = (byte)MouseExpansionSum(evidence.AsSpan(offset + 4, 27));
                             trace.Add("input", decoded, raw: evidence, keep: batteryHeader,
-                                result: decoded ? "accepted" : "rejected");
+                                result: redactedM220 ? "accepted-redacted" : decoded ? "accepted" : "rejected");
                         }
                         if (decoded) break;
                         current=null;
@@ -123,7 +142,7 @@ internal static partial class VendorProtocol
                     if(first!=null && first.Identity!=current.Identity)return ReferenceBatteryProtocol.Reading.Failed("两次身份不同");
                     first=current;
                 }
-                return first with {Diagnostic=(pro?"IN9 Pro状态（"+wakeStatus+"）":"IN9身份命令10")+"；两次本轮有效响应；最近RX="+last};
+                return first with {Diagnostic=(pro?"IN9 Pro状态（"+wakeStatus+"）":first.Identity == "M220" ? "VK M3 Lite 身份命令10" : "IN9身份命令10")+"；两次本轮有效响应；最近RX="+last};
             }
             finally{if(ev!=IntPtr.Zero)CloseHandle(ev);CloseHandle(h);}
         },4500);
