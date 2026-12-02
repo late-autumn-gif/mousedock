@@ -5,6 +5,35 @@ namespace MouseDock.Services.Detection;
 
 internal static partial class VendorProtocol
 {
+    internal static ReferenceBatteryProtocol.Reading ReadVxeR1SePlus(
+        Func<byte[], Func<byte[], bool>, int, byte[]> exchange)
+    {
+        byte[] ReadModel() => exchange(CompxMouseBattery.CreateCommand(CompxMouseBattery.ReadIdentity),
+            b => CompxMouseBattery.TryReadIdentity(b, out _, out _), 1500);
+        var model = ReadModel();
+        if (model == null || !CompxMouseBattery.TryReadIdentity(model, out byte cid, out byte mid) ||
+            cid != 2 || mid is not (31 or 32 or 116))
+            return ReferenceBatteryProtocol.Reading.Failed("VXE R1 SE+ paired model not confirmed");
+
+        bool ValidBattery(byte[] b) => b[2] == 0 && b[5] is >= 2 and <= 10 && b[7] <= 1 &&
+            CompxMouseBattery.TryRead(b, out int percent, out _) && percent <= 100;
+        byte[] battery = null;
+        for (int i = 0; i < 2; ++i)
+        {
+            battery = exchange(CompxMouseBattery.CreateQuery(), b => b is { Length: 17 } && ValidBattery(b), 1500);
+            if (battery == null)
+                return ReferenceBatteryProtocol.Reading.Failed("VXE R1 SE+ fresh battery response missing");
+        }
+
+        var currentModel = ReadModel();
+        if (currentModel == null || !CompxMouseBattery.TryReadIdentity(currentModel, out byte currentCid, out byte currentMid) ||
+            currentCid != cid || currentMid != mid)
+            return ReferenceBatteryProtocol.Reading.Failed("VXE R1 SE+ paired model changed during battery read");
+        CompxMouseBattery.TryRead(battery, out int level, out bool charging);
+        return MouseExpansionValue(level, "VXE R1 SE+ COMPX battery", charging,
+            model: "VXE R1 SE+", identity: $"{cid},{mid}");
+    }
+
     private static ReferenceBatteryProtocol.Reading MouseExpansionReadOutput(string family, ushort vid,
         ushort pid, MouseExpansionLink l)
     {
