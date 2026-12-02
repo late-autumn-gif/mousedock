@@ -17,6 +17,9 @@ internal sealed record DpiSignature(ushort Page, ushort Usage, int Input, int Ou
         string.Join(",",FeatureIds.Order())+"/"+string.Join(",",FeatureValueByteLowerBounds.OrderBy(p=>p.Key).Select(p=>$"{p.Key}:{p.Value}"));
     internal bool Main(DpiProfile profile, int usbInterface)
     {
+        if (profile.Family == DpiFamily.VkM3Lite)
+            return usbInterface == 2 && (Page >= 0xFF00 || (Page == 1 && Usage == 0)) &&
+                Input == 33 && Output == 33 && InputIds.SetEquals([0]) && OutputIds.SetEquals([0]);
         if(Page!=profile.Page||Usage!=profile.Usage)return false;
         return profile.Family switch
         {

@@ -9,7 +9,7 @@ using System.Security.Cryptography;
 namespace MouseDock.Services.Detection;
 
 /// <summary>Reviewed DPI memory/feature operations, adapted from the MIT 1.0.3 reference.</summary>
-internal static class DpiProtocol
+internal static partial class DpiProtocol
 {
     private static readonly HashSet<int> seSkip = new(new[]
     {
@@ -172,6 +172,7 @@ internal static class DpiProtocol
 
     internal static void ValidateValue(DpiSnapshot state, int value)
     {
+        if (state.Family == DpiFamily.VkM3Lite) EncodeVkDpi(Convert.FromHexString(state.Context)[2], value);
         if (state.Family is DpiFamily.Atk or DpiFamily.Z7 or DpiFamily.Catalog or DpiFamily.Pulsar)
             EncodeStage(value, value, Codec(state));
     }
@@ -457,6 +458,7 @@ internal static class DpiProtocol
     internal static DpiSnapshot Read(DpiProfile profile,IDpiLink link) => profile.Family switch
     {
         DpiFamily.Atk or DpiFamily.Z7 or DpiFamily.Catalog=>ReadCompx(profile,link),
+        DpiFamily.VkM3Lite=>ReadVkDpi(profile,link),
         DpiFamily.Scyrox=>ReadScyrox(profile,link),
         DpiFamily.Sora=>ReadSora(profile,link),
         DpiFamily.Rapoo=>ReadRapoo(profile,link),
@@ -481,7 +483,9 @@ internal static class DpiProtocol
             var fresh=profile.Family==DpiFamily.Pulsar?PulsarSnapshot(profile,link):Read(profile,link);
             if(!before.SameSettings(fresh))throw Invalid("鼠标配置已变化，已取消写入；请重新读取");
             guard();
-            if(profile.Family==DpiFamily.Pulsar)
+            if (profile.Family == DpiFamily.VkM3Lite)
+                Write(BuildVkDpi(target));
+            else if(profile.Family==DpiFamily.Pulsar)
             {
                 string sensor=Codec(before); int address=value.HasValue?(sensor=="3955"?6912+6*stage:12+4*stage):4;
                 byte[] data=value.HasValue?EncodeStage(value.Value,value.Value,sensor):new byte[]{(byte)stage,unchecked((byte)(85-stage))};
