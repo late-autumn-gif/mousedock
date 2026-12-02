@@ -31,6 +31,7 @@ internal static partial class VendorProtocol
         {
             "freq" or "freq-sc311" or "mloong" => vid == 0xA8A4 ? "USB" : "2.4G",
             "mchose-g3a" => "2.4G",
+            "vxe-r1se-plus" => "2.4G",
             "rapoo-vt7" => pid == 0x1413 ? "2.4G" : "USB",
             "rapoo" when pid is 0x1B20 or 0x1B21 => "2.4G",
             "nzxt" => pid == 0x2129 ? "USB" : "2.4G",
@@ -135,6 +136,7 @@ internal static partial class VendorProtocol
         "hecate" or "aula-v9" or "delux" or "x7" or "mchose4d" =>
             MouseExpansionReadOutput(family, vid, pid, link),
         "rapoo-vt7" => ReadRapooVt7Status(link, link.Trace),
+        "vxe-r1se-plus" => ReadVxeR1SePlus(link.Exchange),
         "rapoo" or "rapoo-short" or "incott" or "sc900" or "delux-pro" or "x23-pro" =>
             MouseExpansionReadPassive(family, pid, link),
         _ => MouseExpansionReadSession(family, vid, pid, product, link)

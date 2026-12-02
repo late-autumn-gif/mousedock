@@ -58,6 +58,7 @@ internal static partial class VendorProtocol
         if (vid == 0x3770 && MouseExpansionPid(pid,0x100,0x200)) return "hitscan";
         if (vid == 0x373B && MouseExpansionPid(pid,0x10C9,0x12E9,0x101B,0x1303)) return "nk";
         if (vid == 0x373B && MouseExpansionPid(pid,0x1154,0x1155,0x124F,0x12CE,0x1312)) return "nordic54";
+        if (vid == 0x373B && pid == 0x1085) return "vxe-r1se-plus";
         if (vid == 0x373B && MouseExpansionPid(pid,0x1031,0x102E,0x11D9,0x11B6) ||
             vid == 0x3554 && MouseExpansionPid(pid,0xF502,0xF503,0xF58A,0xF58C,0xF58E,0xF58F,0xF5F6,
                 0xFB3D,0xFB3E,0xFB5E,0xFB5F,0xF50D)) return "compx";
@@ -140,6 +141,7 @@ internal static partial class VendorProtocol
             "nk" => MouseExpansionMi(c.Path,1) && c.Usage == 2 && c.UsagePage is 0xFF02 or 0xFF04,
             "nordic54" or "vaxee" => At(-1,0xFF05,1),
             "compx" or "hts" or "hitscan" or "pulsar" => At(family is "pulsar" or "hitscan" ? 1 : -1,0xFF02,2),
+            "vxe-r1se-plus" => At(-1, 0xFF02, 2) && c.Input == 17 && c.Output == 17 && c.Feature == 0,
             "pulsar-nordic" => At(-1,0xFF02,2) && c.Input == 17 && c.Output == 17,
             "x23-compx" => c.Vid==0x35BB ? MouseExpansionMi(c.Path,1)&&c.Usage==2&&c.UsagePage is 0xFF02 or 0xFF04 : c.UsagePage>=0xFF00,
             "sonix" => At(3,0xFFFF,1), "vgn-ld" => At(-1,0xFFA0,2),
@@ -208,6 +210,7 @@ internal static partial class VendorProtocol
             "sonix" or "mchose-a5" => F(65,0),
             "ipi" or "s9" or "vk-m2" => F(64,3),
             "compx" or "hts" or "hitscan" or "pulsar" or "pulsar-nordic" or "x23-compx" or "vgn-master" => Io(17,8),
+            "vxe-r1se-plus" => Io(17, 8) && l.Feature == 0 && l.Features.Count == 0,
             "nordic54" => Io(64,8), "akko" or "cube" or "hecate" or "delux" or "aula-v9" => Io(64,4),
             "steel" or "rog-standard" or "vgn-se" or "x7" or "rawm" => Io(65,0),
             "exx" => Io(65,0) && l.Feature==0,
