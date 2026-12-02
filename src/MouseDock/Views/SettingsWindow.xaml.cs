@@ -289,7 +289,7 @@ namespace MouseDock.Views
         {
             bool isLight = theme.IsLight;
             // 文字按实际的卡片、选中底片和悬停底色计算对比，次要说明用实色而不是降低透明度。
-            var interfaceAccent = Palette.InterfaceAccent(theme, App.Settings.AppearanceMode);
+            var interfaceAccent = Palette.InterfaceAccent(theme, App.Settings);
             var selectionAccent = ColorContrast.Legible(interfaceAccent, new[] { theme.Surface }, 2);
             var selected = Palette.Mix(theme.Surface, selectionAccent, .17);
             var controlFill = Palette.Mix(theme.Surface, theme.Text, .06);
@@ -355,7 +355,7 @@ namespace MouseDock.Views
 
         private void ApplySettingsBackground(ThemePreset theme = null) =>
             PictureBackground.Apply(Root, "", _themeBackground, App.Settings, theme ?? App.Theme,
-                useSettingsImage: Palette.NormalizeThemeMode(App.Settings.AppearanceMode) == "theme");
+                useSettingsImage: Palette.UsesThemeColors(App.Settings));
 
         // ── 交互 ───────────────────────────────────────────────────────────
 
@@ -405,6 +405,8 @@ namespace MouseDock.Views
             try
             {
                 var s = App.Settings;
+                AppearanceSingle.IsChecked = !s.MixAppearanceWithTheme;
+                AppearanceMixed.IsChecked = s.MixAppearanceWithTheme;
                 var mode = Palette.NormalizeThemeMode(s.AppearanceMode);
                 foreach (var choice in ThemeModeChoices.Children.OfType<RadioButton>())
                     choice.IsChecked = Equals(choice.Tag, mode);
@@ -421,6 +423,11 @@ namespace MouseDock.Views
         private void OnThemeModeChanged(object sender, RoutedEventArgs e)
         {
             if (!_loading && sender is RadioButton { Tag: string mode }) App.SetAppearanceMode(mode);
+        }
+
+        private void OnAppearanceMixChanged(object sender, RoutedEventArgs e)
+        {
+            if (!_loading) App.SetAppearanceMix(ReferenceEquals(sender, AppearanceMixed));
         }
 
         private void OnThemeSelected(object sender, SelectionChangedEventArgs e)

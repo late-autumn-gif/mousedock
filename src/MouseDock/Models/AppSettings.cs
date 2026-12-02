@@ -10,6 +10,7 @@ namespace MouseDock.Models
 
         public string ThemeId { get; set; } = "resident";
         public string AppearanceMode { get; set; } = "theme";
+        public bool MixAppearanceWithTheme { get; set; }
 
         // 自定义背景（取主色）与手动覆盖
         public string CustomBackground { get; set; } = ""; // 设置窗口的背景图
@@ -177,6 +178,7 @@ namespace MouseDock.Models
                 LastStartedAppVersion = LastStartedAppVersion,
                 ThemeId = ThemeId,
                 AppearanceMode = AppearanceMode,
+                MixAppearanceWithTheme = MixAppearanceWithTheme,
                 CustomBackground = CustomBackground,
                 CustomSurface = CustomSurface,
                 ThemeColors = new(ThemeColors ?? new()),

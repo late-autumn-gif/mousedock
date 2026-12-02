@@ -76,7 +76,7 @@ namespace MouseDock.Services
         {
             var mode = NormalizeThemeMode(settings.AppearanceMode);
             var theme = AppearanceColors.Apply(ResolvePreset(settings.ThemeId, mode), settings.ThemeColors);
-            if (mode != "theme")
+            if (!UsesThemeColors(settings))
             {
                 bool light = mode == "light";
                 theme.BgTop = theme.BgBottom = light ? Colors.White : Colors.Black;
@@ -94,8 +94,11 @@ namespace MouseDock.Services
             return theme;
         }
 
-        internal static Color InterfaceAccent(ThemePreset theme, string mode) =>
-            NormalizeThemeMode(mode) == "theme" ? theme.Accent : theme.Text;
+        internal static bool UsesThemeColors(AppSettings settings) =>
+            settings.MixAppearanceWithTheme || NormalizeThemeMode(settings.AppearanceMode) == "theme";
+
+        internal static Color InterfaceAccent(ThemePreset theme, AppSettings settings) =>
+            UsesThemeColors(settings) ? theme.Accent : theme.Text;
 
         public static bool TryParseColor(string hex, out Color color)
         {

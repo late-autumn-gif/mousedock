@@ -41,6 +41,18 @@ public partial class App
         mode = Palette.NormalizeThemeMode(mode);
         if (Settings.AppearanceMode == mode) return;
         Settings.AppearanceMode = mode;
+        ApplyAppearanceChange();
+    }
+
+    internal static void SetAppearanceMix(bool mixed)
+    {
+        if (Settings.MixAppearanceWithTheme == mixed) return;
+        Settings.MixAppearanceWithTheme = mixed;
+        ApplyAppearanceChange();
+    }
+
+    private static void ApplyAppearanceChange()
+    {
         RefreshTheme();
         SettingsView?.SyncThemeOptions();
         SaveSettings();

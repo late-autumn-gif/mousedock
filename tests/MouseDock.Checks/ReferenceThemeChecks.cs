@@ -69,6 +69,17 @@ internal static class ReferenceThemeChecks
             var night = Palette.ResolveTheme(new AppSettings { ThemeId = preset.Id, AppearanceMode = "dark" });
             var day = Palette.ResolveTheme(new AppSettings { ThemeId = preset.Id, AppearanceMode = "light" });
             var defaultTheme = Palette.ResolveTheme(new AppSettings { ThemeId = preset.Id, AppearanceMode = "theme" });
+            foreach (var (mode, variant) in new[] { ("light", light), ("dark", dark) })
+            {
+                var mixed = new AppSettings { ThemeId = preset.Id, AppearanceMode = mode, MixAppearanceWithTheme = true };
+                var resolved = Palette.ResolveTheme(mixed);
+                Require(resolved.IsLight == variant.IsLight && resolved.BgTop == variant.BgTop &&
+                    resolved.Surface == variant.Surface && Palette.InterfaceAccent(resolved, mixed) == variant.Accent,
+                    $"The {preset.Id} mixed mode lost its {mode} variant.");
+                Require(new[] { resolved.BgTop, resolved.BgBottom, resolved.Surface }.All(surface =>
+                    ColorContrast.Ratio(resolved.Text, surface) >= 4.5 && ColorContrast.Ratio(resolved.TextDim, surface) >= 4.5),
+                    $"The {preset.Id} mixed mode has low contrast on {mode} surfaces.");
+            }
             Require(night.BgTop == Colors.Black && night.BgBottom == Colors.Black && night.Surface == ThemePreset.C("#191919") &&
                 night.Accent == dark.Accent && day.BgTop == Colors.White && day.BgBottom == Colors.White &&
                 day.Surface == ThemePreset.C("#F3F3F3") &&
@@ -114,6 +125,26 @@ internal static class ReferenceThemeChecks
         Require(App.Theme.IsLight && Choice("light").IsChecked == true && saved.ThemeId == "amber" &&
             saved.AppearanceMode == "light" && saved.ThemeColors["accent"] == "#289A88",
             "The tray selection lost the current preset or custom colors.");
+
+        var single = (RadioButton)window.FindName("AppearanceSingle");
+        var mixedControl = (RadioButton)window.FindName("AppearanceMixed");
+        Require(single.IsChecked == true, "Legacy preferences must start with the existing monochrome modes.");
+        mixedControl.IsChecked = true;
+        Require(App.Theme.BgTop == Palette.ResolvePreset("amber", "light").BgTop &&
+            SettingsStore.Load().Clone().MixAppearanceWithTheme && Choice("light").IsChecked == true,
+            "Mixing while in daytime did not retain the daytime choice and persist.");
+        Capture("mixed-day");
+        Choice("dark").IsChecked = true;
+        Require(App.Theme.BgTop == Palette.ResolvePreset("amber", "dark").BgTop &&
+            mixedControl.IsChecked == true && !App.Theme.IsLight, "Mixed nights did not keep the thematic dark palette.");
+        Capture("mixed-night");
+        Choice("theme").IsChecked = true;
+        Require(App.Theme.BgTop == Palette.ResolvePreset("amber", "theme").BgTop &&
+            mixedControl.IsChecked == true, "Default did not retain the theme's native palette.");
+        Choice("dark").IsChecked = true;
+        single.IsChecked = true;
+        Require(App.Theme.BgTop == Colors.Black && !SettingsStore.Load().MixAppearanceWithTheme &&
+            Choice("dark").IsChecked == true, "Returning to monochrome did not keep the nighttime choice.");
 
         void Capture(string mode)
         {

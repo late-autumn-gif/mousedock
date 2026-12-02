@@ -59,7 +59,7 @@ internal sealed class TrayMenuRenderer : Forms.ToolStripProfessionalRenderer
     {
         this.menu = menu;
         this.theme = theme;
-        interfaceAccent = Palette.InterfaceAccent(theme, App.Settings.AppearanceMode);
+        interfaceAccent = Palette.InterfaceAccent(theme, App.Settings);
         checkColor = ThemeTable.C(ColorContrast.Legible(interfaceAccent, new[] { theme.Surface }, 3));
         RoundedEdges = false;
         menu.VisibleChanged += OnVisibilityChanged;

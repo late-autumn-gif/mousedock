@@ -329,15 +329,26 @@
                     <TextBlock Text="MouseDock / 设置" FontSize="15" FontWeight="SemiBold" />
                     <TextBlock x:Name="VersionText" FontSize="10.5" Foreground="{DynamicResource QuietTextBrush}" VerticalAlignment="Bottom" Margin="0,0,0,2" />
                 </StackPanel>
-                <Border HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,40,0"
-                        CornerRadius="10" Padding="2" Background="{DynamicResource ControlFillBrush}">
-                    <c:FluidSelectionGrid x:Name="ThemeModeChoices" Width="228" Columns="3" Fill="{DynamicResource ThemeChoiceBrush}"
-                                          AutomationProperties.Name="外观模式">
-                        <RadioButton GroupName="ThemeMode" Tag="light" Content="日间" Style="{StaticResource FluidChoice}" Checked="OnThemeModeChanged"/>
-                        <RadioButton GroupName="ThemeMode" Tag="theme" Content="默认" Style="{StaticResource FluidChoice}" Checked="OnThemeModeChanged" ToolTip="跟随主题"/>
-                        <RadioButton GroupName="ThemeMode" Tag="dark" Content="夜间" Style="{StaticResource FluidChoice}" Checked="OnThemeModeChanged"/>
-                    </c:FluidSelectionGrid>
-                </Border>
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,40,0">
+                    <Border CornerRadius="10" Padding="2" Margin="0,0,5,0" Background="{DynamicResource ControlFillBrush}">
+                        <c:FluidSelectionGrid Width="104" Columns="2" Fill="{DynamicResource ThemeChoiceBrush}"
+                                              AutomationProperties.Name="主题配色方式">
+                            <RadioButton x:Name="AppearanceSingle" GroupName="AppearanceMix" Content="单色" Style="{StaticResource FluidChoice}"
+                                         Checked="OnAppearanceMixChanged" ToolTip="日间与夜间使用中性色，默认沿用主题"/>
+                            <RadioButton x:Name="AppearanceMixed" GroupName="AppearanceMix" Content="混合" Style="{StaticResource FluidChoice}"
+                                         Checked="OnAppearanceMixChanged" ToolTip="日间或夜间与所选主题配色同时生效"/>
+                        </c:FluidSelectionGrid>
+                    </Border>
+                    <Border
+                            CornerRadius="10" Padding="2" Background="{DynamicResource ControlFillBrush}">
+                        <c:FluidSelectionGrid x:Name="ThemeModeChoices" Width="228" Columns="3" Fill="{DynamicResource ThemeChoiceBrush}"
+                                              AutomationProperties.Name="外观模式">
+                            <RadioButton GroupName="ThemeMode" Tag="light" Content="日间" Style="{StaticResource FluidChoice}" Checked="OnThemeModeChanged"/>
+                            <RadioButton GroupName="ThemeMode" Tag="theme" Content="默认" Style="{StaticResource FluidChoice}" Checked="OnThemeModeChanged" ToolTip="跟随主题"/>
+                            <RadioButton GroupName="ThemeMode" Tag="dark" Content="夜间" Style="{StaticResource FluidChoice}" Checked="OnThemeModeChanged"/>
+                        </c:FluidSelectionGrid>
+                    </Border>
+                </StackPanel>
                 <Button x:Name="CloseButton" HorizontalAlignment="Right" Width="30" Height="28" Style="{StaticResource GhostButton}" Padding="0" Click="OnCloseButtonClick" AutomationProperties.Name="关闭设置">
                     <TextBlock Text="&#xE711;" FontFamily="Segoe MDL2 Assets" FontSize="11" HorizontalAlignment="Center" VerticalAlignment="Center" Opacity="0.8" />
                 </Button>
