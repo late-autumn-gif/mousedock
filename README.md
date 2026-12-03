@@ -4,7 +4,7 @@
 
 > [耳机分类与音频控制](docs/HEADSET-AUDIO.md)支持所选耳机音量和对应麦克风静音／恢复，入口在托盘和电量窗的右键菜单。
 
-> v1.2.4 加入[桌宠表情与动作](docs/DESKTOP-PET.md)、壁纸播放恢复和设备协议更新。设备识别与验证状态见[设备协议清单](docs/MouseDock设备协议清单.md)。
+> [v1.2.9 更新公告](https://github.com/late-autumn-gif/mousedock/releases/tag/v1.2.9) · [桌宠表情与动作](docs/DESKTOP-PET.md) · [设备协议清单](docs/MouseDock设备协议清单.md)。
 
 # MouseDock
 
@@ -21,18 +21,28 @@
 > Windows 桌面外设电量面板 —— 2.4G / 蓝牙 / 有线自动识别，电量实时刷新。
 > 仅检查更新时联网，不上传、无遥测；读不到电量就显示 `—`，绝不编数字。
 
-<p align="center">
-  <img src="docs/screenshots/dock.png" width="420" alt="卡片面板" />
-  <img src="docs/screenshots/mini.png" width="180" alt="迷你视图" />
-</p>
+## 界面预览
 
-<p align="center">
-  <img src="docs/screenshots/settings.png" width="300" alt="设置面板" />
-</p>
+<table>
+  <tr>
+    <th scope="col">卡片窗</th>
+    <th scope="col">设置</th>
+  </tr>
+  <tr>
+    <td align="center" valign="top"><img src="docs/screenshots/dock.png" width="252" alt="卡片窗，含设备电量、DPI 与耳机播放切换" /></td>
+    <td align="center" valign="top"><img src="docs/screenshots/settings.png" width="440" alt="v1.2.9 设置的显示与样式页面" /></td>
+  </tr>
+  <tr>
+    <th scope="col">迷你窗</th>
+    <th scope="col">桌宠</th>
+  </tr>
+  <tr>
+    <td align="center" valign="top"><img src="docs/screenshots/mini.png" width="215" alt="迷你窗中的三台设备电量" /></td>
+    <td align="center" valign="top"><img src="docs/screenshots/desktop-pet.png" width="360" alt="蜡笔小新桌宠在键盘前，旁边是外设电量卡片" /></td>
+  </tr>
+</table>
 
-<p align="center">
-  <img src="docs/screenshots/icon-character.png" width="110" alt="悬浮图标 · 角色" />
-</p>
+以上为 v1.2.9 实际界面，设备读数为演示数据。
 
 ## 特性
 
@@ -56,7 +66,7 @@
 - 「设置 → 电量与提醒 → 低电量颜色」统一调整各电量组件的低电量颜色。
 - 「设置 → 外观 → 按界面自定义 → 充电颜色」统一调整各电量组件的充电指示颜色，支持恢复默认。
 - 卡片窗右上角或其他电量窗右键的「刷新设备」重新扫描已连接的外设，并沿用已有的设备显示选择。「设置 → 显示与样式 → 电量环样式」可切换连续圆环和三段电量弧。
-- 右键菜单的音频切换列出 Windows 当前可用的输入和输出，并标明当前默认项。选择设备会更新 Windows 普通默认通道，单独设置的通信通道和应用音频偏好继续由 Windows 管理。
+- 卡片窗在耳机框下方显示「扬声器／耳机」滑块和当前默认播放设备。扬声器档选择已识别的内建扬声器，有唯一配对的麦克风时会一并切换。
 - **悬浮图标形态**：外壳可选圆角 / 圆形 / 方形 / 胶囊，内容可选照片、角色动画、经典电池、极简、多设备
 - **普通窗口层级**：不置顶、不抢焦点，其它窗口可以正常盖住它；268×159 起，占桌面很小一块
 
