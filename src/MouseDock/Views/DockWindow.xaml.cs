@@ -374,7 +374,7 @@ namespace MouseDock.Views
             _cardPointerDevice = null;
             for (var node = source; node != null; node = VisualTreeHelper.GetParent(node))
             {
-                if (node is System.Windows.Controls.Primitives.ButtonBase || node is TextBox ||
+                if (node is System.Windows.Controls.Primitives.ButtonBase or FluidSelectionGrid { DragThumb: true } || node is TextBox ||
                     node is System.Windows.Controls.Primitives.Selector || node is System.Windows.Controls.Primitives.ScrollBar)
                     return false;
                 if (node is FrameworkElement { DataContext: DeviceInfo device }) _cardPointerDevice = device;

@@ -3,6 +3,7 @@ using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
+using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
 using MouseDock.Services;
@@ -46,6 +47,13 @@ internal sealed class FluidSelectionGrid : UniformGrid
     }
 
     public bool GlassHighlight { get; set; }
+    public bool DragThumb { get; set; }
+
+    private Point? dragStart;
+    private Rect dragOrigin;
+    private Rect draggedThumb = Rect.Empty;
+    private bool dragMoved;
+    internal Rect DisplayedThumb => dragStart != null ? draggedThumb : (Rect)GetValue(HighlightProperty);
 
     private RadioButton glassChoice;
     private RadioButton previousGlassChoice;
@@ -76,6 +84,108 @@ internal sealed class FluidSelectionGrid : UniformGrid
             return;
         }
         UpdateHighlight();
+    }
+
+    protected override void OnPreviewMouseLeftButtonDown(MouseButtonEventArgs e)
+    {
+        base.OnPreviewMouseLeftButtonDown(e);
+        if (!BeginThumbDrag(e.GetPosition(this))) return;
+        if (CaptureMouse())
+        {
+            selection?.Focus();
+            e.Handled = true;
+        }
+        else CancelThumbDrag();
+    }
+
+    protected override void OnPreviewMouseMove(MouseEventArgs e)
+    {
+        base.OnPreviewMouseMove(e);
+        if (dragStart == null || !IsMouseCaptured) return;
+        MoveThumbDrag(e.GetPosition(this));
+        e.Handled = true;
+    }
+
+    protected override void OnPreviewMouseLeftButtonUp(MouseButtonEventArgs e)
+    {
+        base.OnPreviewMouseLeftButtonUp(e);
+        if (dragStart == null || !IsMouseCaptured) return;
+        EndThumbDrag(e.GetPosition(this));
+        if (IsMouseCaptured) ReleaseMouseCapture();
+        e.Handled = true;
+    }
+
+    protected override void OnLostMouseCapture(MouseEventArgs e)
+    {
+        base.OnLostMouseCapture(e);
+        if (!IsMouseCaptured) CancelThumbDrag();
+    }
+
+    protected override void OnPreviewKeyDown(KeyEventArgs e)
+    {
+        base.OnPreviewKeyDown(e);
+        if (dragStart == null || e.Key != Key.Escape) return;
+        CancelThumbDrag();
+        if (IsMouseCaptured) ReleaseMouseCapture();
+        e.Handled = true;
+    }
+
+    private bool BeginThumbDrag(Point pointer)
+    {
+        if (!DragThumb || !IsEnabled || selection is not ButtonBase) return false;
+        var visibleThumb = (Rect)GetValue(HighlightProperty);
+        if (visibleThumb.IsEmpty || !visibleThumb.Contains(pointer)) return false;
+        dragStart = pointer;
+        dragOrigin = visibleThumb;
+        draggedThumb = visibleThumb;
+        dragMoved = false;
+        return true;
+    }
+
+    private void MoveThumbDrag(Point pointer)
+    {
+        if (dragStart is not Point start) return;
+        double dx = pointer.X - start.X;
+        if (!dragMoved && Math.Abs(dx) < SystemParameters.MinimumHorizontalDragDistance) return;
+        dragMoved = true;
+        draggedThumb = dragOrigin;
+        draggedThumb.X = Math.Clamp(dragOrigin.X + dx, 1, Math.Max(1, ActualWidth - dragOrigin.Width - 1));
+        InvalidateVisual();
+    }
+
+    private void EndThumbDrag(Point pointer)
+    {
+        MoveThumbDrag(pointer);
+        var position = draggedThumb;
+        bool moved = dragMoved;
+        CancelThumbDrag();
+        if (!moved || position.IsEmpty) return;
+        var center = new Point(position.X + position.Width / 2, position.Y + position.Height / 2);
+        var closest = Children.OfType<ButtonBase>().Where(button => button.IsEnabled && button.IsVisible)
+            .MinBy(button => Math.Abs(button.TranslatePoint(new Point(button.ActualWidth / 2, 0), this).X - center.X));
+        if (closest == null || ReferenceEquals(closest, selection)) return;
+
+        if (closest is RadioButton radio)
+        {
+            // 从松手位置继续完成剩余短距离的吸附。
+            BeginAnimation(HighlightProperty, null);
+            SetValue(HighlightProperty, position);
+            radio.SetCurrentValue(ToggleButton.IsCheckedProperty, true);
+        }
+        else
+        {
+            // 音频按钮会在两个端点确认后更新选中位置。
+            closest.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent, closest));
+        }
+    }
+
+    private void CancelThumbDrag()
+    {
+        if (dragStart == null) return;
+        dragStart = null;
+        draggedThumb = Rect.Empty;
+        dragMoved = false;
+        InvalidateVisual();
     }
 
     protected override Size MeasureOverride(Size availableSize)
@@ -168,7 +278,7 @@ internal sealed class FluidSelectionGrid : UniformGrid
                 drawing.DrawRoundedRectangle(TileBrush, null, tile, 10, 10);
             }
         }
-        var selectionBounds = (Rect)GetValue(HighlightProperty);
+        var selectionBounds = DisplayedThumb;
         if (selectionBounds.IsEmpty) return;
         if (GlassHighlight && !SystemParameters.HighContrast && Fill is SolidColorBrush fill)
         {
@@ -205,7 +315,7 @@ internal sealed class FluidSelectionGrid : UniformGrid
         if (choice.TryFindResource("AppearanceGlyph") is Geometry glyph && !glyph.Bounds.IsEmpty)
         {
             bool pixelGlyph = choice.Tag is "dark" or "light";
-            double scale = (pixelGlyph ? 21 : 15) / Math.Max(glyph.Bounds.Width, glyph.Bounds.Height);
+            double scale = (pixelGlyph ? 15 : 12) / Math.Max(glyph.Bounds.Width, glyph.Bounds.Height);
             double x = center.X - (glyph.Bounds.X + glyph.Bounds.Width / 2) * scale;
             double y = center.Y - (glyph.Bounds.Y + glyph.Bounds.Height / 2) * scale;
             drawing.PushTransform(new MatrixTransform(scale, 0, 0, scale, x, y));

@@ -1290,7 +1290,7 @@ namespace MouseDock.Views
         {
             while (node != null)
             {
-                if (node is System.Windows.Controls.Primitives.ButtonBase ||
+                if (node is System.Windows.Controls.Primitives.ButtonBase or FluidSelectionGrid { DragThumb: true } ||
                     node is Slider || node is TextBox || node is ListBox || node is ListBoxItem ||
                     node is CheckBox || node is System.Windows.Controls.Primitives.ScrollBar ||
                     node is System.Windows.Controls.Primitives.Thumb)

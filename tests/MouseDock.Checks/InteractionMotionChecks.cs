@@ -1,4 +1,5 @@
 using System.Reflection;
+using System.Runtime.InteropServices;
 using System.Threading;
 using System.Windows;
 using System.Windows.Controls;
@@ -11,6 +12,118 @@ using MouseDock.Views;
 
 internal static class InteractionMotionChecks
 {
+    internal static void DragSliders()
+    {
+        using var fixture = new AppearanceFixture();
+        var pointer = System.Windows.Forms.Cursor.Position;
+        var window = new SettingsWindow { Left = 40, Top = 30, Topmost = true, ShowInTaskbar = false };
+        fixture.Set("SettingsView", window);
+        bool isDown = false;
+        try
+        {
+            window.Show();
+            window.SelectSection("appearance");
+            TaskbarEmbeddingChecks.Pump(370);
+
+            var single = (RadioButton)window.FindName("AppearanceSingle");
+            var mix = (FluidSelectionGrid)single.Parent;
+            var mode = (FluidSelectionGrid)window.FindName("ThemeModeChoices");
+            var day = mode.Children.OfType<RadioButton>().Single(choice => Equals(choice.Tag, "light"));
+            var night = mode.Children.OfType<RadioButton>().Single(choice => Equals(choice.Tag, "dark"));
+            Require(mix.ActualWidth == 56 && mode.ActualWidth == 84, "The appearance tracks were not reduced.");
+            Require(single.IsChecked == true && !fixture.Settings.MixAppearanceWithTheme, "Unexpected initial mix.");
+
+            Drag(mix, mix.ActualWidth * .75, () => !fixture.Settings.MixAppearanceWithTheme);
+            Require(fixture.Settings.MixAppearanceWithTheme, "Releasing the two-stop track did not commit.");
+            Click(day);
+            Require(fixture.Settings.AppearanceMode == "light", "An inactive stop did not respond to a click.");
+            Drag(mode, mode.ActualWidth * .5, () => day.IsChecked == true);
+            Require(fixture.Settings.AppearanceMode == "theme", "Releasing at the middle did not select Default.");
+            Drag(mode, mode.ActualWidth + 20, () => fixture.Settings.AppearanceMode == "theme");
+            Require(night.IsChecked == true && fixture.Settings.AppearanceMode == "dark",
+                "The captured pointer did not select Night when released outside the track.");
+
+            var buttons = new FluidSelectionGrid { DragThumb = true, Columns = 2, Width = 174, Height = 24, Fill = Brushes.CadetBlue };
+            var speaker = new Button { Content = "扬声器" };
+            var headset = new Button { Content = "耳机" };
+            buttons.Children.Add(speaker);
+            buttons.Children.Add(headset);
+            int clicks = 0;
+            headset.Click += (_, _) => clicks++;
+            var audioWindow = new Window { Content = buttons, Width = 270, Height = 135, Left = 80, Top = 100,
+                Topmost = true, ShowInTaskbar = false };
+            try
+            {
+                audioWindow.Show();
+                buttons.Select(speaker);
+                TaskbarEmbeddingChecks.Pump(180);
+                double confirmedX = buttons.DisplayedThumb.X;
+                Drag(buttons, buttons.ActualWidth * .75, () => clicks == 0);
+                Require(clicks == 1 && buttons.DisplayedThumb.X == confirmedX,
+                    "Dragging should request the audio target once and wait for confirmation.");
+                buttons.Select(headset);
+                TaskbarEmbeddingChecks.Pump(330);
+                Require(buttons.DisplayedThumb.X > confirmedX, "Confirming the audio target did not move the slider.");
+            }
+            finally { audioWindow.Close(); }
+        }
+        finally
+        {
+            if (isDown) mouse_event(0x04, 0, 0, 0, UIntPtr.Zero);
+            window.Close();
+            System.Windows.Forms.Cursor.Position = pointer;
+        }
+
+        void Drag(FluidSelectionGrid track, double end, Func<bool> unchanged)
+        {
+            Rect start = track.DisplayedThumb;
+            double x = start.X + start.Width / 2;
+            double y = start.Y + start.Height / 2;
+            Move(track, x, y);
+            Press();
+            Require(track.IsMouseCaptured, "The thumb did not capture the held pointer.");
+            Move(track, (x + end) / 2, y);
+            Require(track.DisplayedThumb.X > start.X + 5 && unchanged(),
+                "The thumb did not follow the pointer, or the selection committed before release.");
+            Move(track, end, y);
+            Release();
+            Require(!track.IsMouseCaptured, "The slider retained capture after release.");
+            TaskbarEmbeddingChecks.Pump(330);
+        }
+
+        void Click(FrameworkElement item)
+        {
+            Move(item, item.ActualWidth / 2, item.ActualHeight / 2);
+            Press();
+            Release();
+            TaskbarEmbeddingChecks.Pump(330);
+        }
+
+        static void Move(FrameworkElement element, double x, double y)
+        {
+            var point = element.PointToScreen(new Point(x, y));
+            System.Windows.Forms.Cursor.Position = new System.Drawing.Point((int)point.X, (int)point.Y);
+            TaskbarEmbeddingChecks.Pump(70);
+        }
+
+        void Press()
+        {
+            mouse_event(0x02, 0, 0, 0, UIntPtr.Zero);
+            isDown = true;
+            TaskbarEmbeddingChecks.Pump(70);
+        }
+
+        void Release()
+        {
+            mouse_event(0x04, 0, 0, 0, UIntPtr.Zero);
+            isDown = false;
+            TaskbarEmbeddingChecks.Pump(70);
+        }
+    }
+
+    [DllImport("user32.dll")]
+    private static extern void mouse_event(uint flags, uint dx, uint dy, uint data, UIntPtr extra);
+
     internal static void SelectionAndTilt()
     {
         var grid = new FluidSelectionGrid { Width = 240, Height = 36, Columns = 3, Fill = Brushes.CadetBlue };
