@@ -117,6 +117,7 @@ internal sealed class TrayMenuRenderer : Forms.ToolStripProfessionalRenderer
     }
 
     private int CornerRadius => (int)Math.Round(14 * menu.DeviceDpi / 96d);
+    private int PlateInset => (int)Math.Round(6 * menu.DeviceDpi / 96d);
 
     private void UpdateOutline(object sender, EventArgs e)
     {
@@ -271,8 +272,8 @@ internal sealed class TrayMenuRenderer : Forms.ToolStripProfessionalRenderer
 
     private RectangleF ItemPlate(Forms.ToolStripItem item)
     {
-        float inset = 12f * menu.DeviceDpi / 96f;
-        return new RectangleF(inset, item.Bounds.Top + 1, Math.Max(1, menu.Width - inset * 2), Math.Max(1, item.Height - 2));
+        int inset = PlateInset;
+        return new RectangleF(inset, item.Bounds.Top + 1, Math.Max(1, menu.ClientSize.Width - inset * 2), Math.Max(1, item.Height - 2));
     }
 
     private RectangleF HighlightAt()
@@ -325,7 +326,7 @@ internal sealed class TrayMenuRenderer : Forms.ToolStripProfessionalRenderer
     protected override void OnRenderMenuItemBackground(Forms.ToolStripItemRenderEventArgs e)
     {
         if (!e.Item.Enabled || (!e.Item.Pressed && !(e.Item.Selected && Wpf.SystemParameters.HighContrast))) return;
-        int inset = (int)Math.Round(12 * menu.DeviceDpi / 96d);
+        int inset = PlateInset;
         int left = Math.Max(0, inset - e.Item.Bounds.Left);
         int right = Math.Min(e.Item.Width, menu.ClientSize.Width - inset - e.Item.Bounds.Left);
         int height = e.Item.Height - 2;

@@ -116,6 +116,7 @@ internal static class Program
             ("Tray hover respects delay manual ownership menus and cancellation", TrayInteractionChecks.Hover),
             ("Tray menu retains commands submenus state and theme colors", TrayInteractionChecks.Menu),
             ("Tray menu local hover keeps the popup and unrelated rows steady", TrayInteractionChecks.LocalMenuTilt),
+            ("Tray menu light hover reaches both gutters", TrayInteractionChecks.LightMenuTilt),
             ("Interaction motion moves selection and card content", InteractionMotionChecks.SelectionAndTilt),
             ("Appearance and audio sliders follow held pointer and commit on release", InteractionMotionChecks.DragSliders),
             ("Settings hover lifts only the local tile", InteractionMotionChecks.SettingsLocalHover),

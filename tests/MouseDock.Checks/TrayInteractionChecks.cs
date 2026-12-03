@@ -132,10 +132,14 @@ internal static class TrayInteractionChecks
         }
     }
 
-    internal static void LocalMenuTilt()
+    internal static void LocalMenuTilt() => LocalMenuTilt("dark");
+
+    internal static void LightMenuTilt() => LocalMenuTilt("light");
+
+    private static void LocalMenuTilt(string appearanceMode)
     {
         using var fixture = new AppearanceFixture();
-        fixture.Settings.AppearanceMode = "dark";
+        fixture.Settings.AppearanceMode = appearanceMode;
         fixture.Set("Theme", MouseDock.Services.Palette.ResolveTheme(fixture.Settings));
         var settings = new MouseDock.Views.SettingsWindow
         {
@@ -145,7 +149,7 @@ internal static class TrayInteractionChecks
         var originalPointer = Forms.Cursor.Position;
         var create = typeof(MouseDock.App).GetMethod("CreateTrayMenu", BindingFlags.Static | BindingFlags.NonPublic)!;
         using var menu = (Forms.ContextMenuStrip)create.Invoke(null, [null])!;
-        const string output = "artifacts/tray-local";
+        string output = $"artifacts/tray-local-{appearanceMode}";
         System.IO.Directory.CreateDirectory(output);
         try
         {
@@ -175,6 +179,17 @@ internal static class TrayInteractionChecks
                 changed++;
             }
             Require(changed > 150, "The hovered menu row did not repaint.");
+            if (!System.Windows.SystemParameters.HighContrast)
+            {
+                int nearEdge = (int)Math.Round(9 * menu.DeviceDpi / 96d);
+                int rowCenter = scan.Bounds.Top + scan.Height / 2;
+                int rightEdge = hover.Width - 1 - nearEdge;
+                Require(hover.GetPixel(nearEdge, rowCenter) != idle.GetPixel(nearEdge, rowCenter) &&
+                    hover.GetPixel(rightEdge, rowCenter) != idle.GetPixel(rightEdge, rowCenter) &&
+                    hover.GetPixel(1, rowCenter) == idle.GetPixel(1, rowCenter) &&
+                    hover.GetPixel(hover.Width - 2, rowCenter) == idle.GetPixel(hover.Width - 2, rowCenter),
+                    "The row highlight must reach both gutters while keeping the popup rim intact.");
+            }
             hover.Save(output + "/menu-hover.png");
 
             var surfaceMenu = menu.Items.OfType<MouseDock.Services.TraySurfaceMenu>().Single();
@@ -226,6 +241,12 @@ internal static class TrayInteractionChecks
                 $"owns={ReferenceEquals(renderer.GetType().GetField("menu", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(renderer), appearance.DropDown)}");
             using var submenu = Capture(appearance.DropDown);
             submenu.Save(output + "/submenu-hover.png");
+            appearance.HideDropDown();
+            var exit = menu.Items.OfType<Forms.ToolStripMenuItem>().Last();
+            Move(menu, exit.Bounds, 52);
+            TaskbarEmbeddingChecks.Pump(260);
+            using var exitHover = Capture(menu);
+            exitHover.Save(output + "/exit-hover.png");
         }
         finally
         {
