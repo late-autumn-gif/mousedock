@@ -5,7 +5,6 @@ using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
-using System.Windows.Documents;
 using System.Windows.Data;
 using System.Windows.Input;
 using System.Windows.Media;
@@ -35,8 +34,6 @@ namespace MouseDock.Views
             nameof(TrackBrush), typeof(Brush), typeof(DockWindow),
             new PropertyMetadata(new SolidColorBrush(Color.FromArgb(0x1A, 255, 255, 255))));
 
-        public static readonly DependencyProperty AudioSelectionBrushProperty = DependencyProperty.Register(
-            nameof(AudioSelectionBrush), typeof(Brush), typeof(DockWindow), new PropertyMetadata(Brushes.Transparent));
         public static readonly DependencyProperty LowBatteryThresholdProperty = DependencyProperty.Register(
             nameof(LowBatteryThreshold), typeof(int), typeof(DockWindow), new PropertyMetadata(20));
 
@@ -44,7 +41,6 @@ namespace MouseDock.Views
         public Color Accent2Color { get => (Color)GetValue(Accent2ColorProperty); set => SetValue(Accent2ColorProperty, value); }
         public Brush GlyphBrush { get => (Brush)GetValue(GlyphBrushProperty); set => SetValue(GlyphBrushProperty, value); }
         public Brush TrackBrush { get => (Brush)GetValue(TrackBrushProperty); set => SetValue(TrackBrushProperty, value); }
-        public Brush AudioSelectionBrush { get => (Brush)GetValue(AudioSelectionBrushProperty); set => SetValue(AudioSelectionBrushProperty, value); }
         public int LowBatteryThreshold { get => (int)GetValue(LowBatteryThresholdProperty); set => SetValue(LowBatteryThresholdProperty, value); }
 
         public DockWindow() : this(new WallpaperEngineSource().ReadAsync) { }
@@ -55,6 +51,7 @@ namespace MouseDock.Views
             _readAudioOutput = readAudioOutput ?? ReadAudioOutput;
             InitializeComponent();
             _themeBackground = Root.Background;
+            ApplyReadability(App.Theme);
             InitializeWallpaper(readWallpaper);
             InitializeCardResize();
             LowBatteryThreshold = App.Settings.LowBatteryWarn;
@@ -65,7 +62,6 @@ namespace MouseDock.Views
             RefreshDevices();
             Loaded += OnLoaded;
             Activated += (_, _) => QueueAudioSelectionRefresh();
-            PreviewKeyDown += OnDockKeyDown;
             UpdateLayout();
         }
 
@@ -149,10 +145,16 @@ namespace MouseDock.Views
 
         private void OnLoaded(object sender, RoutedEventArgs e)
         {
-            var fade = new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(220)) { EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut } };
             var slide = new DoubleAnimation(8, 0, TimeSpan.FromMilliseconds(260)) { EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut } };
-            Root.BeginAnimation(OpacityProperty, fade);
             RootTranslate.BeginAnimation(TranslateTransform.YProperty, slide);
+        }
+
+        private double _backgroundOpacity = 1;
+
+        internal void ApplyBackgroundOpacity(double opacity)
+        {
+            _backgroundOpacity = opacity;
+            PictureBackground.SetOpacity(Root, opacity);
         }
 
         /// <summary>设置窗口背景图；空路径回到预设外观。</summary>
@@ -160,6 +162,7 @@ namespace MouseDock.Views
         {
             ApplyTheme(App.Theme, false);
             PictureBackground.Apply(Root, path, _themeBackground, App.Settings, App.Theme);
+            PictureBackground.SetOpacity(Root, _backgroundOpacity);
             UpdateWallpaperActivation();
             if (_bareDensity) ApplyBareBackground();
             else PaintWallpaper();
@@ -203,25 +206,17 @@ namespace MouseDock.Views
             var brush = new SolidColorBrush(App.Theme.Surface);
             PictureBackground.SetWallpaper(Root, null, surfaceOverride: brush);
             Root.Background = brush;
+            PictureBackground.SetOpacity(Root, _backgroundOpacity);
         }
 
         public void ApplyTheme(ThemePreset theme, bool animate)
         {
-            var text = new SolidColorBrush(theme.Text);
-            text.Freeze();
-            Foreground = text;
+            ApplyReadability(theme);
             LowBatteryThreshold = App.Settings.LowBatteryWarn;
-            TextElement.SetForeground(Root, text);
-
-            GlyphBrush = new SolidColorBrush(Palette.Mix(theme.Text, theme.Accent, 0.35));
-            GlyphBrush.Freeze();
             AccentColor = theme.Accent;
             Accent2Color = theme.Accent2;
             Root.BorderBrush = new SolidColorBrush(theme.Border.A == 0 ? Palette.Mix(theme.Surface, theme.Text, .15) : theme.Border);
             ThemeNameText.Text = theme.Name;
-            ThemeNameText.Foreground = new SolidColorBrush(theme.TextDim);
-            FooterText.Foreground = new SolidColorBrush(theme.TextDim);
-            SourceText.Foreground = new SolidColorBrush(theme.TextDim);
 
             var accentBrush = new SolidColorBrush(theme.Accent);
             accentBrush.Freeze();
@@ -229,12 +224,6 @@ namespace MouseDock.Views
 
             RootShadow.Color = theme.IsLight ? Color.FromRgb(0x8B, 0x93, 0xA6) : Colors.Black;
             RootShadow.Opacity = theme.IsLight ? 0.18 : 0.45;
-
-            TrackBrush = new SolidColorBrush(theme.IsLight
-                ? Color.FromArgb(0x22, 0, 0, 0)
-                : Color.FromArgb(0x1A, 255, 255, 255));
-
-            AudioSelectionBrush = new SolidColorBrush(Palette.Mix(theme.Surface, theme.Accent, theme.IsLight ? .30 : .40));
 
             var dim = theme.IsLight ? Color.FromArgb(0x14, 0, 0, 0) : Color.FromArgb(0x12, 255, 255, 255);
             SourceChip.Background = new SolidColorBrush(dim);
@@ -309,8 +298,6 @@ namespace MouseDock.Views
             if (DeviceList.ItemsSource == null) DeviceList.ItemsSource = App.Battery.VisibleDevices;
             string label = App.Battery.Source?.Label ?? "自动检测";
             int displayed = App.Battery.VisibleDevices.Count;
-            if (DetailPanel.DataContext is DeviceInfo target && !App.Battery.VisibleDevices.Contains(target))
-                DetailPanel.Visibility = Visibility.Collapsed;
             FooterText.Text = _refreshBusy ? "正在扫描已连接的设备…" : $"{displayed} 台设备 · 右键切换样式";
             PinButton.ToolTip = App.Settings.AlwaysOnTop ? "取消始终置顶" : "始终置顶";
             PinButton.Background = App.Settings.AlwaysOnTop ? TrackBrush : Brushes.Transparent;
@@ -360,85 +347,39 @@ namespace MouseDock.Views
 
         private void OnSettingsClick(object sender, RoutedEventArgs e) => App.ShowSettings(this);
         private void OnHideClick(object sender, RoutedEventArgs e) => Hide();
-        private void OnCloseDetailClick(object sender, RoutedEventArgs e) => DetailPanel.Visibility = Visibility.Collapsed;
-        private void OnDeviceManagementClick(object sender, RoutedEventArgs e)
+        internal bool CanDragCardFrom(DependencyObject source)
         {
-            App.ShowSettings(this);
-            App.SettingsView.SelectSection("devices");
-        }
-        private void OnDockKeyDown(object sender, KeyEventArgs e)
-        {
-            if (Mouse.Captured is FluidSelectionGrid { DragThumb: true }) return;
-            if (e.Key == Key.Escape) { DetailPanel.Visibility = Visibility.Collapsed; e.Handled = true; }
-        }
-        private Point? _cardPointerStart;
-        private DeviceInfo _cardPointerDevice;
-
-        internal bool BeginCardGesture(DependencyObject source, Point point)
-        {
-            _cardPointerStart = null;
-            _cardPointerDevice = null;
             for (var node = source; node != null; node = VisualTreeHelper.GetParent(node))
             {
-                if (node is System.Windows.Controls.Primitives.ButtonBase or FluidSelectionGrid { DragThumb: true } || node is TextBox ||
-                    node is System.Windows.Controls.Primitives.Selector || node is System.Windows.Controls.Primitives.ScrollBar)
+                if (node is System.Windows.Controls.Primitives.ButtonBase or FluidSelectionGrid { DragThumb: true } or TextBox or
+                    System.Windows.Controls.Primitives.Selector or System.Windows.Controls.Primitives.ScrollBar)
                     return false;
-                if (node is FrameworkElement { DataContext: DeviceInfo device }) _cardPointerDevice = device;
-                if (ReferenceEquals(node, Root)) break;
+                if (ReferenceEquals(node, Root)) return true;
             }
-            _cardPointerStart = point;
-            return true;
+            return false;
         }
-        internal bool TryStartCardDrag(Point point)
-        {
-            if (_cardPointerStart is not Point start ||
-                (Math.Abs(point.X - start.X) < SystemParameters.MinimumHorizontalDragDistance &&
-                 Math.Abs(point.Y - start.Y) < SystemParameters.MinimumVerticalDragDistance)) return false;
-            _cardPointerStart = null;
-            _cardPointerDevice = null;
-            return true;
-        }
-        internal void CompleteCardGesture()
-        {
-            if (_cardPointerStart != null && _cardPointerDevice != null)
-            {
-                DetailPanel.DataContext = _cardPointerDevice;
-                DetailPanel.Visibility = Visibility.Visible;
-            }
-            _cardPointerStart = null;
-            _cardPointerDevice = null;
-        }
+
+        internal static bool CardDragMoved(Vector delta) =>
+            Math.Abs(delta.X) >= SystemParameters.MinimumHorizontalDragDistance ||
+            Math.Abs(delta.Y) >= SystemParameters.MinimumVerticalDragDistance;
+
         private void OnCardPointerDown(object sender, MouseButtonEventArgs e)
         {
-            if (e.ChangedButton != MouseButton.Left) return;
-            Point start = e.GetPosition(this);
-            if (!BeginCardGesture(e.OriginalSource as DependencyObject, start)) return;
+            if (e.ChangedButton != MouseButton.Left || !CanDragCardFrom(e.OriginalSource as DependencyObject)) return;
             e.Handled = true;
             Activate();
-            double left = Left, top = Top;
+            var start = new Point(Left, Top);
             try
             {
                 // Enter the native move loop on button-down, before queued mouse-up events.
                 DragMove();
             }
-            catch (InvalidOperationException)
-            {
-                _cardPointerStart = null;
-                _cardPointerDevice = null;
-                return;
-            }
-            bool moved = TryStartCardDrag(new Point(start.X + Left - left, start.Y + Top - top));
-            if (moved && ReferenceEquals(App.Dock, this)) App.SaveWindowPositions();
-            CompleteCardGesture();
+            catch (InvalidOperationException) { return; }
+
+            if (CardDragMoved(new Point(Left, Top) - start) && ReferenceEquals(App.Dock, this))
+                App.SaveWindowPositions();
         }
-        private void OnDeviceKeyDown(object sender, KeyEventArgs e)
-        {
-            if (e.Key is not (Key.Enter or Key.Space) || sender is not FrameworkElement { DataContext: DeviceInfo device }) return;
-            if (e.OriginalSource is System.Windows.Controls.Primitives.ButtonBase) return;
-            DetailPanel.DataContext = device;
-            DetailPanel.Visibility = Visibility.Visible;
-            e.Handled = true;
-        }
+
         private void OnGearClick(object sender, MouseButtonEventArgs e)
         {
             // 齿轮必须在按下阶段就拦下来，否则会被窗口的 DragMove 吃
@@ -554,11 +495,21 @@ namespace MouseDock.Views
 
     public sealed class PercentageWarningConverter : IMultiValueConverter
     {
-        public object Convert(object[] values, Type targetType, object parameter, CultureInfo culture) =>
-            values[0] is int level && values[2] is Brush normal
-                ? AppearanceColors.BatteryState(normal, level, values[1] is int threshold ? threshold : App.Settings?.LowBatteryWarn ?? 20,
-                    values.Length > 3 && values[3] is true, values.Length > 4 && values[4] is true, text: true)
-                : DependencyProperty.UnsetValue;
+        public object Convert(object[] values, Type targetType, object parameter, CultureInfo culture)
+        {
+            if (values[0] is not int level || values[2] is not Brush normal) return DependencyProperty.UnsetValue;
+            int threshold = values[1] is int value ? value : App.Settings?.LowBatteryWarn ?? 20;
+            bool charging = values.Length > 3 && values[3] is true;
+            bool full = values.Length > 4 && values[4] is true;
+            if (values.Length > 5 && values[5] is DockWindow.ReadabilityBrushes ink)
+            {
+                if (full) return normal;
+                if (charging && level >= 0) return ink.Charging;
+                if (AppearanceColors.IsLowBattery(level, threshold)) return ink.LowBattery;
+                return normal;
+            }
+            return AppearanceColors.BatteryState(normal, level, threshold, charging, full, text: true);
+        }
 
         internal static void Bind(TextBlock text, Brush normal, int threshold)
         {

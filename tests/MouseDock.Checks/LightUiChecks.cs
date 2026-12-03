@@ -192,25 +192,21 @@ internal static class LightUiChecks
         fixture.Set("Dock", window);
         window.Show(); window.UpdateLayout();
         var row = Descendants<Border>((DependencyObject)window.Content).Single(b => b.Name == "Row");
-        var detail = (Border)window.FindName("DetailPanel");
+        Require(window.FindName("DetailPanel") == null, "The left-click device details must be removed.");
+        Require(MouseDock.Controls.DeviceActions.GetEnabled(row) && row.ContextMenu != null,
+            "The device row must keep its right-click and keyboard context menu.");
         var pin = (Button)window.FindName("PinButton");
         Require(pin.FocusVisualStyle == null && pin.Content is Viewbox, "Card actions must use vector icons and subtle custom focus feedback.");
         foreach (string style in new[] { "standard", "compact", "bare" })
         {
             window.ApplyDensity(style); window.UpdateLayout();
             Require(Equals(row.ToolTip, device.Name), "A card tooltip exposed raw diagnostics.");
-            Require(window.BeginCardGesture(row, new Point(10, 10)), "Device rows must be draggable.");
-            Require(!window.TryStartCardDrag(new Point(11, 10)), "A small click movement started a drag.");
-            window.CompleteCardGesture();
-            Require(detail.Visibility == Visibility.Visible && ReferenceEquals(detail.DataContext, device), "Click no longer opens device details.");
-            Require(!Descendants<TextBlock>(detail).Any(t => t.Text.Contains("RX=") || t.Text.Contains("connectStatus")), "Device details exposed raw protocol bytes.");
-            detail.Visibility = Visibility.Collapsed;
-            window.BeginCardGesture(row, new Point(10, 10));
-            Require(window.TryStartCardDrag(new Point(40, 10)), "Crossing the drag threshold was ignored.");
-            window.CompleteCardGesture();
-            Require(detail.Visibility == Visibility.Collapsed, "Dragging accidentally opened device details.");
-            Require(!window.BeginCardGesture((Button)window.FindName("PinButton"), new Point(10, 10)), "A toolbar button was taken over by dragging.");
-            Require(!window.TryStartCardDrag(new Point(40, 40)), "Canceled button gestures retained an old drag.");
+            Require(window.CanDragCardFrom(row), "Device rows must be draggable.");
+            Require(!DockWindow.CardDragMoved(new Vector(1, 0)), "A small click movement started a drag.");
+            Require(DockWindow.CardDragMoved(new Vector(30, 0)), "Crossing the drag threshold was ignored.");
+            Require(!window.CanDragCardFrom(pin), "A toolbar button was taken over by dragging.");
+            var dpi = Descendants<Button>(row).Single(button => button.Name == "DeviceDpiButton");
+            Require(!window.CanDragCardFrom(dpi), "The device DPI button was taken over by dragging.");
         }
         Require(device.Note.Contains("RX="), "UI cleanup deleted diagnostic evidence.");
     }

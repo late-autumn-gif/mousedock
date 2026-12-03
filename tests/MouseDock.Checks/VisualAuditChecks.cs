@@ -116,22 +116,22 @@ internal static class VisualAuditChecks
         try
         {
             dock.ApplyTheme(ThemePreset.Presets[1], false);
-            Require(PercentColors(dock).Single() == ThemePreset.Presets[1].Text, "Normal values must use the selected theme.");
+            Require(PercentColors(dock).Single() == ((SolidColorBrush)dock.Foreground).Color, "Normal values must use the selected theme.");
             device.Level = 20;
             dock.UpdateLayout();
-            Require(PercentColors(dock).Single() == Color.FromRgb(243, 99, 113),
+            Require(PercentColors(dock).Single() == ((SolidColorBrush)dock.Readability.LowBattery).Color,
                 "The percentage must turn red immediately when a live reading reaches the warning threshold.");
             device.Level = 21;
             dock.UpdateLayout();
-            Require(PercentColors(dock).Single() == ThemePreset.Presets[1].Text, "A recovered reading must restore the theme text color.");
+            Require(PercentColors(dock).Single() == ((SolidColorBrush)dock.Foreground).Color, "A recovered reading must restore the theme text color.");
             device.Level = -1;
             dock.UpdateLayout();
-            Require(PercentColors(dock).Single() == ThemePreset.Presets[1].Text, "Unknown readings must not appear as low battery.");
+            Require(PercentColors(dock).Single() == ((SolidColorBrush)dock.Foreground).Color, "Unknown readings must not appear as low battery.");
             fixture.Battery.Devices.Add(new DeviceInfo { Name = "New device", Level = 10 });
             RefreshVisible(fixture.Battery);
             dock.RefreshDevices();
             dock.UpdateLayout();
-            Require(PercentColors(dock).Last() == Color.FromRgb(243, 99, 113), "Newly discovered low battery rows must receive warning color.");
+            Require(PercentColors(dock).Last() == ((SolidColorBrush)dock.Readability.LowBattery).Color, "Newly discovered low battery rows must receive warning color.");
         }
         finally { dock.Close(); }
     }
@@ -146,15 +146,141 @@ internal static class VisualAuditChecks
         try
         {
             dock.ApplyTheme(ThemePreset.Presets[0], false);
-            Require(PercentColors(dock).Single() == Color.FromRgb(243, 99, 113), "The dock ignored the configured 30% threshold.");
+            Require(PercentColors(dock).Single() == ((SolidColorBrush)dock.Readability.LowBattery).Color, "The dock ignored the configured 30% threshold.");
             fixture.Settings.LowBatteryWarn = 10;
             dock.ApplyTheme(ThemePreset.Presets[0], false);
-            Require(PercentColors(dock).Single() == ThemePreset.Presets[0].Text, "Changing the threshold must restore normal text color.");
+            Require(PercentColors(dock).Single() == ((SolidColorBrush)dock.Foreground).Color, "Changing the threshold must restore normal text color.");
             fixture.Settings.LowBatteryWarn = 25;
             dock.ApplyTheme(ThemePreset.Presets[1], false);
-            Require(PercentColors(dock).Single() == Color.FromRgb(243, 99, 113), "The warning boundary must be inclusive and survive theme changes.");
+            Require(PercentColors(dock).Single() == ((SolidColorBrush)dock.Readability.LowBattery).Color, "The warning boundary must be inclusive and survive theme changes.");
         }
         finally { dock.Close(); }
+    }
+
+    internal static void DockContrast()
+    {
+        using var fixture = new Fixture();
+        fixture.Settings.LowBatteryColor = "#FFEEEE";
+        fixture.Settings.ChargingColor = "#EEEEFF";
+        var headset = new DeviceInfo { Kind = DeviceKind.Headset, Name = "Air Plus Pro3", Level = 65 };
+        var mouse = new DeviceInfo { Kind = DeviceKind.Mouse, Name = "无线鼠标", Level = 12 };
+        var standby = new DeviceInfo { Kind = DeviceKind.Keyboard, Name = "待机键盘", Level = 22, Connected = false };
+        fixture.Battery.VisibleDevices.Add(headset);
+        fixture.Battery.VisibleDevices.Add(mouse);
+        fixture.Battery.VisibleDevices.Add(standby);
+        var dock = OpenDock();
+        try
+        {
+            var root = (Border)dock.Content;
+            var track = Visuals(root).OfType<MouseDock.Controls.FluidSelectionGrid>().Single(grid => grid.DragFromTrack && grid.IsVisible);
+            var selected = track.Children.OfType<Button>().Last();
+            DockWindow.ShowAudioSelection(track, new([new("headset", headset.Name)], "headset"));
+            dock.ApplyBackground("");
+            dock.ApplyBackgroundOpacity(.4);
+            Pump(TimeSpan.FromMilliseconds(300));
+
+            var pixels = new byte[192 * 140 * 4];
+            Color[] samples = [Colors.Black, Colors.White, Colors.Yellow, Colors.Blue, Colors.Magenta, Colors.Lime];
+            for (int y = 0; y < 140; y++)
+            for (int x = 0; x < 192; x++)
+            {
+                var pixel = samples[(x / 24 + y / 20 * 5) % samples.Length];
+                int offset = (y * 192 + x) * 4;
+                pixels[offset] = pixel.B;
+                pixels[offset + 1] = pixel.G;
+                pixels[offset + 2] = pixel.R;
+                pixels[offset + 3] = 255;
+            }
+
+            var image = BitmapSource.Create(192, 140, 96, 96, PixelFormats.Bgra32, null, pixels, 192 * 4);
+            image.Freeze();
+            foreach (bool light in new[] { false, true })
+            {
+                var theme = ThemePreset.ById(light ? "cloud" : "dusk").Clone();
+                theme.Surface = light ? Colors.Black : Colors.White;
+                theme.Accent = light ? Colors.White : Colors.Black;
+                theme.Text = light ? Colors.White : Colors.Black;
+                theme.TextDim = theme.Text;
+                dock.ApplyTheme(theme, false);
+                var ink = dock.Readability;
+                var trackColor = ColorOf(ink.AudioTrack);
+                var thumb = ColorOf(ink.AudioThumb);
+                Require(trackColor.A == 255 && thumb.A == 255 &&
+                    ColorContrast.Ratio(trackColor, thumb) >= 3 &&
+                    ColorContrast.Ratio(ColorOf(selected.Foreground), trackColor) >= 4.5 &&
+                    ColorContrast.Ratio(ColorOf(selected.Foreground), thumb) >= 4.5,
+                    "Slider labels or the selected thumb lost contrast against the adjacent fill.");
+
+                foreach (var source in samples)
+                foreach (var panel in new[] { ColorOf(ink.Surface), ColorOf(ink.Hover) })
+                {
+                    var composite = Palette.Mix(source, panel, panel.A / 255d);
+                    var control = ColorOf(dock.TrackBrush);
+                    var controlFill = Palette.Mix(composite, control, control.A / 255d);
+                    foreach (Brush text in new[] { dock.Foreground, ((TextBlock)dock.FindName("FooterText")).Foreground,
+                        ink.LowBattery, ink.Charging })
+                        Require(ColorContrast.Ratio(ColorOf(text), composite) >= 4.5 &&
+                            ColorContrast.Ratio(ColorOf(text), controlFill) >= 4.5,
+                            "The panel, footer, DPI or battery text lost contrast on a background edge case.");
+                }
+
+                var oldOpacity = root.Background.Opacity;
+                PictureBackground.SetWallpaper(root, image);
+                Require(root.Background is DrawingBrush && Math.Abs(root.Background.Opacity - .4) < .001 &&
+                    oldOpacity == .4 && dock.Opacity == 1 && root.Opacity == 1,
+                    "Window opacity must affect the wallpaper instead of the controls.");
+                Require(Visuals(root).OfType<TextBlock>().Where(text => text.Name == "Pct").All(text => text.Opacity == 1) &&
+                    Visuals(root).OfType<Border>().Where(border => border.Name == "Row").All(border => border.Opacity == 1),
+                    "Battery and device text must stay opaque in standby.");
+                dock.UpdateLayout();
+                var bitmap = new RenderTargetBitmap((int)Math.Ceiling(root.ActualWidth),
+                    (int)Math.Ceiling(root.ActualHeight), 96, 96, PixelFormats.Pbgra32);
+                var visual = new DrawingVisual();
+                using (var drawing = visual.RenderOpen())
+                {
+                    var bounds = new Rect(root.RenderSize);
+                    drawing.DrawRectangle(light ? Brushes.Black : Brushes.White, null, bounds);
+                    drawing.DrawRectangle(new VisualBrush(root)
+                    {
+                        ViewboxUnits = BrushMappingMode.Absolute,
+                        Viewbox = bounds,
+                        Stretch = Stretch.Fill
+                    }, null, bounds);
+                }
+                bitmap.Render(visual);
+                Directory.CreateDirectory("artifacts");
+                var png = new PngBitmapEncoder();
+                png.Frames.Add(BitmapFrame.Create(bitmap));
+                using var output = File.Create($"artifacts/dock-wallpaper-contrast-{(light ? "light" : "dark")}.png");
+                png.Save(output);
+                var active = track.DisplayedThumb;
+                Require(!active.IsEmpty, "The slider did not render a selected thumb.");
+                var thumbPoint = track.TranslatePoint(new Point(active.Left + 8, active.Top + active.Height / 2), root);
+                var trackPoint = track.TranslatePoint(new Point(8, track.ActualHeight / 2), root);
+                Require(ColorContrast.Ratio(ReadPixel(bitmap, thumbPoint), ReadPixel(bitmap, trackPoint)) >= 3,
+                    $"Rendered slider thumb {ReadPixel(bitmap, thumbPoint)} at {thumbPoint} and track {ReadPixel(bitmap, trackPoint)} at {trackPoint} must still be distinct, Fill={track.Fill}, Size={root.RenderSize}.");
+                var headsetRow = Visuals(root).OfType<Border>().Single(item => item.Name == "Row" && item.DataContext == headset);
+                var rowPixel = ReadPixel(bitmap, headsetRow.TranslatePoint(new Point(5, headsetRow.ActualHeight / 2), root));
+                Require(ColorContrast.Ratio(ColorOf(dock.Foreground), rowPixel) >= 4.5,
+                    "Composited wallpaper and desktop pixels made card text unreadable.");
+            }
+        }
+        finally { dock.Close(); }
+
+        static Color ColorOf(Brush brush) => ((SolidColorBrush)brush).Color;
+        static Color ReadPixel(BitmapSource bitmap, Point point)
+        {
+            byte[] pixel = new byte[4];
+            bitmap.CopyPixels(new Int32Rect((int)point.X, (int)point.Y, 1, 1), pixel, 4, 0);
+            return Color.FromRgb(pixel[2], pixel[1], pixel[0]);
+        }
+
+        static IEnumerable<DependencyObject> Visuals(DependencyObject node)
+        {
+            yield return node;
+            for (int i = 0; i < VisualTreeHelper.GetChildrenCount(node); i++)
+                foreach (var child in Visuals(VisualTreeHelper.GetChild(node, i))) yield return child;
+        }
     }
 
     private static DockWindow OpenDock()

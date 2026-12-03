@@ -25,6 +25,7 @@ namespace MouseDock.Services
             public BitmapSource Wallpaper;
             public Drawing WallpaperMedia;
             public Brush SurfaceOverride;
+            public double Opacity = 1;
         }
 
         private static readonly ConditionalWeakTable<Border, State> States = new();
@@ -67,7 +68,7 @@ namespace MouseDock.Services
             return brush;
         }
 
-        internal static DrawingBrush CreateWallpaper(Drawing media, Size target, AppSettings settings, ThemePreset theme)
+        internal static DrawingBrush CreateWallpaper(Drawing media, Size target, AppSettings settings, ThemePreset theme, double opacity = 1)
         {
             var canvas = new Rect(target);
             double depth = Clamp(settings.BackgroundDepth, 0, .8, .35);
@@ -81,7 +82,7 @@ namespace MouseDock.Services
                 dc.DrawRectangle(new DrawingBrush(media) { Stretch = Stretch.Fill }, null, canvas);
                 dc.DrawRectangle(new SolidColorBrush(Palette.WithAlpha(theme.BgTop, overlayAlpha)), null, canvas);
             }
-            var brush = new DrawingBrush(drawing) { Stretch = Stretch.Fill };
+            var brush = new DrawingBrush(drawing) { Stretch = Stretch.Fill, Opacity = opacity };
             if (media.IsFrozen) brush.Freeze();
             return brush;
         }
@@ -117,7 +118,7 @@ namespace MouseDock.Services
         {
             if (state.SurfaceOverride != null)
             {
-                root.Background = state.SurfaceOverride;
+                SetBrush(root, state.SurfaceOverride, state.Opacity);
                 return;
             }
             if (state.WallpaperMedia != null || state.Wallpaper != null)
@@ -131,16 +132,33 @@ namespace MouseDock.Services
                     if (media.CanFreeze) media.Freeze();
                 }
                 root.Background = CreateWallpaper(media, new Size(Math.Max(1, root.ActualWidth), Math.Max(1, root.ActualHeight)),
-                    state.Settings, state.Theme);
+                    state.Settings, state.Theme, state.Opacity);
                 return;
             }
-            if (state.Image == null) { root.Background = state.Fallback; return; }
+            if (state.Image == null) { SetBrush(root, state.Fallback, state.Opacity); return; }
             RenderOptions.SetBitmapScalingMode(root, BitmapScalingMode.HighQuality);
             // Existing per-window pictures retain their original untinted aspect-fill rendering.
-            root.Background = !string.IsNullOrWhiteSpace(state.OverridePath)
+            var brush = !string.IsNullOrWhiteSpace(state.OverridePath)
                 ? new ImageBrush(state.Image) { Stretch = Stretch.UniformToFill }
                 : Create(state.Image, new Size(Math.Max(1, root.ActualWidth), Math.Max(1, root.ActualHeight)),
                     state.Settings, state.Theme);
+            SetBrush(root, brush, state.Opacity);
+        }
+
+        internal static void SetOpacity(Border root, double opacity)
+        {
+            if (States.TryGetValue(root, out var state)) state.Opacity = opacity;
+            SetBrush(root, root.Background, opacity);
+        }
+
+        private static void SetBrush(Border root, Brush brush, double opacity)
+        {
+            if (brush != null && brush.Opacity != opacity)
+            {
+                if (brush.IsFrozen) brush = brush.CloneCurrentValue();
+                brush.Opacity = opacity;
+            }
+            root.Background = brush;
         }
 
         internal static void SetWallpaper(Border root, BitmapSource image, Drawing media = null, Brush surfaceOverride = null)

@@ -1060,7 +1060,7 @@ namespace MouseDock
         public static void ApplyOpacity()
         {
             double o = Math.Clamp(Settings.Opacity, 0.4, 1.0);
-            if (Dock != null) Dock.Opacity = o;
+            Dock?.ApplyBackgroundOpacity(o);
             if (Mini != null) Mini.Opacity = o;
             if (Icon != null) Icon.Opacity = Math.Max(o, 0.85);
             Edge?.UpdateAnchor();
