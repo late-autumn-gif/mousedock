@@ -794,7 +794,7 @@ internal sealed class DesktopPetWindow : Window
         }, _settings.DesktopPetDeskMode);
         Add(ContextMenu.Items, "满电提醒（全局）", () => { _settings.NotifyChargeCompleted = !_settings.NotifyChargeCompleted; App.SaveSettings(); }, _settings.NotifyChargeCompleted);
         ContextMenu.Items.Add(new Separator());
-        App.AddDeviceMenuActions(ContextMenu.Items, this);
+        ContextMenu.Items.Add(App.CreateRescanAction());
         ContextMenu.Items.Add(new Separator());
         Add(ContextMenu.Items, "设置…", () => App.ShowSettings(this));
         Add(ContextMenu.Items, "隐藏桌宠", App.ToggleCurrentSurface);

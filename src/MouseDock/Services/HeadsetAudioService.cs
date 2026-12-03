@@ -9,11 +9,7 @@ internal sealed record AudioEndpointInfo(string Id, string Name, bool Capture, G
     int FormFactor, int? Volume, bool? Muted, string Error = "")
 {
     // Windows ENDPOINT_FORM_FACTOR: Headphones=3, Headset=5.
-    internal bool IsHeadset => !Capture && (FormFactor is 3 or 5 ||
-        System.Text.RegularExpressions.Regex.IsMatch(Name ?? "", @"(?:^|\()(?:\d+-\s*)?HyperX\s+Cloud\s+III(?:\s+S)?(?:\s+Wireless)?(?:\)|$)", System.Text.RegularExpressions.RegexOptions.IgnoreCase) ||
-        System.Text.RegularExpressions.Regex.IsMatch(Name ?? "", @"(?:^|\()MCHOSE\s+V9\s*PRO(?:\)|$)", System.Text.RegularExpressions.RegexOptions.IgnoreCase) ||
-        new[] { "耳机", "headphone", "headset", "earphone", "earbud" }
-            .Any(word => Name.Contains(word, StringComparison.OrdinalIgnoreCase)));
+    internal bool IsHeadset => !Capture && HeadsetAudioPolicy.IsHeadsetOutput(Name, FormFactor);
     public override string ToString() => Name;
 }
 
@@ -28,6 +24,12 @@ internal interface IHeadsetAudioBackend
 
 internal static class HeadsetAudioPolicy
 {
+    internal static bool IsHeadsetOutput(string name, int formFactor) => formFactor is 3 or 5 ||
+        System.Text.RegularExpressions.Regex.IsMatch(name ?? "", @"(?:^|\()(?:\d+-\s*)?HyperX\s+Cloud\s+III(?:\s+S)?(?:\s+Wireless)?(?:\)|$)", System.Text.RegularExpressions.RegexOptions.IgnoreCase) ||
+        System.Text.RegularExpressions.Regex.IsMatch(name ?? "", @"(?:^|\()MCHOSE\s+V9\s*PRO(?:\)|$)", System.Text.RegularExpressions.RegexOptions.IgnoreCase) ||
+        new[] { "耳机", "headphone", "headset", "earphone", "earbud" }
+            .Any(word => (name ?? "").Contains(word, StringComparison.OrdinalIgnoreCase));
+
     internal static string MicrophoneFor(AudioEndpointInfo output, IReadOnlyList<AudioEndpointInfo> endpoints,
         IReadOnlyDictionary<string, string> bindings)
     {

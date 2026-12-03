@@ -73,7 +73,7 @@ namespace MouseDock.Controls
             retry.Click += (_, __) => battery.Reidentify(device);
             menu.Items.Add(cancel); menu.Items.Add(hide); menu.Items.Add(retry);
             menu.Items.Add(new Separator());
-            App.AddDeviceMenuActions(menu.Items, null);
+            menu.Items.Add(App.CreateRescanAction());
             return menu;
         }
     }

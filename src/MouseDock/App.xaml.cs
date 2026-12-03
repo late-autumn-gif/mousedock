@@ -466,8 +466,6 @@ namespace MouseDock
             through.Click += (_, _) => { Settings.ClickThrough = !Settings.ClickThrough; ApplyWindowBehavior(); SaveSettings(); SettingsView?.Reload(); };
             menu.Items.Add(through);
             menu.Items.Add("刷新设备", null, (_, _) => RescanDevices());
-            menu.Items.Add(CreateTrayAudioSubmenu(NAudio.CoreAudioApi.DataFlow.Capture));
-            menu.Items.Add(CreateTrayAudioSubmenu(NAudio.CoreAudioApi.DataFlow.Render));
             menu.Items.Add(new WinForms.ToolStripSeparator());
             menu.Items.Add("管理设备…", null, (_, _) => { ShowSettings(Dock); SettingsView.SelectSection("devices"); });
             AddDpiMenu(menu, device);
@@ -943,7 +941,7 @@ namespace MouseDock
                 follow.Click += (_, _) => SetMiniFollowThemeBackground(follow.IsChecked);
                 menu.Items.Add(follow);
             }
-            AddDeviceMenuActions(menu.Items, owner, includeRescan: owner is not DockWindow);
+            if (owner is not DockWindow) menu.Items.Add(CreateRescanAction());
             menu.Items.Add(new Separator());
             menu.Items.Add(MenuAction("设置…", () => ShowSettings(owner)));
             menu.Items.Add(MenuAction("退出", ExitApp));

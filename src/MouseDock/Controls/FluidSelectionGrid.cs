@@ -68,6 +68,13 @@ internal sealed class FluidSelectionGrid : UniformGrid
     internal void Select(FrameworkElement element)
     {
         selection = element;
+        if (element == null)
+        {
+            destination = Rect.Empty;
+            BeginAnimation(HighlightProperty, null);
+            SetValue(HighlightProperty, Rect.Empty);
+            return;
+        }
         UpdateHighlight();
     }
 

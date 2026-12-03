@@ -760,7 +760,7 @@ namespace MouseDock.Views
             };
             menu.Items.Add(hide);
             menu.Items.Add(new Separator());
-            App.AddDeviceMenuActions(menu.Items, this);
+            menu.Items.Add(App.CreateRescanAction());
             menu.Items.Add(new Separator());
             var surfaces = new MenuItem { Header = "切换显示方式" };
             App.AddSurfaceChoices(surfaces.Items);

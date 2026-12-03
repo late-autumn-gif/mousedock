@@ -93,57 +93,120 @@ internal static class DeviceQuickActionsChecks
         SaveVisual(panel, "battery-ring-variants");
     }
 
+    internal static void DockAudioButtons()
+    {
+        using var fixture = new AppearanceFixture();
+        var headset = new DeviceInfo { Name = "耳机测试设备", Kind = DeviceKind.Headset, Level = 86 };
+        fixture.Battery.VisibleDevices.Add(headset);
+        var dock = new DockWindow { ShowActivated = false, ShowInTaskbar = false };
+        fixture.Set("Dock", dock);
+        dock.Show();
+        TaskbarEmbeddingChecks.Pump(200);
+        var buttons = FindButtons(dock).Where(button => button.Name is "SpeakerAudioButton" or "HeadsetAudioButton").ToArray();
+        var output = buttons.Single(button => button.Name == "SpeakerAudioButton" && button.DataContext == headset);
+        var input = buttons.Single(button => button.Name == "HeadsetAudioButton" && button.DataContext == headset);
+        Require(output.IsVisible && input.IsVisible && output.TranslatePoint(new Point(), input).X < 0 &&
+            buttons.Where(button => button.DataContext != headset).All(button => !button.IsVisible),
+            "Audio buttons must appear only on headset cards, with output on the left.");
+        dock.ApplyTheme(MouseDock.App.Theme, false);
+
+        var context = DeviceActions.CreateMenu(headset, fixture.Battery);
+        Require(!context.Items.OfType<MenuItem>().Any(item => item.Header is "切换输入设备" or "切换输出设备") &&
+            context.Items.OfType<MenuItem>().Any(item => Equals(item.Header, "刷新设备")),
+            "Headset right-click actions must keep device management without duplicate audio entries.");
+        Require(Equals(output.Tag, "speaker") && Equals(input.Tag, "headset") &&
+            output.ContextMenu == null && input.ContextMenu == null, "Buttons should directly select playback targets.");
+
+        var earContainer = Guid.NewGuid();
+        var outputs = new WindowsAudioRouting.Endpoint[]
+        {
+            new("speaker", "扬声器 (Realtek(R) Audio)") { FormFactor = 1 },
+            new("headset", "耳机 (2- Air Plus Pro3)") { FormFactor = 3, Container = earContainer },
+            new("other", "Headphones (Air Plus Pro30)") { FormFactor = 3 },
+            new("monitor", "显示器 (HDMI)") { FormFactor = 9 }
+        };
+        var inputs = new WindowsAudioRouting.Endpoint[]
+        {
+            new("system-mic", "麦克风阵列 (Realtek(R) Audio)") { FormFactor = 4 },
+            new("headset-mic", "麦克风 (Air Plus Pro3)") { FormFactor = 5, Container = earContainer },
+            new("usb-mic", "USB Microphone") { FormFactor = 4 }
+        };
+        headset.ConfirmedModel = "Air Plus Pro3";
+        var track = (FluidSelectionGrid)output.Parent;
+        Require(ReferenceEquals(track, input.Parent) && track.Columns == 2, "The choices need one shared slider.");
+        DockWindow.ShowAudioSelection(track, new(outputs, "speaker"), new(inputs, "system-mic"));
+        Require(System.Windows.Automation.AutomationProperties.GetItemStatus(output) == "当前音频设备",
+            "The shared slider did not select the paired speaker.");
+        DockWindow.ShowAudioSelection(track, new(outputs, "headset"), new(inputs, "system-mic"));
+        Require(string.IsNullOrEmpty(System.Windows.Automation.AutomationProperties.GetItemStatus(input)) &&
+            string.IsNullOrEmpty(System.Windows.Automation.AutomationProperties.GetItemStatus(output)),
+            "Mixed defaults must not indicate a complete pair.");
+        DockWindow.ShowAudioSelection(track, new(outputs, "headset"), new(inputs, "headset-mic"));
+        TaskbarEmbeddingChecks.Pump(280);
+        Require(System.Windows.Automation.AutomationProperties.GetItemStatus(input) == "当前音频设备",
+            "The slider did not follow the confirmed headset pair.");
+        SaveVisual((FrameworkElement)dock.Content, "dock-headset-audio-buttons");
+
+        var calls = new List<(string Output, string Input)>();
+        AudioActionResult Run(bool speaker, WindowsAudioRouting.Endpoint[] playback, WindowsAudioRouting.Endpoint[] capture,
+            string model = "Air Plus Pro3") => WindowsAudioRouting.SwitchCardPair(speaker, [model],
+            flow => flow == DataFlow.Render ? new(playback, null) : new(capture, null),
+            pair =>
+            {
+                calls.Add((pair.Output.Id, pair.Input.Id));
+                return new(true, "ok");
+            });
+
+        Require(Run(true, outputs, inputs).Success && Run(false, outputs, inputs).Success &&
+            calls.SequenceEqual(new[] { ("speaker", "system-mic"), ("headset", "headset-mic") }),
+            "The two direct actions did not route to the intended output and input pairs.");
+        Require(!Run(false, outputs, inputs, "Air Plus Pro").Success &&
+            !Run(false, outputs, [inputs[0], inputs[2]]).Success &&
+            !Run(false, outputs, [inputs[1] with { Container = Guid.NewGuid() }]).Success &&
+            !Run(true, [.. outputs, outputs[0] with { Id = "second-speaker" }], inputs).Success &&
+            calls.Count == 2, "Missing or ambiguous audio pairs must not change defaults.");
+
+        var roles = new[] { DataFlow.Render, DataFlow.Capture }.SelectMany(flow =>
+            new[] { Role.Console, Role.Multimedia, Role.Communications }.Select(role => (flow, role)))
+            .ToDictionary(key => key, key => key.flow == DataFlow.Render ? "speaker" : "system-mic");
+        var result = WindowsAudioRouting.ApplyPairDefaults("headset", "headset-mic", (flow, role) => roles[(flow, role)],
+            (flow, role, id) =>
+            {
+                if (flow == DataFlow.Capture && role == Role.Multimedia && id == "headset-mic")
+                    throw new InvalidOperationException("fixture");
+                roles[(flow, role)] = id;
+            });
+        Require(!result.Success && roles.All(entry => entry.Value == (entry.Key.flow == DataFlow.Render ? "speaker" : "system-mic")),
+            "A failed microphone update must restore both playback and capture defaults.");
+        result = WindowsAudioRouting.ApplyPairDefaults("headset", "headset-mic", (flow, role) => roles[(flow, role)],
+            (flow, role, id) => roles[(flow, role)] = id);
+        Require(result.Success && roles.All(entry => entry.Value == (entry.Key.flow == DataFlow.Render ? "headset" : "headset-mic")),
+            "Switching pairs must verify all audio roles.");
+
+        static IEnumerable<Button> FindButtons(DependencyObject root)
+        {
+            if (root is Button button) yield return button;
+            for (int i = 0; i < VisualTreeHelper.GetChildrenCount(root); i++)
+                foreach (var child in FindButtons(VisualTreeHelper.GetChild(root, i))) yield return child;
+        }
+    }
+
     internal static void Audio()
     {
-        var roles = new Dictionary<Role, string> { [Role.Console] = "old-default", [Role.Multimedia] = "old-media",
-            [Role.Communications] = "calls" };
-        var failed = WindowsAudioRouting.ApplyDefaults("new", role => roles[role], (role, id) =>
-        {
-            if (role == Role.Multimedia) throw new InvalidOperationException("fixture");
-            roles[role] = id;
-        });
-        Require(!failed.Success && roles[Role.Console] == "old-default" && roles[Role.Multimedia] == "old-media",
-            "A partial default switch did not restore the previous default.");
-        var applied = WindowsAudioRouting.ApplyDefaults("new", role => roles[role], (role, id) => roles[role] = id);
-        Require(applied.Success && roles[Role.Console] == "new" && roles[Role.Multimedia] == "new" &&
-            roles[Role.Communications] == "calls", "Switch did not verify both ordinary defaults or changed calls.");
         var endpoints = WindowsAudioRouting.MenuOrder(
             [new("wire", "Headset"), new("usb", "Headset"), new("bt", "Bluetooth"), new("USB", "Duplicate endpoint")], "usb");
         Require(endpoints.Length == 3 && endpoints[0].Id == "usb" && endpoints.Any(e => e.Name == "Headset（2）"),
             "Default ordering or disambiguation was lost.");
 
         using var fixture = new AppearanceFixture();
-        var owner = new Window { Width = 200, Height = 100, ShowActivated = false, ShowInTaskbar = false };
-        owner.Show();
-        var menu = MouseDock.App.CreateThemedMenu(owner);
-        var oldContext = SynchronizationContext.Current;
-        SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext());
-        (DataFlow flow, string id) chosen = default;
-        try
-        {
-            foreach (var direction in new[] { DataFlow.Capture, DataFlow.Render })
-            {
-                var audio = MouseDock.App.CreateAudioSubmenu(direction, owner,
-                    flow => flow == direction ? new(endpoints, "usb") : new([], null),
-                    (flow, id) => { chosen = (flow, id); return new(true, "ok"); });
-                menu.Items.Add(audio);
-                menu.IsOpen = true;
-                audio.IsSubmenuOpen = true;
-                PumpUntil(() => audio.Items.OfType<MenuItem>().Any(i => i.IsChecked));
-                Require(Find(audio.Items, "Headset · 当前默认").IsChecked &&
-                    Find(audio.Items, "Bluetooth").IsEnabled, "The audio list did not show its current default and available routes.");
-                Find(audio.Items, "Bluetooth").RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
-                PumpUntil(() => chosen == (direction, "bt"));
-                menu.IsOpen = false;
-                menu.Items.Clear();
-            }
-        }
-        finally
-        {
-            menu.IsOpen = false;
-            owner.Close();
-            SynchronizationContext.SetSynchronizationContext(oldContext);
-        }
+        using var tray = (System.Windows.Forms.ContextMenuStrip)typeof(MouseDock.App)
+            .GetMethod("CreateTrayMenu", BindingFlags.Static | BindingFlags.NonPublic)!.Invoke(null, [null])!;
+        Require(!tray.Items.OfType<System.Windows.Forms.ToolStripMenuItem>()
+            .Any(item => item.Text is "切换输入设备" or "切换输出设备"), "Tray still exposes audio switching.");
+        var icon = new IconWindow { ShowActivated = false };
+        fixture.Set("Icon", icon);
+        Require(!icon.CreateIconMenu().Items.OfType<MenuItem>()
+            .Any(item => item.Header is "切换输入设备" or "切换输出设备"), "Floating icons still expose audio switching.");
 
         bool audioAvailable = false;
         foreach (var flow in new[] { DataFlow.Render, DataFlow.Capture })

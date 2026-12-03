@@ -10,6 +10,7 @@ using System.Windows.Data;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
+using MouseDock.Controls;
 using MouseDock.Models;
 using MouseDock.Services;
 using MouseDock.Services.Detection;
@@ -32,6 +33,8 @@ namespace MouseDock.Views
             nameof(TrackBrush), typeof(Brush), typeof(DockWindow),
             new PropertyMetadata(new SolidColorBrush(Color.FromArgb(0x1A, 255, 255, 255))));
 
+        public static readonly DependencyProperty AudioSelectionBrushProperty = DependencyProperty.Register(
+            nameof(AudioSelectionBrush), typeof(Brush), typeof(DockWindow), new PropertyMetadata(Brushes.Transparent));
         public static readonly DependencyProperty LowBatteryThresholdProperty = DependencyProperty.Register(
             nameof(LowBatteryThreshold), typeof(int), typeof(DockWindow), new PropertyMetadata(20));
 
@@ -39,6 +42,7 @@ namespace MouseDock.Views
         public Color Accent2Color { get => (Color)GetValue(Accent2ColorProperty); set => SetValue(Accent2ColorProperty, value); }
         public Brush GlyphBrush { get => (Brush)GetValue(GlyphBrushProperty); set => SetValue(GlyphBrushProperty, value); }
         public Brush TrackBrush { get => (Brush)GetValue(TrackBrushProperty); set => SetValue(TrackBrushProperty, value); }
+        public Brush AudioSelectionBrush { get => (Brush)GetValue(AudioSelectionBrushProperty); set => SetValue(AudioSelectionBrushProperty, value); }
         public int LowBatteryThreshold { get => (int)GetValue(LowBatteryThresholdProperty); set => SetValue(LowBatteryThresholdProperty, value); }
 
         public DockWindow() : this(new WallpaperEngineSource().ReadAsync) { }
@@ -224,6 +228,8 @@ namespace MouseDock.Views
             TrackBrush = new SolidColorBrush(theme.IsLight
                 ? Color.FromArgb(0x22, 0, 0, 0)
                 : Color.FromArgb(0x1A, 255, 255, 255));
+
+            AudioSelectionBrush = new SolidColorBrush(Palette.Mix(theme.Surface, theme.Accent, theme.IsLight ? .20 : .26));
 
             var dim = theme.IsLight ? Color.FromArgb(0x14, 0, 0, 0) : Color.FromArgb(0x12, 255, 255, 255);
             SourceChip.Background = new SolidColorBrush(dim);
@@ -432,6 +438,72 @@ namespace MouseDock.Views
             // 齿轮必须在按下阶段就拦下来，否则会被窗口的 DragMove 吃
             e.Handled = true;
             App.ShowSettings(this);
+        }
+
+        private bool _switchingAudioOutput;
+        private int _audioSelectionRevision;
+
+        private readonly System.Collections.Generic.HashSet<FluidSelectionGrid> _audioSwitches = new();
+
+        private async void OnAudioSwitchVisibilityChanged(object sender, DependencyPropertyChangedEventArgs e)
+        {
+            if (sender is not FluidSelectionGrid grid) return;
+            if (!grid.IsVisible)
+            {
+                _audioSwitches.Remove(grid);
+                return;
+            }
+            _audioSwitches.Add(grid);
+            if (_switchingAudioOutput) return;
+            int revision = _audioSelectionRevision;
+            var snapshot = await Task.Run(ReadAudioPair);
+            await Dispatcher.InvokeAsync(() =>
+            {
+                if (revision == _audioSelectionRevision && grid.IsVisible)
+                    ShowAudioSelection(grid, snapshot.Output, snapshot.Input);
+            });
+        }
+
+        private static (WindowsAudioRouting.Snapshot Output, WindowsAudioRouting.Snapshot Input) ReadAudioPair() =>
+            (WindowsAudioRouting.List(NAudio.CoreAudioApi.DataFlow.Render), WindowsAudioRouting.List(NAudio.CoreAudioApi.DataFlow.Capture));
+
+        internal static void ShowAudioSelection(FluidSelectionGrid grid, WindowsAudioRouting.Snapshot output, WindowsAudioRouting.Snapshot input)
+        {
+            if (grid.DataContext is not DeviceInfo device) return;
+            string[] names = [device.ConfirmedModel, device.Name, device.RawName];
+            var choices = grid.Children.OfType<Button>().ToArray();
+            var selected = choices.FirstOrDefault(choice => WindowsAudioRouting.IsDefaultPair(
+                WindowsAudioRouting.FindCardPair(Equals(choice.Tag, "speaker"), names, output, input), output, input));
+            foreach (var choice in choices)
+                System.Windows.Automation.AutomationProperties.SetItemStatus(choice, choice == selected ? "当前音频设备" : "");
+            grid.Select(selected);
+        }
+
+
+        private async void OnAudioOutputClick(object sender, RoutedEventArgs e)
+        {
+            if (_switchingAudioOutput || sender is not Button { DataContext: DeviceInfo device } button) return;
+            _switchingAudioOutput = true;
+            _audioSelectionRevision++;
+            bool useSpeaker = Equals(button.Tag, "speaker");
+            string[] names = [device.ConfirmedModel, device.Name, device.RawName];
+            foreach (var grid in _audioSwitches) grid.IsEnabled = false;
+            var update = await Task.Run(() =>
+            {
+                var result = WindowsAudioRouting.SwitchCardPair(useSpeaker, names);
+                return (Result: result, Snapshot: ReadAudioPair());
+            });
+            await Dispatcher.InvokeAsync(() =>
+            {
+                _switchingAudioOutput = false;
+                foreach (var grid in _audioSwitches)
+                {
+                    grid.IsEnabled = true;
+                    ShowAudioSelection(grid, update.Snapshot.Output, update.Snapshot.Input);
+                }
+                if (!update.Result.Success && IsVisible)
+                    MessageBox.Show(this, update.Result.Message, "切换扬声器和耳机", MessageBoxButton.OK, MessageBoxImage.Information);
+            });
         }
 
         private void OnContextMenu(object sender, MouseButtonEventArgs e)
