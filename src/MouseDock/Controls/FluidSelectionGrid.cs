@@ -175,7 +175,9 @@ internal sealed class FluidSelectionGrid : UniformGrid
                 var last = RimOrigin(previousGlassChoice);
                 rim = last + (rim - last) * progress;
             }
-            DrawGlassHighlight(drawing, selectionBounds, fill.Color, accent, rim);
+            DrawGlassHighlight(drawing, selectionBounds, fill.Color, accent, rim,
+                ModeWeight("light", glassChoice, previousGlassChoice, progress),
+                ModeWeight("dark", glassChoice, previousGlassChoice, progress));
             var center = new Point(selectionBounds.X + selectionBounds.Width / 2, selectionBounds.Y + selectionBounds.Height / 2);
             if (progress < 1) DrawGlassGlyph(drawing, previousGlassChoice, center, fill.Color, 1 - progress);
             DrawGlassGlyph(drawing, glassChoice, center, fill.Color, progress);
@@ -218,11 +220,15 @@ internal sealed class FluidSelectionGrid : UniformGrid
     private static Point RimOrigin(RadioButton choice) => choice?.Tag switch
     {
         "light" => new Point(.92, .12),
-        "dark" => new Point(.20, .87),
+        "dark" => new Point(.50, .99),
         _ => new Point(.72, .74)
     };
 
-    private static void DrawGlassHighlight(DrawingContext drawing, Rect bounds, Color surface, Color accent, Point rim)
+    private static double ModeWeight(string mode, RadioButton current, RadioButton previous, double progress) =>
+        (Equals(current?.Tag, mode) ? progress : 0) + (Equals(previous?.Tag, mode) ? 1 - progress : 0);
+
+    private static void DrawGlassHighlight(DrawingContext drawing, Rect bounds, Color surface, Color accent, Point rim,
+        double daylight, double night)
     {
         bool light = ColorContrast.Ratio(Colors.Black, surface) >= ColorContrast.Ratio(Colors.White, surface);
         double corner = Math.Min(13, bounds.Height / 3);
@@ -230,7 +236,7 @@ internal sealed class FluidSelectionGrid : UniformGrid
         var face = new LinearGradientBrush(Palette.Mix(baseTint, Colors.White, light ? .46 : .18),
             Palette.Mix(baseTint, Colors.Black, light ? .025 : .29), new Point(.22, 0), new Point(.76, 1));
 
-        // 先画偏移的暗边，再让一侧的彩光叠到玻璃边缘上。
+        // 暗边略向下偏移，色晕从细线附近散入轨道。
         var shadow = bounds;
         shadow.Offset(0, 2.5);
         drawing.DrawRoundedRectangle(new SolidColorBrush(Color.FromArgb(light ? (byte)40 : (byte)106, 0, 0, 0)),
@@ -245,20 +251,70 @@ internal sealed class FluidSelectionGrid : UniformGrid
         drawing.DrawRoundedRectangle(Glow(accent, light ? (byte)102 : (byte)140, rim, .65, .65),
             null, bounds, corner, corner);
 
-        // 单条光带走过圆角，两端渐隐。日间靠右上，夜间靠左下。
-        var opposite = new Point(1 - rim.X, 1 - rim.Y);
-        var edge = new LinearGradientBrush
+        if (daylight + night < 1)
         {
-            StartPoint = rim,
-            EndPoint = opposite,
-            GradientStops =
-            [
-                new GradientStop(Palette.Mix(accent, Colors.White, .69), 0),
-                new GradientStop(Palette.WithAlpha(accent, 208), .18),
-                new GradientStop(Palette.WithAlpha(accent, 0), .48)
-            ]
-        };
-        drawing.DrawRoundedRectangle(null, new Pen(edge, 1.6), bounds, corner, corner);
+            var edge = new LinearGradientBrush(Palette.WithAlpha(accent, 0), Palette.WithAlpha(accent, 170), 45);
+            drawing.PushOpacity(1 - daylight - night);
+            drawing.DrawRoundedRectangle(null, new Pen(edge, .9), bounds, corner, corner);
+            drawing.Pop();
+        }
+
+        if (daylight > 0) DrawLightLine(drawing, bounds, corner, accent, daylight, night: false);
+        if (night > 0) DrawLightLine(drawing, bounds, corner, accent, night, night: true);
+    }
+
+    private static void DrawLightLine(DrawingContext drawing, Rect bounds, double corner, Color accent, double opacity, bool night)
+    {
+        bounds.Inflate(1.5, 1.5);
+        corner += 1.5;
+        var radius = new Size(corner, corner);
+        var line = new StreamGeometry();
+        using (var path = line.Open())
+        {
+            if (night)
+            {
+                path.BeginFigure(new Point(bounds.Left, bounds.Top + bounds.Height * .48), false, false);
+                path.LineTo(new Point(bounds.Left, bounds.Bottom - corner), true, false);
+                path.ArcTo(new Point(bounds.Left + corner, bounds.Bottom), radius, 0, false, SweepDirection.Counterclockwise, true, true);
+                path.LineTo(new Point(bounds.Right - corner, bounds.Bottom), true, true);
+                path.ArcTo(new Point(bounds.Right, bounds.Bottom - corner), radius, 0, false, SweepDirection.Counterclockwise, true, true);
+                path.LineTo(new Point(bounds.Right, bounds.Top + bounds.Height * .48), true, false);
+            }
+            else
+            {
+                path.BeginFigure(new Point(bounds.X + bounds.Width * .48, bounds.Top), false, false);
+                path.LineTo(new Point(bounds.Right - corner, bounds.Top), true, false);
+                path.ArcTo(new Point(bounds.Right, bounds.Top + corner), radius, 0, false, SweepDirection.Clockwise, true, true);
+                path.LineTo(new Point(bounds.Right, bounds.Top + bounds.Height * .68), true, false);
+            }
+        }
+
+        // 光芯和光晕分开画。月夜亮度从底边中心沿两侧对称衰减。
+        var core = Palette.Mix(accent, Colors.White, night ? .94 : .72);
+        Brush ink = night
+            ? new RadialGradientBrush
+            {
+                MappingMode = BrushMappingMode.Absolute,
+                Center = new Point(bounds.X + bounds.Width / 2, bounds.Bottom),
+                GradientOrigin = new Point(bounds.X + bounds.Width / 2, bounds.Bottom),
+                RadiusX = bounds.Width * .64,
+                RadiusY = bounds.Height * .74,
+                GradientStops =
+                [
+                    new GradientStop(core, 0),
+                    new GradientStop(Palette.Mix(accent, Colors.White, .67), .42),
+                    new GradientStop(Palette.WithAlpha(accent, 112), .83),
+                    new GradientStop(Palette.WithAlpha(accent, 0), 1)
+                ]
+            }
+            : new SolidColorBrush(core);
+        var glow = new Pen(new SolidColorBrush(Palette.WithAlpha(accent, night ? (byte)44 : (byte)66)), 3.6)
+            { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round };
+        var filament = new Pen(ink, 1.05) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round };
+        drawing.PushOpacity(opacity);
+        drawing.DrawGeometry(null, glow, line);
+        drawing.DrawGeometry(null, filament, line);
+        drawing.Pop();
     }
 
     private static RadialGradientBrush Glow(Color accent, byte opacity, Point center, double radiusX, double radiusY) => new()
