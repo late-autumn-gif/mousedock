@@ -219,7 +219,7 @@ internal sealed class FluidSelectionGrid : UniformGrid
 
     private static Point RimOrigin(RadioButton choice) => choice?.Tag switch
     {
-        "light" => new Point(.92, .12),
+        "light" => new Point(.08, .12),
         "dark" => new Point(.50, .99),
         _ => new Point(.72, .74)
     };
@@ -282,10 +282,10 @@ internal sealed class FluidSelectionGrid : UniformGrid
             }
             else
             {
-                path.BeginFigure(new Point(bounds.X + bounds.Width * .48, bounds.Top), false, false);
-                path.LineTo(new Point(bounds.Right - corner, bounds.Top), true, false);
-                path.ArcTo(new Point(bounds.Right, bounds.Top + corner), radius, 0, false, SweepDirection.Clockwise, true, true);
-                path.LineTo(new Point(bounds.Right, bounds.Top + bounds.Height * .68), true, false);
+                path.BeginFigure(new Point(bounds.X + bounds.Width * .52, bounds.Top), false, false);
+                path.LineTo(new Point(bounds.Left + corner, bounds.Top), true, false);
+                path.ArcTo(new Point(bounds.Left, bounds.Top + corner), radius, 0, false, SweepDirection.Counterclockwise, true, true);
+                path.LineTo(new Point(bounds.Left, bounds.Top + bounds.Height * .68), true, false);
             }
         }
 
