@@ -190,6 +190,7 @@
                                         CornerRadius="9" Padding="2" Visibility="Collapsed"
                                         Background="{Binding TrackBrush, RelativeSource={RelativeSource AncestorType=Window}}">
                                     <c:FluidSelectionGrid Columns="2" DragThumb="True" IsVisibleChanged="OnAudioSwitchVisibilityChanged"
+                                          DragFromTrack="True" Focusable="True" KeyboardNavigation.IsTabStop="False" FocusVisualStyle="{x:Null}"
                                           Fill="{Binding AudioSelectionBrush, RelativeSource={RelativeSource AncestorType=Window}}"
                                           AutomationProperties.Name="切换扬声器和耳机">
                                         <Button x:Name="SpeakerAudioButton" Tag="speaker" Click="OnAudioOutputClick" Style="{StaticResource DockAction}"

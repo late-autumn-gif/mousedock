@@ -48,12 +48,14 @@ internal sealed class FluidSelectionGrid : UniformGrid
 
     public bool GlassHighlight { get; set; }
     public bool DragThumb { get; set; }
+    public bool DragFromTrack { get; set; }
 
     private Point? dragStart;
     private Rect dragOrigin;
     private Rect draggedThumb = Rect.Empty;
     private bool dragMoved;
-    internal Rect DisplayedThumb => dragStart != null ? draggedThumb : (Rect)GetValue(HighlightProperty);
+    private ButtonBase pressedStop;
+    internal Rect DisplayedThumb => dragMoved ? draggedThumb : (Rect)GetValue(HighlightProperty);
 
     private RadioButton glassChoice;
     private RadioButton previousGlassChoice;
@@ -92,7 +94,8 @@ internal sealed class FluidSelectionGrid : UniformGrid
         if (!BeginThumbDrag(e.GetPosition(this))) return;
         if (CaptureMouse())
         {
-            selection?.Focus();
+            // 鼠标拖动期间让轨道接收 Esc，避免焦点轮廓留在原档位。
+            Focus();
             e.Handled = true;
         }
         else CancelThumbDrag();
@@ -132,9 +135,20 @@ internal sealed class FluidSelectionGrid : UniformGrid
 
     private bool BeginThumbDrag(Point pointer)
     {
-        if (!DragThumb || !IsEnabled || selection is not ButtonBase) return false;
+        if (!DragThumb || !IsEnabled) return false;
         var visibleThumb = (Rect)GetValue(HighlightProperty);
-        if (visibleThumb.IsEmpty || !visibleThumb.Contains(pointer)) return false;
+        bool hitsThumb = selection is ButtonBase && visibleThumb.Contains(pointer);
+        if (!hitsThumb && !DragFromTrack) return false;
+
+        // 系统当前的输入和输出未能配对时也允许从按下的档位开始拖动。
+        var stop = DragFromTrack ? StopAt(pointer) : null;
+        if (!hitsThumb)
+        {
+            if (stop == null) return false;
+            visibleThumb = StopBounds(stop);
+            visibleThumb.Inflate(-1, -1);
+        }
+        pressedStop = stop;
         dragStart = pointer;
         dragOrigin = visibleThumb;
         draggedThumb = visibleThumb;
@@ -158,8 +172,14 @@ internal sealed class FluidSelectionGrid : UniformGrid
         MoveThumbDrag(pointer);
         var position = draggedThumb;
         bool moved = dragMoved;
+        var clicked = pressedStop;
         CancelThumbDrag();
-        if (!moved || position.IsEmpty) return;
+        if (!moved)
+        {
+            if (clicked != null && !ReferenceEquals(clicked, selection) && ReferenceEquals(clicked, StopAt(pointer)))
+                clicked.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent, clicked));
+            return;
+        }
         var center = new Point(position.X + position.Width / 2, position.Y + position.Height / 2);
         var closest = Children.OfType<ButtonBase>().Where(button => button.IsEnabled && button.IsVisible)
             .MinBy(button => Math.Abs(button.TranslatePoint(new Point(button.ActualWidth / 2, 0), this).X - center.X));
@@ -179,12 +199,18 @@ internal sealed class FluidSelectionGrid : UniformGrid
         }
     }
 
+    private ButtonBase StopAt(Point pointer) => Children.OfType<ButtonBase>()
+        .FirstOrDefault(button => button.IsEnabled && button.IsVisible && StopBounds(button).Contains(pointer));
+
+    private Rect StopBounds(FrameworkElement item) => new(item.TranslatePoint(new Point(), this), item.RenderSize);
+
     private void CancelThumbDrag()
     {
         if (dragStart == null) return;
         dragStart = null;
         draggedThumb = Rect.Empty;
         dragMoved = false;
+        pressedStop = null;
         InvalidateVisual();
     }
 
@@ -208,7 +234,7 @@ internal sealed class FluidSelectionGrid : UniformGrid
     private void UpdateHighlight()
     {
         if (selection == null || !Children.Contains(selection) || selection.RenderSize.Width <= 2 || selection.RenderSize.Height <= 2) return;
-        var target = new Rect(selection.TranslatePoint(new Point(), this), selection.RenderSize);
+        var target = StopBounds(selection);
         target.Inflate(-1, -1);
         if (destination == target) return;
 

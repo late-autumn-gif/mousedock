@@ -363,6 +363,7 @@ namespace MouseDock.Views
         }
         private void OnDockKeyDown(object sender, KeyEventArgs e)
         {
+            if (Mouse.Captured is FluidSelectionGrid { DragThumb: true }) return;
             if (e.Key == Key.Escape) { DetailPanel.Visibility = Visibility.Collapsed; e.Handled = true; }
         }
         private Point? _cardPointerStart;

@@ -33,8 +33,11 @@ internal static class InteractionMotionChecks
             Require(mix.ActualWidth == 56 && mode.ActualWidth == 84, "The appearance tracks were not reduced.");
             Require(single.IsChecked == true && !fixture.Settings.MixAppearanceWithTheme, "Unexpected initial mix.");
 
-            Drag(mix, mix.ActualWidth * .75, () => !fixture.Settings.MixAppearanceWithTheme);
+            single.Focus();
+            Drag(mix, mix.ActualWidth * .75, () => !fixture.Settings.MixAppearanceWithTheme && !single.IsKeyboardFocused);
             Require(fixture.Settings.MixAppearanceWithTheme, "Releasing the two-stop track did not commit.");
+            Require(!single.IsKeyboardFocused, "The old appearance stop kept its focus frame after the drag.");
+            Capture((FrameworkElement)window.FindName("AppearanceSwitches"), "appearance-slider-after-drag");
             Click(day);
             Require(fixture.Settings.AppearanceMode == "light", "An inactive stop did not respond to a click.");
             Drag(mode, mode.ActualWidth * .5, () => day.IsChecked == true);
@@ -43,27 +46,39 @@ internal static class InteractionMotionChecks
             Require(night.IsChecked == true && fixture.Settings.AppearanceMode == "dark",
                 "The captured pointer did not select Night when released outside the track.");
 
-            var buttons = new FluidSelectionGrid { DragThumb = true, Columns = 2, Width = 174, Height = 24, Fill = Brushes.CadetBlue };
-            var speaker = new Button { Content = "扬声器" };
-            var headset = new Button { Content = "耳机" };
-            buttons.Children.Add(speaker);
-            buttons.Children.Add(headset);
-            int clicks = 0;
-            headset.Click += (_, _) => clicks++;
-            var audioWindow = new Window { Content = buttons, Width = 270, Height = 135, Left = 80, Top = 100,
-                Topmost = true, ShowInTaskbar = false };
+            fixture.Battery.VisibleDevices.Add(new DeviceInfo { Name = "耳机测试设备", Kind = DeviceKind.Headset, Level = 86 });
+            var audioWindow = new DockWindow { Left = 80, Top = 100, Topmost = true };
+            fixture.Set("Dock", audioWindow);
             try
             {
                 audioWindow.Show();
-                buttons.Select(speaker);
-                TaskbarEmbeddingChecks.Pump(180);
-                double confirmedX = buttons.DisplayedThumb.X;
-                Drag(buttons, buttons.ActualWidth * .75, () => clicks == 0);
-                Require(clicks == 1 && buttons.DisplayedThumb.X == confirmedX,
-                    "Dragging should request the audio target once and wait for confirmation.");
-                buttons.Select(headset);
+                audioWindow.ApplyTheme(MouseDock.App.Theme, false);
+                audioWindow.Activate();
+                TaskbarEmbeddingChecks.Pump(400);
+                var buttons = VisualChildren(audioWindow).OfType<FluidSelectionGrid>().Single(track => track.DragFromTrack && track.IsVisible);
+                var stops = buttons.Children.OfType<Button>().ToArray();
+                var apply = typeof(DockWindow).GetMethod("OnAudioOutputClick", BindingFlags.Instance | BindingFlags.NonPublic)!
+                    .CreateDelegate<RoutedEventHandler>(audioWindow);
+                var requested = new List<object>();
+                foreach (var stop in stops)
+                {
+                    // 经过真实卡片的鼠标路由验证请求，测试不更改系统默认音频。
+                    stop.Click -= apply;
+                    stop.Click += (sender, _) => requested.Add(((Button)sender).Tag);
+                }
+                DockWindow.ShowAudioSelection(buttons, new([], null), new([], null));
+                Require(buttons.DisplayedThumb.IsEmpty, "An unmatched audio pair showed a false selection.");
+                Drag(buttons, buttons.ActualWidth * .75, () => requested.Count == 0, buttons.ActualWidth * .25);
+                Require(requested.SequenceEqual(new object[] { "headset" }) && buttons.DisplayedThumb.IsEmpty,
+                    "Dragging from an unselected audio track should route once and wait for confirmation.");
+                buttons.Select(stops[1]);
                 TaskbarEmbeddingChecks.Pump(330);
-                Require(buttons.DisplayedThumb.X > confirmedX, "Confirming the audio target did not move the slider.");
+                Require(buttons.DisplayedThumb.X > buttons.ActualWidth / 2 - 2, "The audio slider did not show the confirmed device.");
+                Capture((FrameworkElement)buttons.Parent, "headset-slider-after-confirmation");
+                Drag(buttons, buttons.ActualWidth * .25, () => requested.Count == 1);
+                Require(requested.Last().Equals("speaker") && requested.Count == 2, "Dragging the confirmed thumb back did not switch.");
+                Click(stops[0]);
+                Require(requested.Last().Equals("speaker") && requested.Count == 3, "Clicking the other audio stop did not switch.");
             }
             finally { audioWindow.Close(); }
         }
@@ -74,16 +89,19 @@ internal static class InteractionMotionChecks
             System.Windows.Forms.Cursor.Position = pointer;
         }
 
-        void Drag(FluidSelectionGrid track, double end, Func<bool> unchanged)
+        void Drag(FluidSelectionGrid track, double end, Func<bool> unchanged, double? from = null)
         {
             Rect start = track.DisplayedThumb;
-            double x = start.X + start.Width / 2;
-            double y = start.Y + start.Height / 2;
+            double x = from ?? (start.X + start.Width / 2);
+            double y = track.ActualHeight / 2;
             Move(track, x, y);
             Press();
-            Require(track.IsMouseCaptured, "The thumb did not capture the held pointer.");
+            Require(track.IsMouseCaptured, $"The thumb did not capture the held pointer. Audio={track.DragFromTrack}, " +
+                $"start={start}, pointer={System.Windows.Input.Mouse.GetPosition(track)}, over={track.IsMouseOver}, " +
+                $"active={Window.GetWindow(track).IsActive}, captured={System.Windows.Input.Mouse.Captured}");
             Move(track, (x + end) / 2, y);
-            Require(track.DisplayedThumb.X > start.X + 5 && unchanged(),
+            var moving = track.DisplayedThumb;
+            Require(!moving.IsEmpty && ((moving.X + moving.Width / 2) - x) * Math.Sign(end - x) > 5 && unchanged(),
                 "The thumb did not follow the pointer, or the selection committed before release.");
             Move(track, end, y);
             Release();
@@ -118,6 +136,24 @@ internal static class InteractionMotionChecks
             mouse_event(0x04, 0, 0, 0, UIntPtr.Zero);
             isDown = false;
             TaskbarEmbeddingChecks.Pump(70);
+        }
+
+        static IEnumerable<DependencyObject> VisualChildren(DependencyObject root)
+        {
+            yield return root;
+            for (int i = 0; i < VisualTreeHelper.GetChildrenCount(root); i++)
+                foreach (var child in VisualChildren(VisualTreeHelper.GetChild(root, i))) yield return child;
+        }
+
+        static void Capture(FrameworkElement element, string name)
+        {
+            var origin = element.PointToScreen(new Point());
+            var end = element.PointToScreen(new Point(element.ActualWidth, element.ActualHeight));
+            using var image = new System.Drawing.Bitmap((int)(end.X - origin.X), (int)(end.Y - origin.Y));
+            using var graphics = System.Drawing.Graphics.FromImage(image);
+            graphics.CopyFromScreen(new System.Drawing.Point((int)origin.X, (int)origin.Y), System.Drawing.Point.Empty, image.Size);
+            System.IO.Directory.CreateDirectory("artifacts");
+            image.Save($"artifacts/{name}.png", System.Drawing.Imaging.ImageFormat.Png);
         }
     }
 
