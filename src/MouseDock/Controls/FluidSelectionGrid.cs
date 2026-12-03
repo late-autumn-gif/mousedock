@@ -120,7 +120,7 @@ internal sealed class FluidSelectionGrid : UniformGrid
                 "light" => Color.FromRgb(255, 174, 54),
                 "dark" => Color.FromRgb(131, 149, 255),
                 "mixed" => Color.FromRgb(111, 208, 194),
-                "theme" when GlassThemeTint != null => GlassThemeTint.Color,
+                "theme" or "single" when GlassThemeTint != null => GlassThemeTint.Color,
                 _ => Color.FromRgb(172, 187, 199)
             };
             BeginAnimation(GlassAccentProperty, null);
@@ -167,7 +167,7 @@ internal sealed class FluidSelectionGrid : UniformGrid
         {
             double progress = (double)GetValue(GlassGlyphProgressProperty);
             var accent = (Color)GetValue(GlassAccentProperty);
-            if (Equals(glassChoice?.Tag, "theme") && GlassThemeTint != null)
+            if (glassChoice?.Tag is "theme" or "single" && GlassThemeTint != null)
                 accent = Palette.Mix(accent, GlassThemeTint.Color, progress);
             var rim = RimOrigin(glassChoice);
             if (progress < 1 && previousGlassChoice != null)
@@ -177,7 +177,9 @@ internal sealed class FluidSelectionGrid : UniformGrid
             }
             DrawGlassHighlight(drawing, selectionBounds, fill.Color, accent, rim,
                 ModeWeight("light", glassChoice, previousGlassChoice, progress),
-                ModeWeight("dark", glassChoice, previousGlassChoice, progress));
+                ModeWeight("dark", glassChoice, previousGlassChoice, progress),
+                ModeWeight("single", glassChoice, previousGlassChoice, progress),
+                ModeWeight("mixed", glassChoice, previousGlassChoice, progress));
             var center = new Point(selectionBounds.X + selectionBounds.Width / 2, selectionBounds.Y + selectionBounds.Height / 2);
             if (progress < 1) DrawGlassGlyph(drawing, previousGlassChoice, center, fill.Color, 1 - progress);
             DrawGlassGlyph(drawing, glassChoice, center, fill.Color, progress);
@@ -193,16 +195,10 @@ internal sealed class FluidSelectionGrid : UniformGrid
         Brush ink = choice.Foreground;
         if (ink is SolidColorBrush solid)
             ink = new SolidColorBrush(ColorContrast.Legible(solid.Color, [surface], 3));
-        if (Equals(choice.Tag, "mixed"))
-        {
-            drawing.DrawEllipse(Brushes.PeachPuff, null, new Point(center.X, center.Y - 4), 3.3, 3.3);
-            drawing.DrawEllipse(Brushes.Turquoise, null, new Point(center.X - 4.4, center.Y + 3), 3.3, 3.3);
-            drawing.DrawEllipse(Brushes.LightSteelBlue, null, new Point(center.X + 4.4, center.Y + 3), 3.3, 3.3);
-        }
-        else if (choice.TryFindResource("AppearanceGlyph") is Geometry glyph && !glyph.Bounds.IsEmpty)
+        if (choice.TryFindResource("AppearanceGlyph") is Geometry glyph && !glyph.Bounds.IsEmpty)
         {
             bool pixelGlyph = choice.Tag is "dark" or "light";
-            double scale = (pixelGlyph ? 23 : 16) / Math.Max(glyph.Bounds.Width, glyph.Bounds.Height);
+            double scale = (pixelGlyph ? 21 : 15) / Math.Max(glyph.Bounds.Width, glyph.Bounds.Height);
             double x = center.X - (glyph.Bounds.X + glyph.Bounds.Width / 2) * scale;
             double y = center.Y - (glyph.Bounds.Y + glyph.Bounds.Height / 2) * scale;
             drawing.PushTransform(new MatrixTransform(scale, 0, 0, scale, x, y));
@@ -228,11 +224,11 @@ internal sealed class FluidSelectionGrid : UniformGrid
         (Equals(current?.Tag, mode) ? progress : 0) + (Equals(previous?.Tag, mode) ? 1 - progress : 0);
 
     private static void DrawGlassHighlight(DrawingContext drawing, Rect bounds, Color surface, Color accent, Point rim,
-        double daylight, double night)
+        double daylight, double night, double single, double mixed)
     {
         bool light = ColorContrast.Ratio(Colors.Black, surface) >= ColorContrast.Ratio(Colors.White, surface);
         double corner = Math.Min(13, bounds.Height / 3);
-        var baseTint = Palette.Mix(surface, accent, light ? .10 : .15);
+        var baseTint = Palette.Mix(surface, accent, (light ? .10 : .15) + single * .45);
         var face = new LinearGradientBrush(Palette.Mix(baseTint, Colors.White, light ? .46 : .18),
             Palette.Mix(baseTint, Colors.Black, light ? .025 : .29), new Point(.22, 0), new Point(.76, 1));
 
@@ -246,7 +242,28 @@ internal sealed class FluidSelectionGrid : UniformGrid
         var bloomCenter = new Point((bounds.X + bounds.Width * rim.X - spill.X) / spill.Width,
             (bounds.Y + bounds.Height * rim.Y - spill.Y) / spill.Height);
         drawing.DrawRectangle(Glow(accent, light ? (byte)138 : (byte)170, bloomCenter, .26, .26), null, spill);
-        drawing.DrawRoundedRectangle(face, new Pen(new SolidColorBrush(Palette.WithAlpha(Colors.White, light ? (byte)110 : (byte)45)), .85),
+        drawing.DrawRoundedRectangle(face, null, bounds, corner, corner);
+        if (mixed > 0)
+        {
+            double tint = light ? .50 : .65;
+            var colors = new LinearGradientBrush
+            {
+                StartPoint = new Point(0, .08),
+                EndPoint = new Point(1, .92),
+                GradientStops =
+                [
+                    new GradientStop(Palette.Mix(surface, Color.FromRgb(255, 184, 135), tint), 0),
+                    new GradientStop(Palette.Mix(surface, Color.FromRgb(110, 227, 197), tint), .48),
+                    new GradientStop(Palette.Mix(surface, Color.FromRgb(164, 149, 253), tint), 1)
+                ]
+            };
+            drawing.PushOpacity(mixed);
+            drawing.DrawRoundedRectangle(colors, null, bounds, corner, corner);
+            drawing.DrawRoundedRectangle(new LinearGradientBrush(Palette.WithAlpha(Colors.White, light ? (byte)65 : (byte)48),
+                Palette.WithAlpha(Colors.White, 0), 90), null, bounds, corner, corner);
+            drawing.Pop();
+        }
+        drawing.DrawRoundedRectangle(null, new Pen(new SolidColorBrush(Palette.WithAlpha(Colors.White, light ? (byte)110 : (byte)45)), .85),
             bounds, corner, corner);
         drawing.DrawRoundedRectangle(Glow(accent, light ? (byte)102 : (byte)140, rim, .65, .65),
             null, bounds, corner, corner);

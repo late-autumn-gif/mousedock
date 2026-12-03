@@ -175,6 +175,8 @@ internal static class ReferenceThemeChecks
                 }
             }
 
+            fixture.Settings.ThemeColors.Remove("accent");
+            App.RefreshTheme();
             mixedControl.IsChecked = true;
             Choice("light").IsChecked = true;
             Record(16, "day");
@@ -183,9 +185,13 @@ internal static class ReferenceThemeChecks
             Choice("dark").IsChecked = true;
             Record(16, "night");
             single.IsChecked = true;
-            Record(13);
+            Record(13, "single-amber");
+            var themeList = (ListBox)window.FindName("ThemeList");
+            themeList.SelectedItem = themeList.Items.OfType<SettingsWindow.ThemeRow>().Single(row => row.Id == "ocean");
+            Record(13, "single-ocean");
+            themeList.SelectedItem = themeList.Items.OfType<SettingsWindow.ThemeRow>().Single(row => row.Id == "amber");
             mixedControl.IsChecked = true;
-            Record(13);
+            Record(13, "mixed");
             Choice("light").IsChecked = true;
             Record(13);
         }
