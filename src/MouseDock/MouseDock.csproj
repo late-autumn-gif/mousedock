@@ -52,7 +52,7 @@
     <Resource Include="Assets\Characters\shin-chan-pet-typing.png;Assets\Characters\xin-yue-hu-pet-typing.png;Assets\Characters\rikka-pet-typing.png" />
     <Resource Include="Assets\Characters\DeskPoses\*.png;Assets\Characters\FreePoses\*.png" />
     <Resource Include="Assets\Characters\RigParts\*.png" />
-    <Resource Include="Controls\PetHandEffect.ps;Assets\Coopanion\figure.js" />
+    <Resource Include="Controls\PetHandEffect.ps;Controls\GlyphOutlineEffect.ps;Assets\Coopanion\figure.js" />
     <Resource Include="Assets\donate.png;Assets\qq-group.png" />
     <InternalsVisibleTo Include="MouseDock.ProtocolTests" />
     <InternalsVisibleTo Include="MouseDock.Checks" />

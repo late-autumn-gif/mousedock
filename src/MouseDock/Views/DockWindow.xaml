@@ -11,6 +11,12 @@
         TextOptions.TextFormattingMode="Ideal">
 
     <Window.Resources>
+        <Style x:Key="DockReadableText" TargetType="TextBlock">
+            <Setter Property="Effect" Value="{Binding Readability.GlyphEdge, RelativeSource={RelativeSource AncestorType=Window}}"/>
+        </Style>
+        <Style TargetType="Viewbox">
+            <Setter Property="Effect" Value="{Binding Readability.GlyphEdge, RelativeSource={RelativeSource AncestorType=Window}}"/>
+        </Style>
         <Style x:Key="DockAction" TargetType="Button">
             <Setter Property="Foreground" Value="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Window}}"/>
             <Setter Property="FocusVisualStyle" Value="{x:Null}"/><Setter Property="Background" Value="Transparent"/><Setter Property="BorderThickness" Value="0"/>
@@ -44,7 +50,7 @@
             <Setter Property="FontSize" Value="13"/>
             <Setter Property="ContentTemplate">
                 <Setter.Value>
-                    <DataTemplate><TextBlock Text="{Binding}" TextAlignment="Center" TextWrapping="Wrap"/></DataTemplate>
+                    <DataTemplate><TextBlock Style="{StaticResource DockReadableText}" Text="{Binding}" TextAlignment="Center" TextWrapping="Wrap"/></DataTemplate>
                 </Setter.Value>
             </Setter>
             <Setter Property="Template">
@@ -106,8 +112,7 @@
             </Grid.RowDefinitions>
 
             <!-- 标题行 -->
-            <Border Grid.Row="0" Margin="0,0,0,8" Padding="7,2,3,2" CornerRadius="9"
-                    Background="{Binding Readability.Surface, RelativeSource={RelativeSource AncestorType=Window}}">
+            <Border Grid.Row="0" Margin="0,0,0,8" Padding="7,2,3,2">
                 <Grid>
                     <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                         <Border Width="14" Height="14" CornerRadius="5" Margin="0,0,6,0">
@@ -118,12 +123,12 @@
                                 </LinearGradientBrush>
                             </Border.Background>
                         </Border>
-                        <TextBlock Text="MouseDock" FontSize="14" FontWeight="SemiBold" VerticalAlignment="Center" />
+                        <TextBlock Style="{StaticResource DockReadableText}" Text="MouseDock" FontSize="14" FontWeight="SemiBold" VerticalAlignment="Center" />
                     </StackPanel>
 
                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
                         <Ellipse x:Name="LiveDot" Visibility="Collapsed" Width="5" Height="5"/>
-                        <TextBlock x:Name="ThemeNameText" Visibility="Collapsed"/>
+                        <TextBlock Style="{StaticResource DockReadableText}" x:Name="ThemeNameText" Visibility="Collapsed"/>
                         <Button x:Name="RefreshDevicesButton" Style="{StaticResource DockAction}" Click="OnRefreshDevicesClick"
                                 AutomationProperties.Name="刷新设备" ToolTip="重新扫描已连接的设备">
                             <Grid Width="16" Height="16">
@@ -166,7 +171,7 @@
                         <StackPanel Margin="0,0,0,6">
                             <Border x:Name="Row" CornerRadius="10" Padding="8,10,8,10" BorderThickness="1" BorderBrush="{Binding TrackBrush, RelativeSource={RelativeSource AncestorType=Window}}"
                                     c:DeviceActions.Enabled="True"
-                                    Background="{Binding Readability.Surface, RelativeSource={RelativeSource AncestorType=Window}}" SnapsToDevicePixels="True"
+                                    Background="Transparent" SnapsToDevicePixels="True"
                                     ToolTip="{Binding Name}"
                                     AutomationProperties.Name="{Binding Name}">
                                 <Grid><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
@@ -177,19 +182,20 @@
 
                                     <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                                         <c:DeviceGlyph x:Name="Glyph" Kind="{Binding Kind}" Width="20" Height="20"
-                                                       Margin="0,0,10,0" VerticalAlignment="Center" Opacity="0.75"
+                                                       Margin="0,0,10,0" VerticalAlignment="Center"
+                                                       Effect="{Binding Readability.GlyphEdge, RelativeSource={RelativeSource AncestorType=Window}}"
                                                        GlyphBrush="{Binding GlyphBrush, RelativeSource={RelativeSource AncestorType=Window}}" />
                                         <StackPanel VerticalAlignment="Center">
-                                            <TextBlock Text="{Binding MetaLabel}" FontSize="12" Margin="0,0,0,2" />
-                                            <TextBlock Text="{Binding Name}" FontSize="14" FontWeight="Medium"
+                                            <TextBlock Style="{StaticResource DockReadableText}" Text="{Binding MetaLabel}" FontSize="12" Margin="0,0,0,2" />
+                                            <TextBlock Style="{StaticResource DockReadableText}" Text="{Binding Name}" FontSize="14" FontWeight="Medium"
                                                        TextTrimming="CharacterEllipsis" MaxWidth="150" />
-                                            <TextBlock Text="{Binding StatusText}" FontSize="12" Margin="0,3,0,0"/>
+                                            <TextBlock Style="{StaticResource DockReadableText}" Text="{Binding StatusText}" FontSize="12" Margin="0,3,0,0"/>
 
                                         </StackPanel>
                                     </StackPanel>
 
                                     <StackPanel Grid.Column="1" VerticalAlignment="Center" HorizontalAlignment="Right">
-                                        <TextBlock x:Name="Pct" Text="{Binding LevelText}" FontSize="24" FontWeight="SemiBold"
+                                        <TextBlock Style="{StaticResource DockReadableText}" x:Name="Pct" Text="{Binding LevelText}" FontSize="24" FontWeight="SemiBold"
                                                    Margin="0,0,7,0" VerticalAlignment="Center">
                                             <TextBlock.Foreground>
                                                 <MultiBinding Converter="{StaticResource PercentageWarning}">
@@ -210,7 +216,7 @@
                                     </StackPanel>
     <Button x:Name="DeviceDpiButton" Grid.Row="1" Grid.ColumnSpan="2" Click="OnDpiClick" AutomationProperties.Name="DPI 设置" ToolTip="打开 DPI 设置" Margin="0,10,0,0" Padding="10,8" HorizontalContentAlignment="Stretch" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Window}}" Background="{Binding TrackBrush, RelativeSource={RelativeSource AncestorType=Window}}" BorderThickness="0">
      <Button.Style><Style TargetType="Button" BasedOn="{StaticResource DockAction}"><Setter Property="Visibility" Value="Collapsed"/><Style.Triggers><DataTrigger Binding="{Binding Kind}" Value="Mouse"><Setter Property="Visibility" Value="Visible"/></DataTrigger></Style.Triggers></Style></Button.Style>
-     <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions><TextBlock Text="DPI 设置" FontSize="12"/><StackPanel Grid.Column="1" Orientation="Horizontal"><TextBlock Text="{Binding DpiLabel}" FontSize="12"/><TextBlock Text=" ›" Margin="8,0,0,0"/></StackPanel></Grid>
+     <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions><TextBlock Style="{StaticResource DockReadableText}" Text="DPI 设置" FontSize="12"/><StackPanel Grid.Column="1" Orientation="Horizontal"><TextBlock Style="{StaticResource DockReadableText}" Text="{Binding DpiLabel}" FontSize="12"/><TextBlock Style="{StaticResource DockReadableText}" Text=" ›" Margin="8,0,0,0"/></StackPanel></Grid>
     </Button>
                                 </Grid>
                             </Border>
@@ -231,7 +237,7 @@
                                                       Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
                                                       StrokeThickness="1.3" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
                                                       Data="M2,6 H5 L9,3 V13 L5,10 H2 Z M11,6 Q14,8 11,10 M13,4 Q18,8 13,12"/>
-                                                <TextBlock Text="扬声器" FontSize="12"/>
+                                                <TextBlock Text="扬声器" FontSize="12" Effect="{x:Null}"/>
                                             </StackPanel>
                                         </Button>
                                         <Button x:Name="HeadsetAudioButton" Tag="headset" Click="OnAudioOutputClick" Style="{StaticResource DockAudioAction}"
@@ -240,14 +246,13 @@
                                             <StackPanel Orientation="Horizontal">
                                                 <c:DeviceGlyph Kind="Headset" Width="11" Height="11" Margin="0,0,5,0"
                                                                GlyphBrush="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"/>
-                                                <TextBlock Text="耳机" FontSize="12"/>
+                                                <TextBlock Text="耳机" FontSize="12" Effect="{x:Null}"/>
                                             </StackPanel>
                                         </Button>
                                     </c:FluidSelectionGrid>
                                 </Border>
-                                <Border Margin="4,3,4,0" Padding="6,1" CornerRadius="4" HorizontalAlignment="Center"
-                                        Background="{Binding Readability.Surface, RelativeSource={RelativeSource AncestorType=Window}}">
-                                    <TextBlock x:Name="HeadsetAudioStatus" FontSize="12" TextAlignment="Center"
+                                <Border Margin="4,3,4,0" Padding="6,1" HorizontalAlignment="Center">
+                                    <TextBlock Style="{StaticResource DockReadableText}" x:Name="HeadsetAudioStatus" FontSize="12" TextAlignment="Center"
                                                TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" Text="正在读取当前播放设备…"
                                                Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Window}}"/>
                                 </Border>
@@ -258,7 +263,7 @@
                                 <Setter TargetName="HeadsetAudioButtons" Property="Visibility" Value="Visible"/>
                             </DataTrigger>
                             <Trigger SourceName="Row" Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Row" Property="Background" Value="{Binding Readability.Hover, RelativeSource={RelativeSource AncestorType=Window}}" />
+                                <Setter TargetName="Row" Property="Background" Value="#12FFFFFF" />
                             </Trigger>
                             <Trigger SourceName="Row" Property="IsKeyboardFocused" Value="True">
                                 <Setter TargetName="Row" Property="BorderBrush" Value="{Binding GlyphBrush, RelativeSource={RelativeSource AncestorType=Window}}" />
@@ -270,10 +275,9 @@
             </ScrollViewer>
 
             <TextBlock Grid.Row="1" Text="未选择显示设备，可在设置中勾选" FontSize="12" Margin="6,12" Padding="6,4"
-                       Background="{Binding Readability.Surface, RelativeSource={RelativeSource AncestorType=Window}}"
                        x:Name="EmptyDeviceHint" HorizontalAlignment="Center">
                 <TextBlock.Style>
-                    <Style TargetType="TextBlock">
+                    <Style TargetType="TextBlock" BasedOn="{StaticResource DockReadableText}">
                         <Setter Property="Visibility" Value="Collapsed" />
                         <Style.Triggers>
                             <DataTrigger Binding="{Binding HasItems, ElementName=DeviceList}" Value="False">
@@ -285,19 +289,18 @@
             </TextBlock>
 
             <!-- 底栏 -->
-            <Border Grid.Row="2" Margin="0,5,0,0" Padding="6,3" CornerRadius="8"
-                    Background="{Binding Readability.Surface, RelativeSource={RelativeSource AncestorType=Window}}">
+            <Border Grid.Row="2" Margin="0,5,0,0" Padding="6,3">
                 <Grid>
-                    <TextBlock x:Name="FooterText" Text="安静常驻，抬眼即见。" FontSize="12"
+                    <TextBlock Style="{StaticResource DockReadableText}" x:Name="FooterText" Text="安静常驻，抬眼即见。" FontSize="12"
                                VerticalAlignment="Center" />
 
                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
                         <Border x:Name="SourceChip" Visibility="Collapsed" CornerRadius="8" Padding="7,3" Background="#10FFFFFF" Margin="0,0,6,0">
-                            <TextBlock x:Name="SourceText" Text="演示数据" FontSize="9.5" />
+                            <TextBlock Style="{StaticResource DockReadableText}" x:Name="SourceText" Text="演示数据" FontSize="9.5" />
                         </Border>
                         <Border x:Name="GearButton" Visibility="Collapsed" Width="22" Height="22" CornerRadius="8" Background="#14FFFFFF"
                                 Cursor="Hand" PreviewMouseLeftButtonDown="OnGearClick">
-                            <TextBlock Text="&#xE713;" FontFamily="Segoe MDL2 Assets" FontSize="12"
+                            <TextBlock Style="{StaticResource DockReadableText}" Text="&#xE713;" FontFamily="Segoe MDL2 Assets" FontSize="12"
                                        HorizontalAlignment="Center" VerticalAlignment="Center" />
                         </Border>
                     </StackPanel>

@@ -3,6 +3,7 @@ using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
+using MouseDock.Controls;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using MouseDock.Models;
@@ -199,7 +200,7 @@ internal static class VisualAuditChecks
                 var theme = ThemePreset.ById(light ? "cloud" : "dusk").Clone();
                 theme.Surface = light ? Colors.Black : Colors.White;
                 theme.Accent = light ? Colors.White : Colors.Black;
-                theme.Text = light ? Colors.White : Colors.Black;
+                theme.Text = light ? Colors.Black : Colors.White;
                 theme.TextDim = theme.Text;
                 dock.ApplyTheme(theme, false);
                 var ink = dock.Readability;
@@ -211,18 +212,15 @@ internal static class VisualAuditChecks
                     ColorContrast.Ratio(ColorOf(selected.Foreground), thumb) >= 4.5,
                     "Slider labels or the selected thumb lost contrast against the adjacent fill.");
 
-                foreach (var source in samples)
-                foreach (var panel in new[] { ColorOf(ink.Surface), ColorOf(ink.Hover) })
-                {
-                    var composite = Palette.Mix(source, panel, panel.A / 255d);
-                    var control = ColorOf(dock.TrackBrush);
-                    var controlFill = Palette.Mix(composite, control, control.A / 255d);
-                    foreach (Brush text in new[] { dock.Foreground, ((TextBlock)dock.FindName("FooterText")).Foreground,
-                        ink.LowBattery, ink.Charging })
-                        Require(ColorContrast.Ratio(ColorOf(text), composite) >= 4.5 &&
-                            ColorContrast.Ratio(ColorOf(text), controlFill) >= 4.5,
-                            "The panel, footer, DPI or battery text lost contrast on a background edge case.");
-                }
+                Require(ink.GlyphEdge is GlyphOutlineEffect, "The contrast effect must stay on the glyph.");
+                var edge = ((GlyphOutlineEffect)ink.GlyphEdge).OutlineColor;
+                foreach (Brush text in new[] { dock.Foreground, ((TextBlock)dock.FindName("FooterText")).Foreground,
+                    ink.LowBattery, ink.Charging })
+                    Require(ColorContrast.Ratio(ColorOf(text), edge) >= 4.5,
+                        "Card text must contrast with its own glyph edge.");
+                var playing = DockWindow.AudioStatusFor(track)!;
+                Require(playing.Effect is GlyphOutlineEffect && ((TextBlock)dock.FindName("FooterText")).Effect is GlyphOutlineEffect,
+                    "Playback and footer text must render with the glyph effect.");
 
                 var oldOpacity = root.Background.Opacity;
                 PictureBackground.SetWallpaper(root, image);
@@ -233,21 +231,31 @@ internal static class VisualAuditChecks
                     Visuals(root).OfType<Border>().Where(border => border.Name == "Row").All(border => border.Opacity == 1),
                     "Battery and device text must stay opaque in standby.");
                 dock.UpdateLayout();
-                var bitmap = new RenderTargetBitmap((int)Math.Ceiling(root.ActualWidth),
-                    (int)Math.Ceiling(root.ActualHeight), 96, 96, PixelFormats.Pbgra32);
-                var visual = new DrawingVisual();
-                using (var drawing = visual.RenderOpen())
+                var bitmap = RenderCard();
+                var content = (Grid)root.Child;
+                content.Opacity = 0;
+                var wallpaperOnly = RenderCard();
+                content.Opacity = 1;
+
+                RenderTargetBitmap RenderCard()
                 {
-                    var bounds = new Rect(root.RenderSize);
-                    drawing.DrawRectangle(light ? Brushes.Black : Brushes.White, null, bounds);
-                    drawing.DrawRectangle(new VisualBrush(root)
+                    var rendered = new RenderTargetBitmap((int)Math.Ceiling(root.ActualWidth),
+                        (int)Math.Ceiling(root.ActualHeight), 96, 96, PixelFormats.Pbgra32);
+                    var visual = new DrawingVisual();
+                    using (var drawing = visual.RenderOpen())
                     {
-                        ViewboxUnits = BrushMappingMode.Absolute,
-                        Viewbox = bounds,
-                        Stretch = Stretch.Fill
-                    }, null, bounds);
+                        var bounds = new Rect(root.RenderSize);
+                        drawing.DrawRectangle(light ? Brushes.Black : Brushes.White, null, bounds);
+                        drawing.DrawRectangle(new VisualBrush(root)
+                        {
+                            ViewboxUnits = BrushMappingMode.Absolute,
+                            Viewbox = bounds,
+                            Stretch = Stretch.Fill
+                        }, null, bounds);
+                    }
+                    rendered.Render(visual);
+                    return rendered;
                 }
-                bitmap.Render(visual);
                 Directory.CreateDirectory("artifacts");
                 var png = new PngBitmapEncoder();
                 png.Frames.Add(BitmapFrame.Create(bitmap));
@@ -260,9 +268,23 @@ internal static class VisualAuditChecks
                 Require(ColorContrast.Ratio(ReadPixel(bitmap, thumbPoint), ReadPixel(bitmap, trackPoint)) >= 3,
                     $"Rendered slider thumb {ReadPixel(bitmap, thumbPoint)} at {thumbPoint} and track {ReadPixel(bitmap, trackPoint)} at {trackPoint} must still be distinct, Fill={track.Fill}, Size={root.RenderSize}.");
                 var headsetRow = Visuals(root).OfType<Border>().Single(item => item.Name == "Row" && item.DataContext == headset);
-                var rowPixel = ReadPixel(bitmap, headsetRow.TranslatePoint(new Point(5, headsetRow.ActualHeight / 2), root));
-                Require(ColorContrast.Ratio(ColorOf(dock.Foreground), rowPixel) >= 4.5,
-                    "Composited wallpaper and desktop pixels made card text unreadable.");
+                Require(headsetRow.Background == Brushes.Transparent && playing.Parent is Border { Background: null },
+                    "Device rows and playback status must not cover the wallpaper.");
+                var title = Visuals(root).OfType<TextBlock>().Single(text => text.Text == "MouseDock");
+                var footer = (TextBlock)dock.FindName("FooterText");
+                var clearPoints = new[]
+                {
+                    title.TranslatePoint(new Point(title.ActualWidth + 16, title.ActualHeight / 2), root),
+                    headsetRow.TranslatePoint(new Point(5, headsetRow.ActualHeight / 2), root),
+                    footer.TranslatePoint(new Point(footer.ActualWidth - 20, footer.ActualHeight / 2), root)
+                };
+                foreach (var point in clearPoints)
+                {
+                    var actual = ReadPixel(bitmap, point);
+                    var expected = ReadPixel(wallpaperOnly, point);
+                    Require(Math.Abs(actual.R - expected.R) <= 2 && Math.Abs(actual.G - expected.G) <= 2 &&
+                        Math.Abs(actual.B - expected.B) <= 2, $"Wallpaper pixel at {point} was covered: {actual} vs {expected}.");
+                }
             }
         }
         finally { dock.Close(); }

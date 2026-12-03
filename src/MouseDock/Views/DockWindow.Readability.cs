@@ -1,8 +1,8 @@
-using System.Linq;
 using System.Windows;
-using System.Windows.Controls;
 using System.Windows.Documents;
 using System.Windows.Media;
+using System.Windows.Media.Effects;
+using MouseDock.Controls;
 using MouseDock.Models;
 using MouseDock.Services;
 
@@ -10,8 +10,8 @@ namespace MouseDock.Views;
 
 public partial class DockWindow
 {
-    public sealed record ReadabilityBrushes(Brush Surface, Brush Hover, Brush AudioTrack, Brush AudioThumb,
-        Brush AudioInk, Brush LowBattery, Brush Charging);
+    public sealed record ReadabilityBrushes(Effect GlyphEdge, Brush AudioTrack, Brush AudioThumb, Brush AudioInk,
+        Brush LowBattery, Brush Charging);
 
     public static readonly DependencyProperty ReadabilityProperty = DependencyProperty.Register(
         nameof(Readability), typeof(ReadabilityBrushes), typeof(DockWindow));
@@ -20,22 +20,15 @@ public partial class DockWindow
 
     private void ApplyReadability(ThemePreset theme)
     {
-        var edge = theme.IsLight ? Colors.White : Colors.Black;
-        var surface = Palette.Mix(theme.Surface, edge, .72);
-        var hover = Palette.Mix(surface, theme.Text, .06);
-        const byte alpha = 222;
-        // 黑白给出图片、视频和桌面上任意像素叠加解读底色后的亮度边界。
-        var surfaces = new[] { surface, hover }.SelectMany(color => new[]
-        {
-            Palette.Mix(Colors.Black, color, alpha / 255d),
-            Palette.Mix(Colors.White, color, alpha / 255d)
-        }).ToArray();
+        // 对比色只沿字形和图标边缘绘制，壁纸仍直接显示在文字背后。
+        var edge = ColorContrast.Ratio(theme.Text, Colors.Black) >= ColorContrast.Ratio(theme.Text, Colors.White)
+            ? Colors.Black : Colors.White;
+        var glyphEdge = new GlyphOutlineEffect(edge);
         var controlOverlay = theme.IsLight ? Colors.Black : Colors.White;
         byte controlAlpha = theme.IsLight ? (byte)0x22 : (byte)0x1A;
-        var textSurfaces = surfaces.Concat(surfaces.Select(color =>
-            Palette.Mix(color, controlOverlay, controlAlpha / 255d))).ToArray();
+        Color[] contrastEdge = [edge];
 
-        Brush Ink(Color color) => Solid(ColorContrast.Legible(color, textSurfaces, 4.7));
+        Brush Ink(Color color) => Solid(ColorContrast.Legible(color, contrastEdge, 4.7));
         var ink = (SolidColorBrush)Ink(theme.Text);
         var secondary = Ink(theme.TextDim);
         Foreground = ink;
@@ -50,8 +43,7 @@ public partial class DockWindow
         var audioInk = Solid(ThemePreset.C(theme.IsLight ? "#101118" : "#FFFFFF"));
         var low = (SolidColorBrush)AppearanceColors.LowBatteryBrush(App.Settings, text: true);
         var charging = (SolidColorBrush)AppearanceColors.BatteryState(ink, 50, 0, true, text: true);
-        SetValue(ReadabilityProperty, new ReadabilityBrushes(
-            Solid(Palette.WithAlpha(surface, alpha)), Solid(Palette.WithAlpha(hover, alpha)),
+        SetValue(ReadabilityProperty, new ReadabilityBrushes(glyphEdge,
             Solid(audioTrack), Solid(audioThumb), audioInk, Ink(low.Color), Ink(charging.Color)));
     }
 
