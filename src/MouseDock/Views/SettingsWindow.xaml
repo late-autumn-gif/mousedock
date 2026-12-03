@@ -400,7 +400,7 @@
                 </StackPanel>
                 <StackPanel x:Name="AppearanceSwitches" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,40,0">
                     <Border Style="{StaticResource AppearanceGlassTrack}" Margin="0,0,5,0">
-                        <c:FluidSelectionGrid Width="56" Columns="2" DragThumb="True" Focusable="True" KeyboardNavigation.IsTabStop="False" FocusVisualStyle="{x:Null}" GlassHighlight="True" GlassThemeTint="{DynamicResource AppearanceGlassThemeTint}" Fill="{DynamicResource AppearanceGlassFaceBrush}"
+                        <c:FluidSelectionGrid x:Name="AppearanceMixChoices" Width="56" Columns="2" DragThumb="True" Focusable="True" KeyboardNavigation.IsTabStop="False" FocusVisualStyle="{x:Null}" GlassHighlight="True" GlassThemeTint="{DynamicResource AppearanceGlassThemeTint}" Fill="{DynamicResource AppearanceGlassFaceBrush}"
                                               AutomationProperties.Name="主题配色方式">
                             <RadioButton x:Name="AppearanceSingle" GroupName="AppearanceMix" Tag="single" AutomationProperties.Name="单色" Style="{StaticResource AppearanceGlassChoice}"
                                          Checked="OnAppearanceMixChanged" ToolTip="单色 · 日间与夜间使用中性色"/>

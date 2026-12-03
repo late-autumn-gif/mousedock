@@ -36,6 +36,7 @@ namespace MouseDock.Views
 
         private bool _loading;
         private readonly Brush _themeBackground;
+        private ThemePreset[,] _appearanceStops;
         private static readonly DeviceInfo EmptyStyleDevice = new() { Name = "设备", Level = -1 };
         private DeviceInfo[] _styleDevices = [];
 
@@ -48,9 +49,16 @@ namespace MouseDock.Views
         public SettingsWindow()
         {
             InitializeComponent();
+            AppearanceMixChoices.ThumbPositionChanged += FollowAppearanceSliders;
+            ThemeModeChoices.ThumbPositionChanged += FollowAppearanceSliders;
             Loaded += (_, _) => App.SettingsSaveCompleted += OnSettingsSaveCompleted;
             Unloaded += (_, _) => App.SettingsSaveCompleted -= OnSettingsSaveCompleted;
-            PreviewKeyDown += (_, e) => { if (e.Key == Key.Escape) { Hide(); e.Handled = true; } };
+            PreviewKeyDown += (_, e) =>
+            {
+                if (e.Key != Key.Escape || Mouse.Captured is FluidSelectionGrid { DragThumb: true }) return;
+                Hide();
+                e.Handled = true;
+            };
             _themeBackground = Root.Background;
             App.Battery.Refreshed += (_, __) =>
             {
@@ -298,8 +306,47 @@ namespace MouseDock.Views
             Resources[key] = brush;
         }
 
+        private ThemePreset[,] ResolveAppearanceStops()
+        {
+            var settings = App.Settings.Clone();
+            var stops = new ThemePreset[2, 3];
+            string[] modes = ["light", "theme", "dark"];
+            for (int mix = 0; mix < 2; mix++)
+            for (int mode = 0; mode < modes.Length; mode++)
+            {
+                settings.AppearanceMode = modes[mode];
+                settings.MixAppearanceWithTheme = mix == 1;
+                stops[mix, mode] = Palette.ResolveTheme(settings);
+            }
+            return stops;
+        }
+
+        private void FollowAppearanceSliders()
+        {
+            if (_loading || SystemParameters.HighContrast) return;
+            double mode = ThemeModeChoices.ThumbStop, mix = AppearanceMixChoices.ThumbStop;
+            if (double.IsNaN(mode) || double.IsNaN(mix)) return;
+
+            // 用滑块实际位置采样相邻档位的配色。拖动预览不写配置。
+            var stops = _appearanceStops ??= ResolveAppearanceStops();
+            int left = (int)mode, right = Math.Min(left + 1, 2);
+            SetStop(BgTopStop, Sample(theme => theme.BgTop));
+            SetStop(BgBottomStop, Sample(theme => theme.BgBottom));
+
+            Color Sample(Func<ThemePreset, Color> color) => Palette.Mix(
+                Palette.Mix(color(stops[0, left]), color(stops[0, right]), mode - left),
+                Palette.Mix(color(stops[1, left]), color(stops[1, right]), mode - left), mix);
+
+            static void SetStop(GradientStop stop, Color color)
+            {
+                if (stop.HasAnimatedProperties) stop.BeginAnimation(GradientStop.ColorProperty, null);
+                if (stop.Color != color) stop.Color = color;
+            }
+        }
+
         public void ApplyTheme(ThemePreset theme, bool animate)
         {
+            _appearanceStops = null;
             bool isLight = theme.IsLight;
             animate &= SystemParameters.ClientAreaAnimation && !SystemParameters.HighContrast;
             // 文字按实际的卡片、选中底片和悬停底色计算对比，次要说明用实色而不是降低透明度。

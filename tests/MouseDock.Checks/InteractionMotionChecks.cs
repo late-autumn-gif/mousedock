@@ -28,6 +28,7 @@ internal static class InteractionMotionChecks
             var single = (RadioButton)window.FindName("AppearanceSingle");
             var mix = (FluidSelectionGrid)single.Parent;
             var mode = (FluidSelectionGrid)window.FindName("ThemeModeChoices");
+            var top = (GradientStop)window.FindName("BgTopStop");
             var day = mode.Children.OfType<RadioButton>().Single(choice => Equals(choice.Tag, "light"));
             var night = mode.Children.OfType<RadioButton>().Single(choice => Equals(choice.Tag, "dark"));
             Require(mix.ActualWidth == 56 && mode.ActualWidth == 84, "The appearance tracks were not reduced.");
@@ -38,13 +39,33 @@ internal static class InteractionMotionChecks
             Require(fixture.Settings.MixAppearanceWithTheme, "Releasing the two-stop track did not commit.");
             Require(!single.IsKeyboardFocused, "The old appearance stop kept its focus frame after the drag.");
             Capture((FrameworkElement)window.FindName("AppearanceSwitches"), "appearance-slider-after-drag");
-            Click(day);
+            Click(day, () => Require(BackgroundFollows(), "The background lagged behind a clicked appearance switch."));
             Require(fixture.Settings.AppearanceMode == "light", "An inactive stop did not respond to a click.");
-            Drag(mode, mode.ActualWidth * .5, () => day.IsChecked == true);
+            Drag(mode, mode.ActualWidth * .5, () => day.IsChecked == true && BackgroundFollows());
             Require(fixture.Settings.AppearanceMode == "theme", "Releasing at the middle did not select Default.");
-            Drag(mode, mode.ActualWidth + 20, () => fixture.Settings.AppearanceMode == "theme");
+            Drag(mode, mode.ActualWidth + 20, () => fixture.Settings.AppearanceMode == "theme" && BackgroundFollows());
             Require(night.IsChecked == true && fixture.Settings.AppearanceMode == "dark",
                 "The captured pointer did not select Night when released outside the track.");
+            Drag(mix, mix.ActualWidth * .25, () => fixture.Settings.MixAppearanceWithTheme && BackgroundFollows());
+            Require(!fixture.Settings.MixAppearanceWithTheme && top.Color == Colors.Black,
+                "Returning to monochrome Night did not finish at the black background.");
+
+            bool BackgroundFollows()
+            {
+                var options = fixture.Settings.Clone();
+                string[] modes = ["light", "theme", "dark"];
+                double modePosition = mode.ThumbStop;
+                int left = (int)modePosition, right = Math.Min(left + 1, 2);
+                Color Top(int index, bool blend)
+                {
+                    options.AppearanceMode = modes[index];
+                    options.MixAppearanceWithTheme = blend;
+                    return Palette.ResolveTheme(options).BgTop;
+                }
+                Color expected = Palette.Mix(Palette.Mix(Top(left, false), Top(right, false), modePosition - left),
+                    Palette.Mix(Top(left, true), Top(right, true), modePosition - left), mix.ThumbStop);
+                return top.Color == expected;
+            }
 
             fixture.Battery.VisibleDevices.Add(new DeviceInfo { Name = "耳机测试设备", Kind = DeviceKind.Headset, Level = 86 });
             var audioWindow = new DockWindow { Left = 80, Top = 100, Topmost = true };
@@ -109,11 +130,12 @@ internal static class InteractionMotionChecks
             TaskbarEmbeddingChecks.Pump(330);
         }
 
-        void Click(FrameworkElement item)
+        void Click(FrameworkElement item, Action? inFlight = null)
         {
             Move(item, item.ActualWidth / 2, item.ActualHeight / 2);
             Press();
             Release();
+            inFlight?.Invoke();
             TaskbarEmbeddingChecks.Pump(330);
         }
 

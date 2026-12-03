@@ -14,7 +14,8 @@ internal sealed class FluidSelectionGrid : UniformGrid
 {
     private static readonly DependencyProperty HighlightProperty = DependencyProperty.Register(
         "Highlight", typeof(Rect), typeof(FluidSelectionGrid),
-        new FrameworkPropertyMetadata(Rect.Empty, FrameworkPropertyMetadataOptions.AffectsRender));
+        new FrameworkPropertyMetadata(Rect.Empty, FrameworkPropertyMetadataOptions.AffectsRender,
+            (owner, _) => ((FluidSelectionGrid)owner).NotifyThumbPosition()));
 
     public static readonly DependencyProperty FillProperty = DependencyProperty.Register(
         nameof(Fill), typeof(Brush), typeof(FluidSelectionGrid),
@@ -56,6 +57,19 @@ internal sealed class FluidSelectionGrid : UniformGrid
     private bool dragMoved;
     private ButtonBase pressedStop;
     internal Rect DisplayedThumb => dragMoved ? draggedThumb : (Rect)GetValue(HighlightProperty);
+    internal event Action ThumbPositionChanged;
+
+    internal double ThumbStop
+    {
+        get
+        {
+            var thumb = DisplayedThumb;
+            if (thumb.IsEmpty || ActualWidth <= 0) return double.NaN;
+            return Math.Clamp((thumb.X + thumb.Width / 2) / (ActualWidth / Columns) - .5, 0, Columns - 1);
+        }
+    }
+
+    private void NotifyThumbPosition() => ThumbPositionChanged?.Invoke();
 
     private RadioButton glassChoice;
     private RadioButton previousGlassChoice;
@@ -165,6 +179,7 @@ internal sealed class FluidSelectionGrid : UniformGrid
         draggedThumb = dragOrigin;
         draggedThumb.X = Math.Clamp(dragOrigin.X + dx, 1, Math.Max(1, ActualWidth - dragOrigin.Width - 1));
         InvalidateVisual();
+        NotifyThumbPosition();
     }
 
     private void EndThumbDrag(Point pointer)
@@ -173,7 +188,7 @@ internal sealed class FluidSelectionGrid : UniformGrid
         var position = draggedThumb;
         bool moved = dragMoved;
         var clicked = pressedStop;
-        CancelThumbDrag();
+        CancelThumbDrag(notify: false);
         if (!moved)
         {
             if (clicked != null && !ReferenceEquals(clicked, selection) && ReferenceEquals(clicked, StopAt(pointer)))
@@ -183,7 +198,12 @@ internal sealed class FluidSelectionGrid : UniformGrid
         var center = new Point(position.X + position.Width / 2, position.Y + position.Height / 2);
         var closest = Children.OfType<ButtonBase>().Where(button => button.IsEnabled && button.IsVisible)
             .MinBy(button => Math.Abs(button.TranslatePoint(new Point(button.ActualWidth / 2, 0), this).X - center.X));
-        if (closest == null || ReferenceEquals(closest, selection)) return;
+        if (closest == null || ReferenceEquals(closest, selection))
+        {
+            if (selection is RadioButton) UpdateHighlight(position);
+            else NotifyThumbPosition();
+            return;
+        }
 
         if (closest is RadioButton radio)
         {
@@ -204,7 +224,7 @@ internal sealed class FluidSelectionGrid : UniformGrid
 
     private Rect StopBounds(FrameworkElement item) => new(item.TranslatePoint(new Point(), this), item.RenderSize);
 
-    private void CancelThumbDrag()
+    private void CancelThumbDrag(bool notify = true)
     {
         if (dragStart == null) return;
         dragStart = null;
@@ -212,6 +232,7 @@ internal sealed class FluidSelectionGrid : UniformGrid
         dragMoved = false;
         pressedStop = null;
         InvalidateVisual();
+        if (notify) NotifyThumbPosition();
     }
 
     protected override Size MeasureOverride(Size availableSize)
@@ -231,14 +252,14 @@ internal sealed class FluidSelectionGrid : UniformGrid
         return size;
     }
 
-    private void UpdateHighlight()
+    private void UpdateHighlight(Rect? start = null)
     {
         if (selection == null || !Children.Contains(selection) || selection.RenderSize.Width <= 2 || selection.RenderSize.Height <= 2) return;
         var target = StopBounds(selection);
         target.Inflate(-1, -1);
-        if (destination == target) return;
+        if (destination == target && start == null) return;
 
-        var current = (Rect)GetValue(HighlightProperty);
+        var current = start ?? (Rect)GetValue(HighlightProperty);
         bool animate = !current.IsEmpty && IsVisible && SystemParameters.ClientAreaAnimation && !SystemParameters.HighContrast &&
             Math.Abs(destination.Width - target.Width) < 1.5 && Math.Abs(destination.Height - target.Height) < 1.5;
         destination = target;
@@ -282,12 +303,15 @@ internal sealed class FluidSelectionGrid : UniformGrid
         double dx = target.X - current.X, dy = target.Y - current.Y;
         pull = new Rect(current.X + Math.Min(0, dx) * .34, current.Y + Math.Min(0, dy) * .34,
             Math.Min(pull.Width, current.Width + 19), Math.Min(pull.Height, current.Height + 15));
+        if (GlassHighlight)
+            pull.X = current.X + current.Width / 2 + dx * .4 - pull.Width / 2;
         var animation = new RectAnimationUsingKeyFrames { Duration = TimeSpan.FromMilliseconds(245), FillBehavior = FillBehavior.Stop };
         animation.KeyFrames.Add(new DiscreteRectKeyFrame(current, KeyTime.FromTimeSpan(TimeSpan.Zero)));
         animation.KeyFrames.Add(new EasingRectKeyFrame(pull, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(65)),
             new QuadraticEase { EasingMode = EasingMode.EaseOut }));
         animation.KeyFrames.Add(new EasingRectKeyFrame(target, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(245)),
-            new BackEase { Amplitude = .24, EasingMode = EasingMode.EaseOut }));
+            GlassHighlight ? new CubicEase { EasingMode = EasingMode.EaseOut }
+                : new BackEase { Amplitude = .24, EasingMode = EasingMode.EaseOut }));
         BeginAnimation(HighlightProperty, animation);
     }
 
