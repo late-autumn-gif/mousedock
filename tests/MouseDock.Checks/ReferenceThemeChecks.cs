@@ -146,6 +146,50 @@ internal static class ReferenceThemeChecks
         Require(App.Theme.BgTop == Colors.Black && !SettingsStore.Load().MixAppearanceWithTheme &&
             Choice("dark").IsChecked == true, "Returning to monochrome did not keep the nighttime choice.");
 
+        if (Environment.GetEnvironmentVariable("MOUSEDOCK_GLASS_PREVIEW") == "1")
+        {
+            var root = (FrameworkElement)window.Content;
+            var switches = (FrameworkElement)window.FindName("AppearanceSwitches");
+            int frame = 0;
+            void Record(int count, string? still = null)
+            {
+                for (int step = 0; step < count; step++)
+                {
+                    TaskbarEmbeddingChecks.Pump(42);
+                    var origin = switches.TranslatePoint(new Point(), root);
+                    var bounds = new Int32Rect((int)origin.X - 10, 0,
+                        (int)Math.Ceiling(switches.ActualWidth) + 20, (int)Math.Ceiling(origin.Y + switches.ActualHeight + 10));
+                    var visual = new RenderTargetBitmap((int)Math.Ceiling(root.ActualWidth), bounds.Height, 96, 96, PixelFormats.Pbgra32);
+                    visual.Render(root);
+                    var encoder = new PngBitmapEncoder();
+                    encoder.Frames.Add(BitmapFrame.Create(new CroppedBitmap(visual, bounds)));
+                    using var output = File.Create($"artifacts/glass-switches-{frame++:000}.png");
+                    encoder.Save(output);
+                    if (step == count - 1 && still != null)
+                    {
+                        using var image = File.Create($"artifacts/glass-switches-{still}.png");
+                        var snapshot = new PngBitmapEncoder();
+                        snapshot.Frames.Add(BitmapFrame.Create(new CroppedBitmap(visual, bounds)));
+                        snapshot.Save(image);
+                    }
+                }
+            }
+
+            mixedControl.IsChecked = true;
+            Choice("light").IsChecked = true;
+            Record(16, "day");
+            Choice("theme").IsChecked = true;
+            Record(14, "default");
+            Choice("dark").IsChecked = true;
+            Record(16, "night");
+            single.IsChecked = true;
+            Record(13);
+            mixedControl.IsChecked = true;
+            Record(13);
+            Choice("light").IsChecked = true;
+            Record(13);
+        }
+
         void Capture(string mode)
         {
             TaskbarEmbeddingChecks.Pump(440);

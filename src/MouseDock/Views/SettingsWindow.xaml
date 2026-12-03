@@ -56,6 +56,87 @@
                 </Setter.Value>
             </Setter>
         </Style>
+        <Style x:Key="AppearanceGlassTrack" TargetType="Border">
+            <Setter Property="CornerRadius" Value="12"/>
+            <Setter Property="Padding" Value="3"/>
+            <Setter Property="Background" Value="{DynamicResource AppearanceGlassTrackBrush}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="BorderBrush">
+                <Setter.Value>
+                    <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                        <GradientStop Color="#338A9CA8" Offset="0"/>
+                        <GradientStop Color="#128A9CA8" Offset=".55"/>
+                        <GradientStop Color="#258A9CA8" Offset="1"/>
+                    </LinearGradientBrush>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style x:Key="AppearanceGlassChoice" TargetType="RadioButton" BasedOn="{StaticResource FluidChoice}">
+            <Setter Property="MinHeight" Value="36"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="RadioButton">
+                        <Border x:Name="FocusRim" Margin="1" CornerRadius="9" BorderThickness="1"
+                                BorderBrush="Transparent" Background="Transparent">
+                            <Grid x:Name="Glyph" Width="17" Height="17" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                  Opacity="0" RenderTransformOrigin=".5,.5">
+                                <Grid.RenderTransform><ScaleTransform ScaleX=".91" ScaleY=".91"/></Grid.RenderTransform>
+                                <Path x:Name="OutlineGlyph" Data="{DynamicResource AppearanceGlyph}" Stroke="{TemplateBinding Foreground}"
+                                      StrokeThickness="1.55" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                                      StrokeLineJoin="Round" Stretch="Uniform"/>
+                                <Canvas x:Name="ColorGlyph" Visibility="Collapsed">
+                                    <Ellipse Width="7" Height="7" Canvas.Left="5" Canvas.Top="0" Fill="#FFC474"
+                                             Stroke="{TemplateBinding Foreground}" StrokeThickness=".7"/>
+                                    <Ellipse Width="7" Height="7" Canvas.Left="0" Canvas.Top="9" Fill="#6AD8C1"
+                                             Stroke="{TemplateBinding Foreground}" StrokeThickness=".7"/>
+                                    <Ellipse Width="7" Height="7" Canvas.Left="10" Canvas.Top="9" Fill="#9FAEFF"
+                                             Stroke="{TemplateBinding Foreground}" StrokeThickness=".7"/>
+                                </Canvas>
+                            </Grid>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="FocusRim" Property="Background" Value="#14FFFFFF"/>
+                            </Trigger>
+                            <MultiTrigger>
+                                <MultiTrigger.Conditions><Condition Property="IsChecked" Value="False"/><Condition Property="IsMouseOver" Value="True"/></MultiTrigger.Conditions>
+                                <Setter TargetName="Glyph" Property="Opacity" Value=".65"/>
+                            </MultiTrigger>
+                            <MultiTrigger>
+                                <MultiTrigger.Conditions><Condition Property="IsChecked" Value="False"/><Condition Property="IsKeyboardFocused" Value="True"/></MultiTrigger.Conditions>
+                                <Setter TargetName="Glyph" Property="Opacity" Value=".8"/>
+                            </MultiTrigger>
+                            <DataTrigger Binding="{Binding Source={x:Static SystemParameters.HighContrast}}" Value="True">
+                                <Setter TargetName="Glyph" Property="Opacity" Value="1"/>
+                            </DataTrigger>
+                            <Trigger Property="Tag" Value="light">
+                                <Setter TargetName="OutlineGlyph" Property="Stroke" Value="{x:Null}"/>
+                                <Setter TargetName="OutlineGlyph" Property="Fill" Value="{Binding Foreground, RelativeSource={RelativeSource TemplatedParent}}"/>
+                            </Trigger>
+                            <Trigger Property="Tag" Value="dark">
+                                <Setter TargetName="OutlineGlyph" Property="Stroke" Value="{x:Null}"/>
+                                <Setter TargetName="OutlineGlyph" Property="Fill" Value="{Binding Foreground, RelativeSource={RelativeSource TemplatedParent}}"/>
+                            </Trigger>
+                            <Trigger Property="Tag" Value="mixed">
+                                <Setter TargetName="OutlineGlyph" Property="Visibility" Value="Collapsed"/>
+                                <Setter TargetName="ColorGlyph" Property="Visibility" Value="Visible"/>
+                            </Trigger>
+                            <MultiTrigger>
+                                <MultiTrigger.Conditions><Condition Property="IsChecked" Value="True"/><Condition Property="Tag" Value="light"/></MultiTrigger.Conditions>
+                                <Setter Property="Foreground" Value="{DynamicResource AppearanceSunInk}"/>
+                            </MultiTrigger>
+                            <MultiTrigger>
+                                <MultiTrigger.Conditions><Condition Property="IsChecked" Value="True"/><Condition Property="Tag" Value="dark"/></MultiTrigger.Conditions>
+                                <Setter Property="Foreground" Value="{DynamicResource AppearanceMoonInk}"/>
+                            </MultiTrigger>
+                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                <Setter TargetName="FocusRim" Property="BorderBrush" Value="{DynamicResource ControlAccentBrush}"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
         <Style x:Key="ColorSwatchButton" TargetType="Button">
             <Setter Property="Width" Value="30"/>
             <Setter Property="Height" Value="30"/>
@@ -329,23 +410,28 @@
                     <TextBlock Text="MouseDock / 设置" FontSize="15" FontWeight="SemiBold" />
                     <TextBlock x:Name="VersionText" FontSize="10.5" Foreground="{DynamicResource QuietTextBrush}" VerticalAlignment="Bottom" Margin="0,0,0,2" />
                 </StackPanel>
-                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,40,0">
-                    <Border CornerRadius="10" Padding="2" Margin="0,0,5,0" Background="{DynamicResource ControlFillBrush}">
-                        <c:FluidSelectionGrid Width="104" Columns="2" Fill="{DynamicResource ThemeChoiceBrush}"
+                <StackPanel x:Name="AppearanceSwitches" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,40,0">
+                    <Border Style="{StaticResource AppearanceGlassTrack}" Margin="0,0,5,0">
+                        <c:FluidSelectionGrid Width="88" Columns="2" GlassHighlight="True" Fill="{DynamicResource AppearanceGlassFaceBrush}"
                                               AutomationProperties.Name="主题配色方式">
-                            <RadioButton x:Name="AppearanceSingle" GroupName="AppearanceMix" Content="单色" Style="{StaticResource FluidChoice}"
-                                         Checked="OnAppearanceMixChanged" ToolTip="日间与夜间使用中性色，默认沿用主题"/>
-                            <RadioButton x:Name="AppearanceMixed" GroupName="AppearanceMix" Content="混合" Style="{StaticResource FluidChoice}"
-                                         Checked="OnAppearanceMixChanged" ToolTip="日间或夜间与所选主题配色同时生效"/>
+                            <RadioButton x:Name="AppearanceSingle" GroupName="AppearanceMix" Tag="single" AutomationProperties.Name="单色" Style="{StaticResource AppearanceGlassChoice}"
+                                         Checked="OnAppearanceMixChanged" ToolTip="单色 · 日间与夜间使用中性色">
+                                <RadioButton.Resources><Geometry x:Key="AppearanceGlyph">M13,8 A5,5 0 1 1 3,8 A5,5 0 1 1 13,8 M 8,7 V9</Geometry></RadioButton.Resources>
+                            </RadioButton>
+                            <RadioButton x:Name="AppearanceMixed" GroupName="AppearanceMix" Tag="mixed" AutomationProperties.Name="混合" Style="{StaticResource AppearanceGlassChoice}"
+                                         Checked="OnAppearanceMixChanged" ToolTip="混合 · 昼夜与所选主题同时生效"/>
                         </c:FluidSelectionGrid>
                     </Border>
-                    <Border
-                            CornerRadius="10" Padding="2" Background="{DynamicResource ControlFillBrush}">
-                        <c:FluidSelectionGrid x:Name="ThemeModeChoices" Width="228" Columns="3" Fill="{DynamicResource ThemeChoiceBrush}"
-                                              AutomationProperties.Name="外观模式">
-                            <RadioButton GroupName="ThemeMode" Tag="light" Content="日间" Style="{StaticResource FluidChoice}" Checked="OnThemeModeChanged"/>
-                            <RadioButton GroupName="ThemeMode" Tag="theme" Content="默认" Style="{StaticResource FluidChoice}" Checked="OnThemeModeChanged" ToolTip="跟随主题"/>
-                            <RadioButton GroupName="ThemeMode" Tag="dark" Content="夜间" Style="{StaticResource FluidChoice}" Checked="OnThemeModeChanged"/>
+                    <Border Style="{StaticResource AppearanceGlassTrack}">
+                        <c:FluidSelectionGrid x:Name="ThemeModeChoices" Width="132" Columns="3" GlassHighlight="True" GlassThemeTint="{DynamicResource AppearanceGlassThemeTint}"
+                                              Fill="{DynamicResource AppearanceGlassFaceBrush}" AutomationProperties.Name="外观模式">
+                            <RadioButton GroupName="ThemeMode" Tag="light" AutomationProperties.Name="日间" ToolTip="日间" Style="{StaticResource AppearanceGlassChoice}" Checked="OnThemeModeChanged">
+                                <RadioButton.Resources><Geometry x:Key="AppearanceGlyph">M6,5 h0.75 v0.75 h-0.75 Z M7,5 h0.75 v0.75 h-0.75 Z M8,5 h0.75 v0.75 h-0.75 Z M5,6 h0.75 v0.75 h-0.75 Z M6,6 h0.75 v0.75 h-0.75 Z M7,6 h0.75 v0.75 h-0.75 Z M8,6 h0.75 v0.75 h-0.75 Z M9,6 h0.75 v0.75 h-0.75 Z M5,7 h0.75 v0.75 h-0.75 Z M6,7 h0.75 v0.75 h-0.75 Z M7,7 h0.75 v0.75 h-0.75 Z M8,7 h0.75 v0.75 h-0.75 Z M9,7 h0.75 v0.75 h-0.75 Z M5,8 h0.75 v0.75 h-0.75 Z M6,8 h0.75 v0.75 h-0.75 Z M7,8 h0.75 v0.75 h-0.75 Z M8,8 h0.75 v0.75 h-0.75 Z M9,8 h0.75 v0.75 h-0.75 Z M6,9 h0.75 v0.75 h-0.75 Z M7,9 h0.75 v0.75 h-0.75 Z M8,9 h0.75 v0.75 h-0.75 Z M7,12 h0.65 v0.65 h-0.65 Z M7,13 h0.65 v0.65 h-0.65 Z M7,14 h0.65 v0.65 h-0.65 Z M12,7 h0.65 v0.65 h-0.65 Z M13,7 h0.65 v0.65 h-0.65 Z M14,7 h0.65 v0.65 h-0.65 Z M2,7 h0.65 v0.65 h-0.65 Z M1,7 h0.65 v0.65 h-0.65 Z M0,7 h0.65 v0.65 h-0.65 Z M7,2 h0.65 v0.65 h-0.65 Z M7,1 h0.65 v0.65 h-0.65 Z M7,0 h0.65 v0.65 h-0.65 Z M11,11 h0.65 v0.65 h-0.65 Z M12,12 h0.65 v0.65 h-0.65 Z M11,3 h0.65 v0.65 h-0.65 Z M12,2 h0.65 v0.65 h-0.65 Z M3,11 h0.65 v0.65 h-0.65 Z M2,12 h0.65 v0.65 h-0.65 Z M3,3 h0.65 v0.65 h-0.65 Z M2,2 h0.65 v0.65 h-0.65 Z</Geometry></RadioButton.Resources>
+                            </RadioButton>
+                            <RadioButton GroupName="ThemeMode" Tag="theme" AutomationProperties.Name="默认" Style="{StaticResource AppearanceGlassChoice}" Checked="OnThemeModeChanged" ToolTip="默认 · 跟随主题"/>
+                            <RadioButton GroupName="ThemeMode" Tag="dark" AutomationProperties.Name="夜间" ToolTip="夜间" Style="{StaticResource AppearanceGlassChoice}" Checked="OnThemeModeChanged">
+                                <RadioButton.Resources><Geometry x:Key="AppearanceGlyph">M4,1 h0.8 v0.8 h-0.8 Z M2,2 h0.8 v0.8 h-0.8 Z M3,2 h0.8 v0.8 h-0.8 Z M1,3 h0.8 v0.8 h-0.8 Z M2,3 h0.8 v0.8 h-0.8 Z M1,4 h0.8 v0.8 h-0.8 Z M2,4 h0.8 v0.8 h-0.8 Z M0,5 h0.8 v0.8 h-0.8 Z M1,5 h0.8 v0.8 h-0.8 Z M2,5 h0.8 v0.8 h-0.8 Z M0,6 h0.8 v0.8 h-0.8 Z M1,6 h0.8 v0.8 h-0.8 Z M2,6 h0.8 v0.8 h-0.8 Z M3,6 h0.8 v0.8 h-0.8 Z M0,7 h0.8 v0.8 h-0.8 Z M1,7 h0.8 v0.8 h-0.8 Z M2,7 h0.8 v0.8 h-0.8 Z M3,7 h0.8 v0.8 h-0.8 Z M1,8 h0.8 v0.8 h-0.8 Z M2,8 h0.8 v0.8 h-0.8 Z M3,8 h0.8 v0.8 h-0.8 Z M4,8 h0.8 v0.8 h-0.8 Z M1,9 h0.8 v0.8 h-0.8 Z M2,9 h0.8 v0.8 h-0.8 Z M3,9 h0.8 v0.8 h-0.8 Z M4,9 h0.8 v0.8 h-0.8 Z M5,9 h0.8 v0.8 h-0.8 Z M6,9 h0.8 v0.8 h-0.8 Z M7,9 h0.8 v0.8 h-0.8 Z M8,9 h0.8 v0.8 h-0.8 Z M9,9 h0.8 v0.8 h-0.8 Z M2,10 h0.8 v0.8 h-0.8 Z M3,10 h0.8 v0.8 h-0.8 Z M4,10 h0.8 v0.8 h-0.8 Z M5,10 h0.8 v0.8 h-0.8 Z M6,10 h0.8 v0.8 h-0.8 Z M7,10 h0.8 v0.8 h-0.8 Z M8,10 h0.8 v0.8 h-0.8 Z M4,11 h0.8 v0.8 h-0.8 Z M5,11 h0.8 v0.8 h-0.8 Z M6,11 h0.8 v0.8 h-0.8 Z M8,2 h0.48 v0.48 h-0.48 Z M10,1 h0.62 v0.62 h-0.62 Z M11,3 h0.46 v0.46 h-0.46 Z M10,5 h0.42 v0.42 h-0.42 Z M8,5 h0.38 v0.38 h-0.38 Z M9,7 h0.48 v0.48 h-0.48 Z</Geometry></RadioButton.Resources>
+                            </RadioButton>
                         </c:FluidSelectionGrid>
                     </Border>
                 </StackPanel>

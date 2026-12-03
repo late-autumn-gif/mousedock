@@ -285,9 +285,23 @@ namespace MouseDock.Views
             return text;
         }
 
+        private void TransitionGlassBrush(string key, Color target, bool animate)
+        {
+            Color current = (Resources[key] as SolidColorBrush)?.Color ?? target;
+            var brush = new SolidColorBrush(target);
+            if (animate && current != target)
+                brush.BeginAnimation(SolidColorBrush.ColorProperty,
+                    new ColorAnimation(current, target, TimeSpan.FromMilliseconds(245))
+                    {
+                        FillBehavior = FillBehavior.Stop
+                    });
+            Resources[key] = brush;
+        }
+
         public void ApplyTheme(ThemePreset theme, bool animate)
         {
             bool isLight = theme.IsLight;
+            animate &= SystemParameters.ClientAreaAnimation && !SystemParameters.HighContrast;
             // 文字按实际的卡片、选中底片和悬停底色计算对比，次要说明用实色而不是降低透明度。
             var interfaceAccent = Palette.InterfaceAccent(theme, App.Settings);
             var selectionAccent = ColorContrast.Legible(interfaceAccent, new[] { theme.Surface }, 2);
@@ -327,7 +341,14 @@ namespace MouseDock.Views
             Color outline = ReadableControl(Palette.Mix(theme.Surface, primary, .38), primary, surfaces);
             Resources["ControlOutlineBrush"] = new SolidColorBrush(outline);
             Resources["ControlFillBrush"] = new SolidColorBrush(controlFill);
+            TransitionGlassBrush("AppearanceGlassTrackBrush", controlFill, animate);
+            TransitionGlassBrush("AppearanceGlassFaceBrush", selected, animate);
+            TransitionGlassBrush("AppearanceGlassThemeTint", theme.Accent, animate);
             Resources["ControlAccentBrush"] = new SolidColorBrush(controlAccent);
+            Resources["AppearanceSunInk"] = new SolidColorBrush(ColorContrast.Legible(
+                ThemePreset.C(isLight ? "#754711" : "#FFD287"), [selected]));
+            Resources["AppearanceMoonInk"] = new SolidColorBrush(ColorContrast.Legible(
+                ThemePreset.C(isLight ? "#34468A" : "#DBE4FF"), [selected]));
             Resources["ControlMarkBrush"] = new SolidColorBrush(ColorContrast.Ratio(Colors.White, controlAccent) > ColorContrast.Ratio(Colors.Black, controlAccent) ? Colors.White : Colors.Black);
             var accent = new SolidColorBrush(theme.Accent);
             accent.Freeze();
@@ -337,7 +358,7 @@ namespace MouseDock.Views
 
             if (animate)
             {
-                var dur = TimeSpan.FromMilliseconds(240);
+                var dur = TimeSpan.FromMilliseconds(245);
                 BgTopStop.BeginAnimation(GradientStop.ColorProperty, new ColorAnimation(theme.BgTop, dur));
                 BgBottomStop.BeginAnimation(GradientStop.ColorProperty, new ColorAnimation(theme.BgBottom, dur));
             }

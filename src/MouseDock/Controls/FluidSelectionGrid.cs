@@ -5,6 +5,7 @@ using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
+using MouseDock.Services;
 
 namespace MouseDock.Controls;
 
@@ -25,6 +26,29 @@ internal sealed class FluidSelectionGrid : UniformGrid
     public Brush Fill { get => (Brush)GetValue(FillProperty); set => SetValue(FillProperty, value); }
     public Brush TileBrush { get => (Brush)GetValue(TileBrushProperty); set => SetValue(TileBrushProperty, value); }
     public double SixColumnThreshold { get; set; }
+
+    private static readonly DependencyProperty GlassAccentProperty = DependencyProperty.Register(
+        "GlassAccent", typeof(Color), typeof(FluidSelectionGrid),
+        new FrameworkPropertyMetadata(Colors.Transparent, FrameworkPropertyMetadataOptions.AffectsRender));
+
+    private static readonly DependencyProperty GlassGlyphProgressProperty = DependencyProperty.Register(
+        "GlassGlyphProgress", typeof(double), typeof(FluidSelectionGrid),
+        new FrameworkPropertyMetadata(1d, FrameworkPropertyMetadataOptions.AffectsRender));
+
+    public static readonly DependencyProperty GlassThemeTintProperty = DependencyProperty.Register(
+        nameof(GlassThemeTint), typeof(SolidColorBrush), typeof(FluidSelectionGrid),
+        new FrameworkPropertyMetadata(null, FrameworkPropertyMetadataOptions.AffectsRender));
+
+    public SolidColorBrush GlassThemeTint
+    {
+        get => (SolidColorBrush)GetValue(GlassThemeTintProperty);
+        set => SetValue(GlassThemeTintProperty, value);
+    }
+
+    public bool GlassHighlight { get; set; }
+
+    private RadioButton glassChoice;
+    private RadioButton previousGlassChoice;
 
     private FrameworkElement selection;
     private Rect destination = Rect.Empty;
@@ -77,6 +101,37 @@ internal sealed class FluidSelectionGrid : UniformGrid
         destination = target;
         BeginAnimation(HighlightProperty, null);
         SetValue(HighlightProperty, target);
+        if (GlassHighlight)
+        {
+            if (glassChoice != selection && selection is RadioButton choice)
+            {
+                previousGlassChoice = glassChoice;
+                glassChoice = choice;
+                BeginAnimation(GlassGlyphProgressProperty, null);
+                if (animate && previousGlassChoice != null)
+                    BeginAnimation(GlassGlyphProgressProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(245))
+                    {
+                        FillBehavior = FillBehavior.Stop
+                    });
+            }
+            Color from = (Color)GetValue(GlassAccentProperty);
+            Color to = selection.Tag switch
+            {
+                "light" => Color.FromRgb(247, 176, 78),
+                "dark" => Color.FromRgb(132, 149, 254),
+                "mixed" => Color.FromRgb(111, 208, 194),
+                "theme" when GlassThemeTint != null => GlassThemeTint.Color,
+                _ => Color.FromRgb(172, 187, 199)
+            };
+            BeginAnimation(GlassAccentProperty, null);
+            SetValue(GlassAccentProperty, to);
+            if (animate)
+                BeginAnimation(GlassAccentProperty, new ColorAnimation(from, to, TimeSpan.FromMilliseconds(245))
+                {
+                    EasingFunction = new QuadraticEase { EasingMode = EasingMode.EaseOut },
+                    FillBehavior = FillBehavior.Stop
+                });
+        }
         if (!animate) return;
         var pull = current;
         pull.Union(target);
@@ -107,6 +162,73 @@ internal sealed class FluidSelectionGrid : UniformGrid
             }
         }
         var selectionBounds = (Rect)GetValue(HighlightProperty);
-        if (!selectionBounds.IsEmpty) drawing.DrawRoundedRectangle(Fill, null, selectionBounds, 10, 10);
+        if (selectionBounds.IsEmpty) return;
+        if (GlassHighlight && !SystemParameters.HighContrast && Fill is SolidColorBrush fill)
+        {
+            double progress = (double)GetValue(GlassGlyphProgressProperty);
+            var accent = (Color)GetValue(GlassAccentProperty);
+            if (Equals(glassChoice?.Tag, "theme") && GlassThemeTint != null)
+                accent = Palette.Mix(accent, GlassThemeTint.Color, progress);
+            DrawGlassHighlight(drawing, selectionBounds, fill.Color, accent);
+            var center = new Point(selectionBounds.X + selectionBounds.Width / 2, selectionBounds.Y + selectionBounds.Height / 2);
+            if (progress < 1) DrawGlassGlyph(drawing, previousGlassChoice, center, fill.Color, 1 - progress);
+            DrawGlassGlyph(drawing, glassChoice, center, fill.Color, progress);
+        }
+        else
+            drawing.DrawRoundedRectangle(Fill, null, selectionBounds, 10, 10);
+    }
+
+    private static void DrawGlassGlyph(DrawingContext drawing, RadioButton choice, Point center, Color surface, double opacity)
+    {
+        if (choice == null || opacity <= 0) return;
+        drawing.PushOpacity(opacity);
+        Brush ink = choice.Foreground;
+        if (ink is SolidColorBrush solid)
+            ink = new SolidColorBrush(ColorContrast.Legible(solid.Color, [surface], 3));
+        if (Equals(choice.Tag, "mixed"))
+        {
+            drawing.DrawEllipse(Brushes.PeachPuff, null, new Point(center.X, center.Y - 4), 3.3, 3.3);
+            drawing.DrawEllipse(Brushes.Turquoise, null, new Point(center.X - 4.4, center.Y + 3), 3.3, 3.3);
+            drawing.DrawEllipse(Brushes.LightSteelBlue, null, new Point(center.X + 4.4, center.Y + 3), 3.3, 3.3);
+        }
+        else if (choice.TryFindResource("AppearanceGlyph") is Geometry glyph && !glyph.Bounds.IsEmpty)
+        {
+            bool pixelGlyph = choice.Tag is "dark" or "light";
+            double scale = (pixelGlyph ? 19 : 16) / Math.Max(glyph.Bounds.Width, glyph.Bounds.Height);
+            double x = center.X - (glyph.Bounds.X + glyph.Bounds.Width / 2) * scale;
+            double y = center.Y - (glyph.Bounds.Y + glyph.Bounds.Height / 2) * scale;
+            drawing.PushTransform(new MatrixTransform(scale, 0, 0, scale, x, y));
+            var pen = pixelGlyph ? null : new Pen(ink, 1.55 / scale)
+            {
+                StartLineCap = PenLineCap.Round,
+                EndLineCap = PenLineCap.Round
+            };
+            drawing.DrawGeometry(pixelGlyph ? ink : null, pen, glyph);
+            drawing.Pop();
+        }
+        drawing.Pop();
+    }
+
+    private static void DrawGlassHighlight(DrawingContext drawing, Rect bounds, Color surface, Color accent)
+    {
+        bool light = ColorContrast.Ratio(Colors.Black, surface) >= ColorContrast.Ratio(Colors.White, surface);
+        var lit = Palette.Mix(surface, accent, light ? .14 : .23);
+        var face = new LinearGradientBrush(Palette.Mix(lit, Colors.White, light ? .34 : .13),
+            Palette.Mix(lit, Colors.Black, light ? .035 : .16), 90);
+        var halo = new RadialGradientBrush(Palette.WithAlpha(accent, light ? (byte)78 : (byte)145), Palette.WithAlpha(accent, 0))
+        {
+            Center = new Point(.82, .86), GradientOrigin = new Point(.82, .86), RadiusX = .52, RadiusY = .76
+        };
+        var spill = bounds;
+        spill.Inflate(5, 4);
+        drawing.DrawRoundedRectangle(halo, null, spill, 13, 13);
+        drawing.DrawRoundedRectangle(face, null, bounds, 9, 9);
+
+        var reflected = new LinearGradientBrush(Palette.WithAlpha(Colors.White, light ? (byte)225 : (byte)125),
+            Palette.WithAlpha(accent, light ? (byte)175 : (byte)230), new Point(.14, 0), new Point(.9, 1));
+        drawing.DrawRoundedRectangle(null, new Pen(reflected, 1.15), bounds, 9, 9);
+        bounds.Inflate(-2, -2);
+        var edgeLight = new LinearGradientBrush(Palette.WithAlpha(accent, 0), Palette.WithAlpha(accent, light ? (byte)85 : (byte)180), 30);
+        drawing.DrawRoundedRectangle(null, new Pen(edgeLight, 1), bounds, 7, 7);
     }
 }
