@@ -15,6 +15,7 @@ internal static class WindowsAudioRouting
         internal int FormFactor { get; init; } = -1;
         internal Guid Container { get; init; }
         internal string Adapter { get; init; } = "";
+        internal bool IsOnboardSpeaker { get; init; }
         internal string ModelName => ExtractModel(FriendlyName);
     }
     internal sealed record Snapshot(Endpoint[] Devices, string DefaultId, string Error = null);
@@ -49,7 +50,11 @@ internal static class WindowsAudioRouting
                         try { Guid.TryParse(device.Properties[ContainerKey]?.Value?.ToString(), out container); }
                         catch { }
                         endpoints.Add(new(device.ID, string.IsNullOrWhiteSpace(name) ? "未命名音频设备" : name)
-                            { FormFactor = form, Adapter = adapter, Container = container });
+                        {
+                            FormFactor = form, Adapter = adapter, Container = container,
+                            IsOnboardSpeaker = flow == DataFlow.Render && form == 1 &&
+                                container == SystemContainer && HasOnboardAudioAdapter(device)
+                        });
                     }
                     catch (COMException) { /* Endpoint disappeared between enumeration and read. */ }
                 }
@@ -57,6 +62,30 @@ internal static class WindowsAudioRouting
             return new(MenuOrder(endpoints, current), current);
         }
         catch { return new([], null, "无法读取 Windows 音频设备"); }
+    }
+
+    private static bool HasOnboardAudioAdapter(MMDevice device)
+    {
+        try
+        {
+            var topology = device.DeviceTopology;
+            return topology.ConnectorCount > 0 && IsOnboardAudioInterface(topology.GetConnector(0).ConnectedToDeviceId);
+        }
+        catch (Exception error) when (error is COMException or InvalidOperationException or NotSupportedException)
+        {
+            return false;
+        }
+    }
+
+    internal static bool IsOnboardAudioInterface(string adapterId)
+    {
+        // 拓扑可能返回带前缀的接口路径。只识别已知内建音频总线，设备名相似不足以证明归属。
+        const string interfacePrefix = @"\\?\";
+        int start = adapterId?.IndexOf(interfacePrefix, StringComparison.Ordinal) ?? -1;
+        if (start < 0) return false;
+        var path = adapterId.AsSpan(start + interfacePrefix.Length);
+        return path.StartsWith("HDAUDIO#", StringComparison.OrdinalIgnoreCase) ||
+            path.StartsWith("INTELAUDIO#", StringComparison.OrdinalIgnoreCase);
     }
 
     internal static Endpoint[] MenuOrder(IEnumerable<Endpoint> endpoints, string current)
@@ -87,7 +116,7 @@ internal static class WindowsAudioRouting
                 (choices.Length == 1 ? choices[0] : null);
             if (target == null)
                 return new(false, choices.Length > 1 ? "发现多个匹配的播放设备，请在 Windows 声音设置中选择。" :
-                    useSpeaker ? "未找到可用的扬声器。" : "未找到这副耳机的播放设备。");
+                    useSpeaker ? "未识别到电脑内建扬声器。" : "未找到这副耳机的播放设备。");
 
             var input = list(DataFlow.Capture);
             var microphone = input.Error == null ? FindPairedInput(target, useSpeaker, headsetNames, input) : null;
@@ -99,7 +128,7 @@ internal static class WindowsAudioRouting
     }
 
     internal static bool MatchesCardOutput(Endpoint endpoint, bool useSpeaker, string[] names) => useSpeaker
-        ? endpoint.FormFactor == 1 && !MatchesHeadset(endpoint, names) &&
+        ? endpoint.IsOnboardSpeaker && endpoint.FormFactor == 1 && !MatchesHeadset(endpoint, names) &&
             !HeadsetAudioPolicy.IsHeadsetOutput(endpoint.FriendlyName, endpoint.FormFactor)
         : MatchesHeadset(endpoint, names);
 

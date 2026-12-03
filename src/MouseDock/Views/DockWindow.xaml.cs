@@ -432,7 +432,7 @@ namespace MouseDock.Views
         }
 
         internal static TextBlock AudioStatusFor(FluidSelectionGrid grid) =>
-            grid.Parent is Border { Parent: StackPanel card } ? card.Children.OfType<TextBlock>().FirstOrDefault() : null;
+            grid.Parent is Border { Parent: StackPanel card } ? card.Children.OfType<Border>().Select(border => border.Child).OfType<TextBlock>().FirstOrDefault() : null;
 
         private static WindowsAudioRouting.Snapshot ReadAudioOutput() =>
             WindowsAudioRouting.List(NAudio.CoreAudioApi.DataFlow.Render);

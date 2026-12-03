@@ -99,10 +99,12 @@ internal static class DeviceQuickActionsChecks
         var earContainer = Guid.NewGuid();
         var outputs = new WindowsAudioRouting.Endpoint[]
         {
-            new("speaker", "扬声器 (Realtek(R) Audio)") { FormFactor = 1 },
+            new("speaker", "扬声器 (Realtek(R) Audio)") { FormFactor = 1, IsOnboardSpeaker = true },
             new("headset", "耳机 (2- Air Plus Pro3)") { FormFactor = 3, Container = earContainer },
             new("other", "Headphones (Air Plus Pro30)") { FormFactor = 3 },
-            new("monitor", "显示器 (HDMI)") { FormFactor = 9 }
+            new("monitor", "显示器 (HDMI)") { FormFactor = 9 },
+            new("usb", "扬声器 (USB Audio)") { FormFactor = 1 },
+            new("virtual", "CABLE Input") { FormFactor = 1 }
         };
         var inputs = new WindowsAudioRouting.Endpoint[]
         {
@@ -134,6 +136,12 @@ internal static class DeviceQuickActionsChecks
 
         var track = (FluidSelectionGrid)output.Parent;
         Require(ReferenceEquals(track, input.Parent) && track.Columns == 2, "The choices need one shared slider.");
+        Require(track.Parent is Border { Parent: StackPanel audioSection } &&
+            audioSection.Parent is StackPanel deviceSection &&
+            deviceSection.Children[0] is Border { Name: "Row" } row &&
+            audioSection.TranslatePoint(new Point(), row).Y - row.ActualHeight is >= 0 and <= 6 &&
+            !DeviceActions.GetEnabled(audioSection),
+            "The audio section must sit just below the device border as a separate control.");
         Require(System.Windows.Automation.AutomationProperties.GetItemStatus(input) == "当前播放设备" &&
             DockWindow.AudioStatusFor(track) is { Text: "当前播放 · 耳机 (2- Air Plus Pro3)" },
             "A headset card added after startup must initialize through the real WPF loaded events.");
@@ -157,7 +165,7 @@ internal static class DeviceQuickActionsChecks
         var calls = new List<(string Output, string? Input)>();
         AudioActionResult Run(bool speaker, WindowsAudioRouting.Endpoint[] playback, WindowsAudioRouting.Endpoint[] capture,
             string model = "Air Plus Pro3") => WindowsAudioRouting.SwitchCardPair(speaker, [model],
-            flow => flow == DataFlow.Render ? new(playback, null) : new(capture, null),
+            flow => flow == DataFlow.Render ? new(playback, "virtual") : new(capture, null),
             pair =>
             {
                 calls.Add((pair.Output.Id, pair.Input?.Id));
@@ -167,6 +175,14 @@ internal static class DeviceQuickActionsChecks
         Require(Run(true, outputs, inputs).Success && Run(false, outputs, inputs).Success &&
             calls.SequenceEqual(new (string, string?)[] { ("speaker", "system-mic"), ("headset", "headset-mic") }),
             "The two direct actions did not route to the intended output and input pairs.");
+        Require(WindowsAudioRouting.IsOnboardAudioInterface(@"{2}.\\?\intelaudio#func_01") &&
+            WindowsAudioRouting.IsOnboardAudioInterface(@"\\?\HDAUDIO#FUNC_01") &&
+            !WindowsAudioRouting.IsOnboardAudioInterface(@"\\?\root#media") &&
+            !WindowsAudioRouting.IsOnboardAudioInterface(@"\\?\usb#vid_1234") &&
+            !WindowsAudioRouting.IsOnboardAudioInterface(null!),
+            "Only an identified onboard adapter interface can supply the speaker stop.");
+        Require(!Run(true, outputs.Where(endpoint => !endpoint.IsOnboardSpeaker).ToArray(), inputs).Success &&
+            calls.Count == 2, "An external or virtual default must not be used when there is no onboard speaker.");
         Require(!Run(false, outputs, inputs, "Air Plus Pro").Success &&
             !Run(true, [.. outputs, outputs[0] with { Id = "second-speaker" }], inputs).Success &&
             calls.Count == 2, "An unknown headset or ambiguous output must not change defaults.");
