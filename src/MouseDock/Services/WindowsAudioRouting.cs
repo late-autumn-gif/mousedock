@@ -7,7 +7,7 @@ using NAudio.CoreAudioApi;
 
 namespace MouseDock.Services;
 
-internal static class WindowsAudioRouting
+internal static partial class WindowsAudioRouting
 {
     internal sealed record Endpoint(string Id, string Name)
     {
@@ -24,7 +24,7 @@ internal static class WindowsAudioRouting
     private static readonly PropertyKey ContainerKey = new(new Guid("8C7ED206-3F8A-4827-B3AB-AE9E1FAEFC6C"), 2);
     private static readonly Guid SystemContainer = new("00000000-0000-0000-ffff-ffffffffffff");
     private static readonly DataFlow[] PairFlows = [DataFlow.Render, DataFlow.Capture];
-    private static readonly Role[] PairRoles = [Role.Console, Role.Multimedia, Role.Communications];
+    private static readonly Role[] PairRoles = [Role.Multimedia, Role.Console, Role.Communications];
 
     internal static Snapshot List(DataFlow flow)
     {
@@ -102,28 +102,28 @@ internal static class WindowsAudioRouting
 
     internal sealed record EndpointPair(Endpoint Output, Endpoint Input);
 
-    internal static AudioActionResult SwitchCardPair(bool useSpeaker, string[] headsetNames,
-        Func<DataFlow, Snapshot> list = null, Func<EndpointPair, AudioActionResult> apply = null)
+    internal sealed record AudioInventory(Snapshot Output, Snapshot Input);
+
+    internal static (AudioActionResult Result, Endpoint Selected) SwitchCardPair(bool useSpeaker, string[] headsetNames,
+        AudioInventory inventory, Func<EndpointPair, AudioActionResult> apply = null)
     {
-        list ??= List;
         apply ??= ApplyCardPair;
         lock (SwitchGate)
         {
-            var output = list(DataFlow.Render);
-            if (output.Error != null) return new(false, output.Error);
+            var output = inventory.Output;
+            if (output.Error != null) return (new(false, output.Error), null);
             var choices = output.Devices.Where(endpoint => MatchesCardOutput(endpoint, useSpeaker, headsetNames)).ToArray();
             var target = choices.FirstOrDefault(endpoint => IsSame(endpoint.Id, output.DefaultId)) ??
                 (choices.Length == 1 ? choices[0] : null);
             if (target == null)
-                return new(false, choices.Length > 1 ? "发现多个匹配的播放设备，请在 Windows 声音设置中选择。" :
-                    useSpeaker ? "未识别到电脑内建扬声器。" : "未找到这副耳机的播放设备。");
+                return (new(false, choices.Length > 1 ? "发现多个匹配的播放设备，请在 Windows 声音设置中选择。" :
+                    useSpeaker ? "未识别到电脑内建扬声器。" : "未找到这副耳机的播放设备。"), null);
 
-            var input = list(DataFlow.Capture);
+            var input = inventory.Input;
             var microphone = input.Error == null ? FindPairedInput(target, useSpeaker, headsetNames, input) : null;
             var result = apply(new EndpointPair(target, microphone));
-            return result.Success && microphone == null
-                ? result with { Message = UnpairedInputMessage }
-                : result;
+            if (!result.Success) return (result, null);
+            return (microphone == null ? result with { Message = UnpairedInputMessage } : result, target);
         }
     }
 

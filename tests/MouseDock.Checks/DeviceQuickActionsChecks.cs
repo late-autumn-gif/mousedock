@@ -113,7 +113,17 @@ internal static class DeviceQuickActionsChecks
             new("usb-mic", "USB Microphone") { FormFactor = 4 }
         };
         var headset = new DeviceInfo { Name = "耳机测试设备", Kind = DeviceKind.Headset, Level = 86, ConfirmedModel = "Air Plus Pro3" };
-        var dock = new DockWindow(new WallpaperEngineSource().ReadAsync, () => new(outputs, "headset")) { ShowActivated = false, ShowInTaskbar = false };
+        int enumerations = 0;
+        var applied = new System.Collections.Concurrent.ConcurrentQueue<string>();
+        var dock = new DockWindow(new WallpaperEngineSource().ReadAsync, () =>
+        {
+            Interlocked.Increment(ref enumerations);
+            return new(new(outputs, "headset"), new(inputs, "headset-mic"));
+        }, pair =>
+        {
+            applied.Enqueue(pair.Output.Id);
+            return new(true, "ok");
+        }) { ShowActivated = false, ShowInTaskbar = false };
         fixture.Set("Dock", dock);
         dock.Show();
         TaskbarEmbeddingChecks.Pump(100);
@@ -145,6 +155,15 @@ internal static class DeviceQuickActionsChecks
         Require(System.Windows.Automation.AutomationProperties.GetItemStatus(input) == "当前播放设备" &&
             DockWindow.AudioStatusFor(track) is { Text: "当前播放 · 耳机 (2- Air Plus Pro3)" },
             "A headset card added after startup must initialize through the real WPF loaded events.");
+        Require(Volatile.Read(ref enumerations) == 1, "Playback and capture should be prepared together exactly once.");
+        output.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        TaskbarEmbeddingChecks.Pump(200);
+        input.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        TaskbarEmbeddingChecks.Pump(200);
+        Require(applied.SequenceEqual(new[] { "speaker", "headset" }) &&
+            Volatile.Read(ref enumerations) == 1 &&
+            System.Windows.Automation.AutomationProperties.GetItemStatus(input) == "当前播放设备",
+            "Two normal clicks must reuse the prepared inventory and update only after confirmation.");
         DockWindow.ShowAudioSelection(track, new(outputs, "speaker"));
         Require(System.Windows.Automation.AutomationProperties.GetItemStatus(output) == "当前播放设备" &&
             output.FontWeight == FontWeights.SemiBold && DockWindow.AudioStatusFor(track) is { Text: "当前播放 · 扬声器 (Realtek(R) Audio)" },
@@ -165,12 +184,12 @@ internal static class DeviceQuickActionsChecks
         var calls = new List<(string Output, string? Input)>();
         AudioActionResult Run(bool speaker, WindowsAudioRouting.Endpoint[] playback, WindowsAudioRouting.Endpoint[] capture,
             string model = "Air Plus Pro3") => WindowsAudioRouting.SwitchCardPair(speaker, [model],
-            flow => flow == DataFlow.Render ? new(playback, "virtual") : new(capture, null),
+            new WindowsAudioRouting.AudioInventory(new(playback, "virtual"), new(capture, null)),
             pair =>
             {
                 calls.Add((pair.Output.Id, pair.Input?.Id));
                 return new(true, "ok");
-            });
+            }).Result;
 
         Require(Run(true, outputs, inputs).Success && Run(false, outputs, inputs).Success &&
             calls.SequenceEqual(new (string, string?)[] { ("speaker", "system-mic"), ("headset", "headset-mic") }),

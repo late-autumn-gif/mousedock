@@ -68,7 +68,8 @@ internal static class InteractionMotionChecks
             }
 
             fixture.Battery.VisibleDevices.Add(new DeviceInfo { Name = "耳机测试设备", Kind = DeviceKind.Headset, Level = 86 });
-            var audioWindow = new DockWindow { Left = 80, Top = 100, Topmost = true };
+            var audioWindow = new DockWindow(new WallpaperEngineSource().ReadAsync,
+                () => new(new([], null), new([], null))) { Left = 80, Top = 100, Topmost = true };
             fixture.Set("Dock", audioWindow);
             try
             {
