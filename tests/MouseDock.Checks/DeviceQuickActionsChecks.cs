@@ -134,37 +134,44 @@ internal static class DeviceQuickActionsChecks
         headset.ConfirmedModel = "Air Plus Pro3";
         var track = (FluidSelectionGrid)output.Parent;
         Require(ReferenceEquals(track, input.Parent) && track.Columns == 2, "The choices need one shared slider.");
-        DockWindow.ShowAudioSelection(track, new(outputs, "speaker"), new(inputs, "system-mic"));
-        Require(System.Windows.Automation.AutomationProperties.GetItemStatus(output) == "当前音频设备",
-            "The shared slider did not select the paired speaker.");
-        DockWindow.ShowAudioSelection(track, new(outputs, "headset"), new(inputs, "system-mic"));
+        DockWindow.ShowAudioSelection(track, new(outputs, "speaker"));
+        Require(System.Windows.Automation.AutomationProperties.GetItemStatus(output) == "当前播放设备" &&
+            output.FontWeight == FontWeights.SemiBold && track.Tag is TextBlock { Text: "当前播放 · 扬声器" },
+            "The slider must identify the speaker without inspecting the microphone.");
+        DockWindow.ShowAudioSelection(track, new(outputs, "monitor"));
         Require(string.IsNullOrEmpty(System.Windows.Automation.AutomationProperties.GetItemStatus(input)) &&
-            string.IsNullOrEmpty(System.Windows.Automation.AutomationProperties.GetItemStatus(output)),
-            "Mixed defaults must not indicate a complete pair.");
-        DockWindow.ShowAudioSelection(track, new(outputs, "headset"), new(inputs, "headset-mic"));
+            string.IsNullOrEmpty(System.Windows.Automation.AutomationProperties.GetItemStatus(output)) &&
+            track.Tag is TextBlock { Text: "当前播放 · 显示器 (HDMI)" },
+            "An HDMI output must be displayed by name with neither side selected.");
+        DockWindow.ShowAudioSelection(track, new(outputs, "headset"), WindowsAudioRouting.UnpairedInputMessage);
         TaskbarEmbeddingChecks.Pump(280);
-        Require(System.Windows.Automation.AutomationProperties.GetItemStatus(input) == "当前音频设备",
-            "The slider did not follow the confirmed headset pair.");
+        Require(System.Windows.Automation.AutomationProperties.GetItemStatus(input) == "当前播放设备" &&
+            input.FontWeight == FontWeights.SemiBold && track.Tag is TextBlock status &&
+            status.Text.Contains("当前播放 · 耳机") && status.Text.Contains("已保留原输入") &&
+            status.IsVisible, "The headset and playback-only result must both be visible on the card.");
         SaveVisual((FrameworkElement)dock.Content, "dock-headset-audio-buttons");
 
-        var calls = new List<(string Output, string Input)>();
+        var calls = new List<(string Output, string? Input)>();
         AudioActionResult Run(bool speaker, WindowsAudioRouting.Endpoint[] playback, WindowsAudioRouting.Endpoint[] capture,
             string model = "Air Plus Pro3") => WindowsAudioRouting.SwitchCardPair(speaker, [model],
             flow => flow == DataFlow.Render ? new(playback, null) : new(capture, null),
             pair =>
             {
-                calls.Add((pair.Output.Id, pair.Input.Id));
+                calls.Add((pair.Output.Id, pair.Input?.Id));
                 return new(true, "ok");
             });
 
         Require(Run(true, outputs, inputs).Success && Run(false, outputs, inputs).Success &&
-            calls.SequenceEqual(new[] { ("speaker", "system-mic"), ("headset", "headset-mic") }),
+            calls.SequenceEqual(new (string, string?)[] { ("speaker", "system-mic"), ("headset", "headset-mic") }),
             "The two direct actions did not route to the intended output and input pairs.");
         Require(!Run(false, outputs, inputs, "Air Plus Pro").Success &&
-            !Run(false, outputs, [inputs[0], inputs[2]]).Success &&
-            !Run(false, outputs, [inputs[1] with { Container = Guid.NewGuid() }]).Success &&
             !Run(true, [.. outputs, outputs[0] with { Id = "second-speaker" }], inputs).Success &&
-            calls.Count == 2, "Missing or ambiguous audio pairs must not change defaults.");
+            calls.Count == 2, "An unknown headset or ambiguous output must not change defaults.");
+        Require(Run(false, outputs, [inputs[0], inputs[2]]) is { Success: true, Message: WindowsAudioRouting.UnpairedInputMessage } &&
+            Run(false, outputs, [inputs[1] with { Container = Guid.NewGuid() }]).Success &&
+            Run(true, [outputs[0]], []).Success &&
+            calls.Skip(2).SequenceEqual(new[] { ("headset", (string?)null), ("headset", null), ("speaker", null) }),
+            "A unique playback endpoint can be selected without touching unrelated or missing microphones.");
 
         var roles = new[] { DataFlow.Render, DataFlow.Capture }.SelectMany(flow =>
             new[] { Role.Console, Role.Multimedia, Role.Communications }.Select(role => (flow, role)))
@@ -182,6 +189,14 @@ internal static class DeviceQuickActionsChecks
             (flow, role, id) => roles[(flow, role)] = id);
         Require(result.Success && roles.All(entry => entry.Value == (entry.Key.flow == DataFlow.Render ? "headset" : "headset-mic")),
             "Switching pairs must verify all audio roles.");
+        result = WindowsAudioRouting.ApplyPairDefaults("speaker", null!, (flow, role) => roles[(flow, role)],
+            (flow, role, id) =>
+            {
+                Require(flow == DataFlow.Render, "Playback-only changes must never write a microphone role.");
+                roles[(flow, role)] = id;
+            });
+        Require(result.Success && roles.All(entry => entry.Value == (entry.Key.flow == DataFlow.Render ? "speaker" : "headset-mic")),
+            "Playback-only changes must preserve the microphone for every role.");
 
         static IEnumerable<Button> FindButtons(DependencyObject root)
         {

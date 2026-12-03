@@ -17,10 +17,8 @@ internal static class WindowsAudioRouting
         internal string Adapter { get; init; } = "";
         internal string ModelName => ExtractModel(FriendlyName);
     }
-    internal sealed record Snapshot(Endpoint[] Devices, string DefaultId, string Error = null)
-    {
-        internal bool HasAlignedDefaults { get; init; } = true;
-    }
+    internal sealed record Snapshot(Endpoint[] Devices, string DefaultId, string Error = null);
+    internal const string UnpairedInputMessage = "未找到唯一配对的麦克风，已保留原输入。";
     private static readonly object SwitchGate = new();
     private static readonly PropertyKey ContainerKey = new(new Guid("8C7ED206-3F8A-4827-B3AB-AE9E1FAEFC6C"), 2);
     private static readonly Guid SystemContainer = new("00000000-0000-0000-ffff-ffffffffffff");
@@ -32,7 +30,7 @@ internal static class WindowsAudioRouting
         try
         {
             using var enumerator = new MMDeviceEnumerator();
-            string current = ReadDefault(enumerator, flow, Role.Console);
+            string current = ReadDefault(enumerator, flow, Role.Multimedia);
             var endpoints = new List<Endpoint>();
             foreach (var device in enumerator.EnumerateAudioEndPoints(flow, DeviceState.Active))
             {
@@ -56,11 +54,7 @@ internal static class WindowsAudioRouting
                     catch (COMException) { /* Endpoint disappeared between enumeration and read. */ }
                 }
             }
-            return new(MenuOrder(endpoints, current), current)
-            {
-                HasAlignedDefaults = current != null && PairRoles
-                    .Where(role => role != Role.Console).All(role => IsSame(ReadDefault(enumerator, flow, role), current))
-            };
+            return new(MenuOrder(endpoints, current), current);
         }
         catch { return new([], null, "无法读取 Windows 音频设备"); }
     }
@@ -87,31 +81,27 @@ internal static class WindowsAudioRouting
         lock (SwitchGate)
         {
             var output = list(DataFlow.Render);
+            if (output.Error != null) return new(false, output.Error);
+            var choices = output.Devices.Where(endpoint => MatchesCardOutput(endpoint, useSpeaker, headsetNames)).ToArray();
+            var target = choices.FirstOrDefault(endpoint => IsSame(endpoint.Id, output.DefaultId)) ??
+                (choices.Length == 1 ? choices[0] : null);
+            if (target == null)
+                return new(false, choices.Length > 1 ? "发现多个匹配的播放设备，请在 Windows 声音设置中选择。" :
+                    useSpeaker ? "未找到可用的扬声器。" : "未找到这副耳机的播放设备。");
+
             var input = list(DataFlow.Capture);
-            var error = output.Error ?? input.Error;
-            if (error != null) return new(false, error);
-            var pair = FindCardPair(useSpeaker, headsetNames, output, input);
-            if (pair != null) return apply(pair);
-            return new(false, useSpeaker ? "未能唯一匹配系统扬声器和同一音频设备的麦克风。" :
-                "未能唯一匹配这副耳机的播放和麦克风设备。");
+            var microphone = input.Error == null ? FindPairedInput(target, useSpeaker, headsetNames, input) : null;
+            var result = apply(new EndpointPair(target, microphone));
+            return result.Success && microphone == null
+                ? result with { Message = UnpairedInputMessage }
+                : result;
         }
     }
 
-    internal static EndpointPair FindCardPair(bool useSpeaker, string[] names, Snapshot output, Snapshot input)
-    {
-        var choices = output.Devices.Where(e => useSpeaker
-            ? e.FormFactor == 1 && !MatchesHeadset(e, names) && !HeadsetAudioPolicy.IsHeadsetOutput(e.FriendlyName, e.FormFactor)
-            : MatchesHeadset(e, names));
-        var pairs = choices.Select(e => new EndpointPair(e, FindPairedInput(e, useSpeaker, names, input)))
-            .Where(pair => pair.Input != null).ToArray();
-        // 默认的完整配对可消除多个相同设备产生的歧义。其余情况只接受唯一配对。
-        return pairs.FirstOrDefault(pair => IsDefaultPair(pair, output, input)) ??
-            (pairs.Length == 1 ? pairs[0] : null);
-    }
-
-    internal static bool IsDefaultPair(EndpointPair pair, Snapshot output, Snapshot input) =>
-        pair != null && output.HasAlignedDefaults && input.HasAlignedDefaults &&
-        IsSame(pair.Output.Id, output.DefaultId) && IsSame(pair.Input.Id, input.DefaultId);
+    internal static bool MatchesCardOutput(Endpoint endpoint, bool useSpeaker, string[] names) => useSpeaker
+        ? endpoint.FormFactor == 1 && !MatchesHeadset(endpoint, names) &&
+            !HeadsetAudioPolicy.IsHeadsetOutput(endpoint.FriendlyName, endpoint.FormFactor)
+        : MatchesHeadset(endpoint, names);
 
     private static Endpoint FindPairedInput(Endpoint output, bool useSpeaker, string[] names, Snapshot input)
     {
@@ -149,30 +139,31 @@ internal static class WindowsAudioRouting
         {
             using var enumerator = new MMDeviceEnumerator();
             using var output = enumerator.GetDevice(pair.Output.Id);
-            using var input = enumerator.GetDevice(pair.Input.Id);
-            if (output.DataFlow != DataFlow.Render || input.DataFlow != DataFlow.Capture ||
-                output.State != DeviceState.Active || input.State != DeviceState.Active)
+            using var input = pair.Input == null ? null : enumerator.GetDevice(pair.Input.Id);
+            if (output.DataFlow != DataFlow.Render || output.State != DeviceState.Active ||
+                (input != null && (input.DataFlow != DataFlow.Capture || input.State != DeviceState.Active)))
                 return new(false, "播放设备或麦克风已断开。");
 
             object client = new PolicyConfigClient();
             try
             {
                 var policy = (IPolicyConfig)client;
-                return ApplyPairDefaults(output.ID, input.ID, (flow, role) => ReadDefault(enumerator, flow, role),
+                return ApplyPairDefaults(output.ID, input?.ID, (flow, role) => ReadDefault(enumerator, flow, role),
                     (_, role, id) => Marshal.ThrowExceptionForHR(policy.SetDefaultEndpoint(id, role)));
             }
             finally { Marshal.ReleaseComObject(client); }
         }
-        catch { return new(false, "无法切换默认播放设备和麦克风，请在 Windows 声音设置中重试。"); }
+        catch { return new(false, "无法切换音频设备，请在 Windows 声音设置中重试。"); }
     }
 
     internal static AudioActionResult ApplyPairDefaults(string output, string input,
         Func<DataFlow, Role, string> read, Action<DataFlow, Role, string> write)
     {
-        var desired = PairFlows.SelectMany(flow => PairRoles.Select(role =>
+        var flows = input == null ? PairFlows.Where(flow => flow == DataFlow.Render) : PairFlows;
+        var desired = flows.SelectMany(flow => PairRoles.Select(role =>
             (Key: (Flow: flow, Role: role), Id: flow == DataFlow.Render ? output : input))).ToArray();
         return ApplyDefaultChanges(desired, key => read(key.Flow, key.Role),
-            (key, id) => write(key.Flow, key.Role, id), "已切换默认播放设备和麦克风");
+            (key, id) => write(key.Flow, key.Role, id), input == null ? "已切换默认播放设备" : "已切换默认播放设备和麦克风");
     }
 
     private static AudioActionResult ApplyDefaultChanges<TKey>((TKey Key, string Id)[] desired,

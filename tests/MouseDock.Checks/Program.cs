@@ -89,7 +89,7 @@ internal static class Program
             ("Device quick menu uses compact themed rows and one active mode", QuickMenuChecks.Run),
             ("Device quick actions rescan discovery without overriding preferences", DeviceQuickActionsChecks.Discovery),
             ("Device quick actions choose and draw both battery ring variants", DeviceQuickActionsChecks.Rings),
-            ("Dock audio slider switches paired speaker and headset defaults", DeviceQuickActionsChecks.DockAudioButtons),
+            ("Dock audio slider shows playback and switches available audio endpoints", DeviceQuickActionsChecks.DockAudioButtons),
             ("Device quick actions list audio endpoints and verify default routing", DeviceQuickActionsChecks.Audio),
             ("Xbox system battery bands reach cards without cached percentages", () => XboxWirelessUiChecks.Run()),
             ("Scyrox receiver protocol reaches the normal visible battery card", () => ScyroxLegacyUiChecks.Run()),

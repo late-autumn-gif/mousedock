@@ -87,8 +87,8 @@ internal static class InteractionMotionChecks
                     stop.Click -= apply;
                     stop.Click += (sender, _) => requested.Add(((Button)sender).Tag);
                 }
-                DockWindow.ShowAudioSelection(buttons, new([], null), new([], null));
-                Require(buttons.DisplayedThumb.IsEmpty, "An unmatched audio pair showed a false selection.");
+                DockWindow.ShowAudioSelection(buttons, new([], null));
+                Require(buttons.DisplayedThumb.IsEmpty, "An unknown playback endpoint showed a false selection.");
                 Drag(buttons, buttons.ActualWidth * .75, () => requested.Count == 0, buttons.ActualWidth * .25);
                 Require(requested.SequenceEqual(new object[] { "headset" }) && buttons.DisplayedThumb.IsEmpty,
                     "Dragging from an unselected audio track should route once and wait for confirmation.");
