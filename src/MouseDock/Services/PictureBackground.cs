@@ -70,13 +70,16 @@ namespace MouseDock.Services
         internal static DrawingBrush CreateWallpaper(Drawing media, Size target, AppSettings settings, ThemePreset theme)
         {
             var canvas = new Rect(target);
-            byte depth = (byte)Math.Round(255 * Clamp(settings.BackgroundDepth, 0, .8, .35));
+            double depth = Clamp(settings.BackgroundDepth, 0, .8, .35);
+            // 浅色调色只保留少量覆盖，避免白底将壁纸高光和暗部一起冲淡。
+            if (theme.IsLight) depth *= .2;
+            byte overlayAlpha = (byte)Math.Round(255 * depth);
             var drawing = new DrawingGroup();
             using (var dc = drawing.Open())
             {
                 dc.DrawRectangle(new SolidColorBrush(theme.BgTop), null, canvas);
                 dc.DrawRectangle(new DrawingBrush(media) { Stretch = Stretch.Fill }, null, canvas);
-                dc.DrawRectangle(new SolidColorBrush(Palette.WithAlpha(theme.BgTop, depth)), null, canvas);
+                dc.DrawRectangle(new SolidColorBrush(Palette.WithAlpha(theme.BgTop, overlayAlpha)), null, canvas);
             }
             var brush = new DrawingBrush(drawing) { Stretch = Stretch.Fill };
             if (media.IsFrozen) brush.Freeze();

@@ -289,6 +289,7 @@ internal static class WallpaperEngineChecks
         var settings = new AppSettings { DockBackground = background, Provider = "json" };
         var oldSettings = App.Settings;
         var oldBattery = App.Battery;
+        var oldTheme = App.Theme;
         using var battery = new BatteryService(settings, null, false);
         typeof(App).GetProperty(nameof(App.Settings))!.SetValue(null, settings);
         typeof(App).GetProperty(nameof(App.Battery))!.SetValue(null, battery);
@@ -317,6 +318,20 @@ internal static class WallpaperEngineChecks
             Require(root.Background is ImageBrush, "A late hidden-window response must not replace the manual image.");
             second.Reply.SetResult(new WallpaperContent(null, bitmap));
             PumpUntil(() => root.Background is DrawingBrush, "An active preview should be drawn on the card.");
+
+            settings.AppearanceMode = "light";
+            typeof(App).GetProperty(nameof(App.Theme))!.SetValue(null, Palette.ResolveTheme(settings));
+            card.ApplyBackground(background);
+            Require(OverlayColor() == Color.FromArgb(18, 255, 255, 255) &&
+                ((SolidColorBrush)card.Foreground).Color == App.Theme.Text && settings.BackgroundDepth == .35,
+                "Day mode should lightly tint the wallpaper, keep the light theme text and preserve the saved depth.");
+            settings.AppearanceMode = "dark";
+            typeof(App).GetProperty(nameof(App.Theme))!.SetValue(null, Palette.ResolveTheme(settings));
+            card.ApplyBackground(background);
+            Require(OverlayColor() == Color.FromArgb(89, 0, 0, 0), "Night mode should retain the existing wallpaper depth.");
+
+            Color OverlayColor() => ((SolidColorBrush)((GeometryDrawing)
+                ((DrawingGroup)((DrawingBrush)root.Background).Drawing).Children[^1]).Brush).Color;
 
             card.ApplyDensity("bare");
             card.UpdateLayout();
@@ -347,6 +362,7 @@ internal static class WallpaperEngineChecks
             SynchronizationContext.SetSynchronizationContext(before);
             typeof(App).GetProperty(nameof(App.Settings))!.SetValue(null, oldSettings);
             typeof(App).GetProperty(nameof(App.Battery))!.SetValue(null, oldBattery);
+            typeof(App).GetProperty(nameof(App.Theme))!.SetValue(null, oldTheme);
             File.Delete(background);
         }
 
