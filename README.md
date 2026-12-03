@@ -32,17 +32,36 @@
     <td align="center" valign="top"><img src="docs/screenshots/dock.png" width="252" alt="卡片窗，含设备电量、DPI 与耳机播放切换" /></td>
     <td align="center" valign="top"><img src="docs/screenshots/settings.png" width="440" alt="v1.2.9 设置的显示与样式页面" /></td>
   </tr>
+</table>
+
+**迷你窗**
+
+<img src="docs/screenshots/mini.png" width="215" alt="迷你窗中的三台设备电量" />
+
+### 桌宠 · 键鼠联动
+
+四张截图均来自 v1.2.9 的键鼠联动界面，拍摄时同时触发按键和鼠标点击。
+
+<table>
   <tr>
-    <th scope="col">迷你窗</th>
-    <th scope="col">桌宠</th>
+    <th scope="col">蜡笔小新</th>
+    <th scope="col">心月狐</th>
   </tr>
   <tr>
-    <td align="center" valign="top"><img src="docs/screenshots/mini.png" width="215" alt="迷你窗中的三台设备电量" /></td>
-    <td align="center" valign="top"><img src="docs/screenshots/desktop-pet.png" width="360" alt="蜡笔小新桌宠在键盘前，旁边是外设电量卡片" /></td>
+    <td align="center"><img src="docs/screenshots/pet-shin-chan.png" width="240" alt="蜡笔小新桌宠按键并点击鼠标" /></td>
+    <td align="center"><img src="docs/screenshots/pet-xin-yue-hu.png" width="240" alt="心月狐桌宠按键并点击鼠标" /></td>
+  </tr>
+  <tr>
+    <th scope="col">小鸟游六花</th>
+    <th scope="col">刻晴</th>
+  </tr>
+  <tr>
+    <td align="center"><img src="docs/screenshots/pet-rikka.png" width="240" alt="小鸟游六花桌宠按键并点击鼠标" /></td>
+    <td align="center"><img src="docs/screenshots/pet-keqing.png" width="240" alt="刻晴桌宠按键并点击鼠标" /></td>
   </tr>
 </table>
 
-以上为 v1.2.9 实际界面，设备读数为演示数据。
+界面预览中的设备读数为演示数据。
 
 ## 特性
 
