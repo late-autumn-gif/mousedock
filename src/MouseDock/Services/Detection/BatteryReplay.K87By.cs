@@ -23,7 +23,8 @@ internal static partial class BatteryReplay
                 c.Input == 0 && c.Output == 0 && c.Feature == 8 && c.ReportIds == "IN[] OUT[] FEATURE[06]") != 1)
             return Missing("collection-mismatch");
 
-        var frames = (query.Samples ?? []).Where(s => s?.Stage is "k87-by-request" or "k87-by-response").ToArray();
+        var frames = (query.Samples ?? []).Where(s => s?.Stage is "k87-by-request" or "k87-by-response" or
+            KeyboardExpansionK87By.CompactModelMatchStage).ToArray();
         if (frames.Length != 8) return Missing("incomplete-transaction");
         int index = 0;
         static byte[] Bytes(Sample sample, string stage)
@@ -39,7 +40,12 @@ internal static partial class BatteryReplay
             {
                 if (!Bytes(frames[index++], "k87-by-request").AsSpan().SequenceEqual(KeyboardExpansionK87By.Request(command)))
                     throw new InvalidDataException("Invalid captured K87 BY request");
-                return Bytes(frames[index++], "k87-by-response");
+                var response = frames[index++];
+                // 用已脱敏的型号匹配结果供回放检查，电量仍取自两次原始电量应答。
+                if (command == KeyboardExpansionK87By.Identify && response.Ok &&
+                    response.Stage == KeyboardExpansionK87By.CompactModelMatchStage && response.Hex == null)
+                    return KeyboardExpansionK87By.CompactModelResponse();
+                return Bytes(response, "k87-by-response");
             });
             return new(query.Receiver, channels[0].Interface, query.Protocol, query.Status, result.Model,
                 result.Level, result.Charging, "captured");

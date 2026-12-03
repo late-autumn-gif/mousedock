@@ -40,11 +40,11 @@ internal static class UpdateNotesChecks
     {
         var notes = ReleaseNotes.Current();
         Require(notes.Version == UpdateService.CurrentVersionText && notes.Features.Count > 0 && notes.Fixes.Count > 0 &&
-            notes.Devices.Any(item => item.Contains("K87")) && notes.Devices.Any(item => item.Contains("373B:11DC")),
+            notes.Devices.Any(item => item.Contains("K87")) && notes.Devices.Any(item => item.Contains("R1 SE+")),
             "The running build has no matching categorized notes in the offline resource.");
         var entries = notes.Features.Concat(notes.Devices).Concat(notes.Fixes).ToArray();
-        Require(entries.Any(item => item.Contains("玻璃任务栏")) && entries.Any(item => item.Contains("子菜单")) &&
-            !entries.Any(item => item.Contains("水球图") || item.Contains("DualSense") || item.Contains("分支整合记录")),
+        Require(entries.Any(item => item.Contains("玻璃滑块")) && entries.Any(item => item.Contains("VK M3 Lite")) &&
+            !entries.Any(item => item.Contains("玻璃任务栏") || item.Contains("373B:11DC") || item.Contains("分支整合记录")),
             "The notice mixed final upgrades with earlier features or test-only iterations.");
         foreach (string theme in new[] { "dusk", "cloud" })
         {

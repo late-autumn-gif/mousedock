@@ -191,6 +191,21 @@ internal static class KeyboardExpansionTransactions
         Check(BatteryReplay.Replay(query, [channels[0], channels[1] with { Receiver = "receiver-2" }]).Percent == null &&
             BatteryReplay.Replay(query with { Samples = query.Samples[..^1] }, channels).Percent == null,
             "K87 replay refuses cross-instance collection or incomplete transaction");
+        byte[] Pr60Model() => Convert.FromHexString("1305010003000000013500000000000000000052");
+        var compactTrace = new BatteryReplay.Trace();
+        var compactInput = new Input(packet => packet[1] == 5 ? [Pr60Model()] : [K87Battery(72, 0x10)]);
+        var compactReading = KeyboardExpansionProfiles.Read(k87Profile,
+            new KeyboardExpansionWire(compactInput, 20, 20, 0, 0x13, 0x13, 0, 0x3000, compactTrace));
+        var compactSamples = compactTrace.Snapshot();
+        Check(compactReading is { Level: 72, Charging: true } &&
+            compactSamples.Count(s => s.Stage == KeyboardExpansionK87By.CompactModelMatchStage && s.Hex == null) == 2 &&
+            BatteryReplay.Replay(query with { ObservedPercent = 72, Samples = compactSamples }, channels).Percent == 72,
+            "PR #60 compact model format works live and replays without raw model replies");
+        var badCompact = Pr60Model();
+        badCompact[^1] ^= 1;
+        var corruptCompact = new Input(_ => [badCompact]);
+        Check(Reject(() => KeyboardExpansionK87By.Read(Wire(corruptCompact, 20, 20, 0x13))) &&
+            corruptCompact.Outputs.Count == 1, "PR #60 compact model checksum is required");
         var other = new Input(_ => [K87Model(false)]);
         Check(Reject(() => KeyboardExpansionK87By.Read(Wire(other, 20, 20, 0x13))) && other.Outputs.Count == 1,
             "K87 sends no battery query when paired to a different model");

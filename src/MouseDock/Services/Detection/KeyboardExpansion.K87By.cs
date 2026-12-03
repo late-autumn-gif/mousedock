@@ -43,6 +43,22 @@ internal static class KeyboardExpansionK87By
 
     private static byte Checksum(byte[] report) => unchecked((byte)report.Take(19).Sum(b => (int)b));
 
+    internal const string CompactModelMatchStage = "k87-by-compact-model-match";
+    private static ReadOnlySpan<byte> ModelSignature => [3, 0, 0, 0, 1, 0x35];
+
+    internal static byte[] CompactModelResponse()
+    {
+        var report = Packet(20, 0x13, Identify, 1);
+        ModelSignature.CopyTo(report.AsSpan(4));
+        report[19] = Checksum(report);
+        return report;
+    }
+
+    private static bool IsCompactModelResponse(byte[] report) =>
+        report is { Length: 20 } && report[1] == Identify &&
+        report.AsSpan(4, ModelSignature.Length).SequenceEqual(ModelSignature) &&
+        report[19] == Checksum(report);
+
     internal static ReferenceBatteryProtocol.Reading Read(KeyboardExpansionWire wire) =>
         Read(command =>
         {
@@ -57,12 +73,16 @@ internal static class KeyboardExpansionK87By
         // after reading so a keyboard change cannot assign a reading to the wrong model.
         void CheckModel()
         {
-            ReadOnlySpan<byte> model = [0x03, 0, 0, 0, 1, 0x35];
             var reply = exchange(Identify);
-            Require(IsResponse(reply, Identify) && reply[4] == model.Length &&
-                reply.AsSpan(5, model.Length).SequenceEqual(model) &&
-                reply.AsSpan(11, 8).IndexOfAnyExcept((byte)0) < 0, "K87 BY model was not confirmed");
-            trace?.Add("k87-by-response", true, raw: reply, keep: true);
+            bool compact = IsCompactModelResponse(reply);
+            Require(IsResponse(reply, Identify) && (compact ||
+                (reply[4] == ModelSignature.Length &&
+                 reply.AsSpan(5, ModelSignature.Length).SequenceEqual(ModelSignature) &&
+                 reply.AsSpan(11, 8).IndexOfAnyExcept((byte)0) < 0)), "K87 BY model was not confirmed");
+
+            // PR #60 的型号响应可能含有额外字段，诊断仅记录型号匹配结果。
+            if (compact) trace?.Add(CompactModelMatchStage, true);
+            else trace?.Add("k87-by-response", true, raw: reply, keep: true);
         }
 
         CheckModel();
