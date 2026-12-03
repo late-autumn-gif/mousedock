@@ -10,6 +10,7 @@ using System.Windows.Data;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
+using System.Windows.Threading;
 using MouseDock.Controls;
 using MouseDock.Models;
 using MouseDock.Services;
@@ -20,6 +21,7 @@ namespace MouseDock.Views
     public partial class DockWindow : Window
     {
         private readonly Brush _themeBackground;
+        private readonly Func<WindowsAudioRouting.Snapshot> _readAudioOutput;
         public static readonly DependencyProperty AccentColorProperty = DependencyProperty.Register(
             nameof(AccentColor), typeof(Color), typeof(DockWindow), new PropertyMetadata(Color.FromRgb(0xB4, 0x9C, 0xFF)));
 
@@ -47,8 +49,10 @@ namespace MouseDock.Views
 
         public DockWindow() : this(new WallpaperEngineSource().ReadAsync) { }
 
-        internal DockWindow(Func<WallpaperMonitor, CancellationToken, Task<WallpaperContent>> readWallpaper)
+        internal DockWindow(Func<WallpaperMonitor, CancellationToken, Task<WallpaperContent>> readWallpaper,
+            Func<WindowsAudioRouting.Snapshot> readAudioOutput = null)
         {
+            _readAudioOutput = readAudioOutput ?? ReadAudioOutput;
             InitializeComponent();
             _themeBackground = Root.Background;
             InitializeWallpaper(readWallpaper);
@@ -60,7 +64,7 @@ namespace MouseDock.Views
             IsVisibleChanged += (_, _) => UpdateRefreshSpinner();
             RefreshDevices();
             Loaded += OnLoaded;
-            Activated += async (_, _) => await RefreshAudioSelectionAsync();
+            Activated += (_, _) => QueueAudioSelectionRefresh();
             PreviewKeyDown += OnDockKeyDown;
             UpdateLayout();
         }
@@ -447,27 +451,47 @@ namespace MouseDock.Views
 
         private readonly System.Collections.Generic.HashSet<FluidSelectionGrid> _audioSwitches = new();
 
-        private async void OnAudioSwitchVisibilityChanged(object sender, DependencyPropertyChangedEventArgs e)
+        private void OnAudioSwitchLoaded(object sender, RoutedEventArgs e)
         {
             if (sender is not FluidSelectionGrid grid) return;
-            if (!grid.IsVisible)
-            {
-                _audioSwitches.Remove(grid);
-                return;
-            }
             _audioSwitches.Add(grid);
-            await RefreshAudioSelectionAsync();
+            QueueAudioSelectionRefresh();
         }
 
-        private async Task RefreshAudioSelectionAsync()
+        private void OnAudioSwitchUnloaded(object sender, RoutedEventArgs e)
         {
-            if (_switchingAudioOutput || _audioSwitches.Count == 0) return;
-            int revision = ++_audioSelectionRevision;
-            var output = await Task.Run(ReadAudioOutput);
-            if (revision != _audioSelectionRevision) return;
-            foreach (var grid in _audioSwitches)
-                ShowAudioSelection(grid, output);
+            if (sender is FluidSelectionGrid grid) _audioSwitches.Remove(grid);
         }
+
+        private void OnAudioSwitchVisibilityChanged(object sender, DependencyPropertyChangedEventArgs e)
+        {
+            if (e.NewValue is true) QueueAudioSelectionRefresh();
+        }
+
+        private void OnAudioSwitchDataContextChanged(object sender, DependencyPropertyChangedEventArgs e) =>
+            QueueAudioSelectionRefresh();
+
+        private bool _audioRefreshQueued;
+
+        private void QueueAudioSelectionRefresh()
+        {
+            if (_audioRefreshQueued || _switchingAudioOutput || _audioSwitches.Count == 0) return;
+            _audioRefreshQueued = true;
+            // 模板加载和数据绑定可能晚于 IsVisibleChanged，需要等这一轮布局完成。
+            Dispatcher.BeginInvoke(DispatcherPriority.Background, new Action(async () =>
+            {
+                _audioRefreshQueued = false;
+                if (_switchingAudioOutput || !_audioSwitches.Any(grid => grid.IsVisible)) return;
+                int revision = ++_audioSelectionRevision;
+                var output = await Task.Run(_readAudioOutput);
+                if (revision != _audioSelectionRevision) return;
+                foreach (var grid in _audioSwitches.Where(grid => grid.IsVisible))
+                    ShowAudioSelection(grid, output);
+            }));
+        }
+
+        internal static TextBlock AudioStatusFor(FluidSelectionGrid grid) =>
+            grid.Parent is Border { Parent: StackPanel card } ? card.Children.OfType<TextBlock>().FirstOrDefault() : null;
 
         private static WindowsAudioRouting.Snapshot ReadAudioOutput() =>
             WindowsAudioRouting.List(NAudio.CoreAudioApi.DataFlow.Render);
@@ -487,9 +511,8 @@ namespace MouseDock.Views
                 System.Windows.Automation.AutomationProperties.SetItemStatus(choice, active ? "当前播放设备" : "");
             }
             grid.Select(selected);
-            if (grid.Tag is not TextBlock status) return;
-            string currentName = selected != null ? (Equals(selected.Tag, "speaker") ? "扬声器" : "耳机") : current?.Name;
-            string label = currentName == null ? output.Error ?? "当前播放设备未知" : $"当前播放 · {currentName}";
+            if (AudioStatusFor(grid) is not TextBlock status) return;
+            string label = current == null ? output.Error ?? "当前播放设备未知" : $"当前播放 · {current.Name}";
             status.Text = string.IsNullOrEmpty(feedback) ? label : $"{label}\n{feedback}";
             status.ToolTip = current?.Name;
         }
@@ -505,7 +528,7 @@ namespace MouseDock.Views
             var update = await Task.Run(() =>
             {
                 var result = WindowsAudioRouting.SwitchCardPair(useSpeaker, names);
-                return (Result: result, Output: ReadAudioOutput());
+                return (Result: result, Output: _readAudioOutput());
             });
             await Dispatcher.InvokeAsync(() =>
             {

@@ -96,12 +96,27 @@ internal static class DeviceQuickActionsChecks
     internal static void DockAudioButtons()
     {
         using var fixture = new AppearanceFixture();
-        var headset = new DeviceInfo { Name = "耳机测试设备", Kind = DeviceKind.Headset, Level = 86 };
-        fixture.Battery.VisibleDevices.Add(headset);
-        var dock = new DockWindow { ShowActivated = false, ShowInTaskbar = false };
+        var earContainer = Guid.NewGuid();
+        var outputs = new WindowsAudioRouting.Endpoint[]
+        {
+            new("speaker", "扬声器 (Realtek(R) Audio)") { FormFactor = 1 },
+            new("headset", "耳机 (2- Air Plus Pro3)") { FormFactor = 3, Container = earContainer },
+            new("other", "Headphones (Air Plus Pro30)") { FormFactor = 3 },
+            new("monitor", "显示器 (HDMI)") { FormFactor = 9 }
+        };
+        var inputs = new WindowsAudioRouting.Endpoint[]
+        {
+            new("system-mic", "麦克风阵列 (Realtek(R) Audio)") { FormFactor = 4 },
+            new("headset-mic", "麦克风 (Air Plus Pro3)") { FormFactor = 5, Container = earContainer },
+            new("usb-mic", "USB Microphone") { FormFactor = 4 }
+        };
+        var headset = new DeviceInfo { Name = "耳机测试设备", Kind = DeviceKind.Headset, Level = 86, ConfirmedModel = "Air Plus Pro3" };
+        var dock = new DockWindow(new WallpaperEngineSource().ReadAsync, () => new(outputs, "headset")) { ShowActivated = false, ShowInTaskbar = false };
         fixture.Set("Dock", dock);
         dock.Show();
-        TaskbarEmbeddingChecks.Pump(200);
+        TaskbarEmbeddingChecks.Pump(100);
+        fixture.Battery.VisibleDevices.Add(headset);
+        TaskbarEmbeddingChecks.Pump(450);
         var buttons = FindButtons(dock).Where(button => button.Name is "SpeakerAudioButton" or "HeadsetAudioButton").ToArray();
         var output = buttons.Single(button => button.Name == "SpeakerAudioButton" && button.DataContext == headset);
         var input = buttons.Single(button => button.Name == "HeadsetAudioButton" && button.DataContext == headset);
@@ -117,36 +132,24 @@ internal static class DeviceQuickActionsChecks
         Require(Equals(output.Tag, "speaker") && Equals(input.Tag, "headset") &&
             output.ContextMenu == null && input.ContextMenu == null, "Buttons should directly select playback targets.");
 
-        var earContainer = Guid.NewGuid();
-        var outputs = new WindowsAudioRouting.Endpoint[]
-        {
-            new("speaker", "扬声器 (Realtek(R) Audio)") { FormFactor = 1 },
-            new("headset", "耳机 (2- Air Plus Pro3)") { FormFactor = 3, Container = earContainer },
-            new("other", "Headphones (Air Plus Pro30)") { FormFactor = 3 },
-            new("monitor", "显示器 (HDMI)") { FormFactor = 9 }
-        };
-        var inputs = new WindowsAudioRouting.Endpoint[]
-        {
-            new("system-mic", "麦克风阵列 (Realtek(R) Audio)") { FormFactor = 4 },
-            new("headset-mic", "麦克风 (Air Plus Pro3)") { FormFactor = 5, Container = earContainer },
-            new("usb-mic", "USB Microphone") { FormFactor = 4 }
-        };
-        headset.ConfirmedModel = "Air Plus Pro3";
         var track = (FluidSelectionGrid)output.Parent;
         Require(ReferenceEquals(track, input.Parent) && track.Columns == 2, "The choices need one shared slider.");
+        Require(System.Windows.Automation.AutomationProperties.GetItemStatus(input) == "当前播放设备" &&
+            DockWindow.AudioStatusFor(track) is { Text: "当前播放 · 耳机 (2- Air Plus Pro3)" },
+            "A headset card added after startup must initialize through the real WPF loaded events.");
         DockWindow.ShowAudioSelection(track, new(outputs, "speaker"));
         Require(System.Windows.Automation.AutomationProperties.GetItemStatus(output) == "当前播放设备" &&
-            output.FontWeight == FontWeights.SemiBold && track.Tag is TextBlock { Text: "当前播放 · 扬声器" },
+            output.FontWeight == FontWeights.SemiBold && DockWindow.AudioStatusFor(track) is { Text: "当前播放 · 扬声器 (Realtek(R) Audio)" },
             "The slider must identify the speaker without inspecting the microphone.");
         DockWindow.ShowAudioSelection(track, new(outputs, "monitor"));
         Require(string.IsNullOrEmpty(System.Windows.Automation.AutomationProperties.GetItemStatus(input)) &&
             string.IsNullOrEmpty(System.Windows.Automation.AutomationProperties.GetItemStatus(output)) &&
-            track.Tag is TextBlock { Text: "当前播放 · 显示器 (HDMI)" },
+            DockWindow.AudioStatusFor(track) is { Text: "当前播放 · 显示器 (HDMI)" },
             "An HDMI output must be displayed by name with neither side selected.");
         DockWindow.ShowAudioSelection(track, new(outputs, "headset"), WindowsAudioRouting.UnpairedInputMessage);
         TaskbarEmbeddingChecks.Pump(280);
         Require(System.Windows.Automation.AutomationProperties.GetItemStatus(input) == "当前播放设备" &&
-            input.FontWeight == FontWeights.SemiBold && track.Tag is TextBlock status &&
+            input.FontWeight == FontWeights.SemiBold && DockWindow.AudioStatusFor(track) is TextBlock status &&
             status.Text.Contains("当前播放 · 耳机") && status.Text.Contains("已保留原输入") &&
             status.IsVisible, "The headset and playback-only result must both be visible on the card.");
         SaveVisual((FrameworkElement)dock.Content, "dock-headset-audio-buttons");

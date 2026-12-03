@@ -189,10 +189,11 @@
                                 <StackPanel x:Name="HeadsetAudioButtons" Grid.Row="1" Grid.ColumnSpan="2" Margin="0,8,0,0" Visibility="Collapsed">
                                     <Border Width="174" HorizontalAlignment="Center" CornerRadius="9" Padding="2"
                                             Background="{Binding TrackBrush, RelativeSource={RelativeSource AncestorType=Window}}">
-                                        <c:FluidSelectionGrid Columns="2" DragThumb="True" IsVisibleChanged="OnAudioSwitchVisibilityChanged"
+                                        <c:FluidSelectionGrid Columns="2" DragThumb="True" Loaded="OnAudioSwitchLoaded" Unloaded="OnAudioSwitchUnloaded"
+                                              IsVisibleChanged="OnAudioSwitchVisibilityChanged" DataContextChanged="OnAudioSwitchDataContextChanged"
                                               DragFromTrack="True" Focusable="True" KeyboardNavigation.IsTabStop="False" FocusVisualStyle="{x:Null}"
                                               Fill="{Binding AudioSelectionBrush, RelativeSource={RelativeSource AncestorType=Window}}"
-                                              AutomationProperties.Name="切换扬声器和耳机" Tag="{Binding ElementName=HeadsetAudioStatus}">
+                                              AutomationProperties.Name="切换扬声器和耳机">
                                             <Button x:Name="SpeakerAudioButton" Tag="speaker" Click="OnAudioOutputClick" Style="{StaticResource DockAction}"
                                                     MinHeight="21" Padding="3,2" HorizontalContentAlignment="Center"
                                                     AutomationProperties.Name="切换到系统扬声器" ToolTip="切换到扬声器。有唯一配对的麦克风时一并切换。">
