@@ -57,7 +57,7 @@
             </Setter>
         </Style>
         <Style x:Key="AppearanceGlassTrack" TargetType="Border">
-            <Setter Property="CornerRadius" Value="12"/>
+            <Setter Property="CornerRadius" Value="15"/>
             <Setter Property="Padding" Value="3"/>
             <Setter Property="Background" Value="{DynamicResource AppearanceGlassTrackBrush}"/>
             <Setter Property="BorderThickness" Value="1"/>
@@ -72,7 +72,7 @@
             </Setter>
         </Style>
         <Style x:Key="AppearanceGlassChoice" TargetType="RadioButton" BasedOn="{StaticResource FluidChoice}">
-            <Setter Property="MinHeight" Value="36"/>
+            <Setter Property="MinHeight" Value="44"/>
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="RadioButton">
@@ -412,7 +412,7 @@
                 </StackPanel>
                 <StackPanel x:Name="AppearanceSwitches" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,40,0">
                     <Border Style="{StaticResource AppearanceGlassTrack}" Margin="0,0,5,0">
-                        <c:FluidSelectionGrid Width="88" Columns="2" GlassHighlight="True" Fill="{DynamicResource AppearanceGlassFaceBrush}"
+                        <c:FluidSelectionGrid Width="92" Columns="2" GlassHighlight="True" Fill="{DynamicResource AppearanceGlassFaceBrush}"
                                               AutomationProperties.Name="主题配色方式">
                             <RadioButton x:Name="AppearanceSingle" GroupName="AppearanceMix" Tag="single" AutomationProperties.Name="单色" Style="{StaticResource AppearanceGlassChoice}"
                                          Checked="OnAppearanceMixChanged" ToolTip="单色 · 日间与夜间使用中性色">
@@ -423,7 +423,7 @@
                         </c:FluidSelectionGrid>
                     </Border>
                     <Border Style="{StaticResource AppearanceGlassTrack}">
-                        <c:FluidSelectionGrid x:Name="ThemeModeChoices" Width="132" Columns="3" GlassHighlight="True" GlassThemeTint="{DynamicResource AppearanceGlassThemeTint}"
+                        <c:FluidSelectionGrid x:Name="ThemeModeChoices" Width="138" Columns="3" GlassHighlight="True" GlassThemeTint="{DynamicResource AppearanceGlassThemeTint}"
                                               Fill="{DynamicResource AppearanceGlassFaceBrush}" AutomationProperties.Name="外观模式">
                             <RadioButton GroupName="ThemeMode" Tag="light" AutomationProperties.Name="日间" ToolTip="日间" Style="{StaticResource AppearanceGlassChoice}" Checked="OnThemeModeChanged">
                                 <RadioButton.Resources><Geometry x:Key="AppearanceGlyph">M6,5 h0.75 v0.75 h-0.75 Z M7,5 h0.75 v0.75 h-0.75 Z M8,5 h0.75 v0.75 h-0.75 Z M5,6 h0.75 v0.75 h-0.75 Z M6,6 h0.75 v0.75 h-0.75 Z M7,6 h0.75 v0.75 h-0.75 Z M8,6 h0.75 v0.75 h-0.75 Z M9,6 h0.75 v0.75 h-0.75 Z M5,7 h0.75 v0.75 h-0.75 Z M6,7 h0.75 v0.75 h-0.75 Z M7,7 h0.75 v0.75 h-0.75 Z M8,7 h0.75 v0.75 h-0.75 Z M9,7 h0.75 v0.75 h-0.75 Z M5,8 h0.75 v0.75 h-0.75 Z M6,8 h0.75 v0.75 h-0.75 Z M7,8 h0.75 v0.75 h-0.75 Z M8,8 h0.75 v0.75 h-0.75 Z M9,8 h0.75 v0.75 h-0.75 Z M6,9 h0.75 v0.75 h-0.75 Z M7,9 h0.75 v0.75 h-0.75 Z M8,9 h0.75 v0.75 h-0.75 Z M7,12 h0.65 v0.65 h-0.65 Z M7,13 h0.65 v0.65 h-0.65 Z M7,14 h0.65 v0.65 h-0.65 Z M12,7 h0.65 v0.65 h-0.65 Z M13,7 h0.65 v0.65 h-0.65 Z M14,7 h0.65 v0.65 h-0.65 Z M2,7 h0.65 v0.65 h-0.65 Z M1,7 h0.65 v0.65 h-0.65 Z M0,7 h0.65 v0.65 h-0.65 Z M7,2 h0.65 v0.65 h-0.65 Z M7,1 h0.65 v0.65 h-0.65 Z M7,0 h0.65 v0.65 h-0.65 Z M11,11 h0.65 v0.65 h-0.65 Z M12,12 h0.65 v0.65 h-0.65 Z M11,3 h0.65 v0.65 h-0.65 Z M12,2 h0.65 v0.65 h-0.65 Z M3,11 h0.65 v0.65 h-0.65 Z M2,12 h0.65 v0.65 h-0.65 Z M3,3 h0.65 v0.65 h-0.65 Z M2,2 h0.65 v0.65 h-0.65 Z</Geometry></RadioButton.Resources>

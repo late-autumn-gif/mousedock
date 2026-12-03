@@ -117,8 +117,8 @@ internal sealed class FluidSelectionGrid : UniformGrid
             Color from = (Color)GetValue(GlassAccentProperty);
             Color to = selection.Tag switch
             {
-                "light" => Color.FromRgb(247, 176, 78),
-                "dark" => Color.FromRgb(132, 149, 254),
+                "light" => Color.FromRgb(255, 174, 54),
+                "dark" => Color.FromRgb(131, 149, 255),
                 "mixed" => Color.FromRgb(111, 208, 194),
                 "theme" when GlassThemeTint != null => GlassThemeTint.Color,
                 _ => Color.FromRgb(172, 187, 199)
@@ -169,7 +169,13 @@ internal sealed class FluidSelectionGrid : UniformGrid
             var accent = (Color)GetValue(GlassAccentProperty);
             if (Equals(glassChoice?.Tag, "theme") && GlassThemeTint != null)
                 accent = Palette.Mix(accent, GlassThemeTint.Color, progress);
-            DrawGlassHighlight(drawing, selectionBounds, fill.Color, accent);
+            var rim = RimOrigin(glassChoice);
+            if (progress < 1 && previousGlassChoice != null)
+            {
+                var last = RimOrigin(previousGlassChoice);
+                rim = last + (rim - last) * progress;
+            }
+            DrawGlassHighlight(drawing, selectionBounds, fill.Color, accent, rim);
             var center = new Point(selectionBounds.X + selectionBounds.Width / 2, selectionBounds.Y + selectionBounds.Height / 2);
             if (progress < 1) DrawGlassGlyph(drawing, previousGlassChoice, center, fill.Color, 1 - progress);
             DrawGlassGlyph(drawing, glassChoice, center, fill.Color, progress);
@@ -194,7 +200,7 @@ internal sealed class FluidSelectionGrid : UniformGrid
         else if (choice.TryFindResource("AppearanceGlyph") is Geometry glyph && !glyph.Bounds.IsEmpty)
         {
             bool pixelGlyph = choice.Tag is "dark" or "light";
-            double scale = (pixelGlyph ? 19 : 16) / Math.Max(glyph.Bounds.Width, glyph.Bounds.Height);
+            double scale = (pixelGlyph ? 23 : 16) / Math.Max(glyph.Bounds.Width, glyph.Bounds.Height);
             double x = center.X - (glyph.Bounds.X + glyph.Bounds.Width / 2) * scale;
             double y = center.Y - (glyph.Bounds.Y + glyph.Bounds.Height / 2) * scale;
             drawing.PushTransform(new MatrixTransform(scale, 0, 0, scale, x, y));
@@ -209,26 +215,63 @@ internal sealed class FluidSelectionGrid : UniformGrid
         drawing.Pop();
     }
 
-    private static void DrawGlassHighlight(DrawingContext drawing, Rect bounds, Color surface, Color accent)
+    private static Point RimOrigin(RadioButton choice) => choice?.Tag switch
+    {
+        "light" => new Point(.92, .12),
+        "dark" => new Point(.20, .87),
+        _ => new Point(.72, .74)
+    };
+
+    private static void DrawGlassHighlight(DrawingContext drawing, Rect bounds, Color surface, Color accent, Point rim)
     {
         bool light = ColorContrast.Ratio(Colors.Black, surface) >= ColorContrast.Ratio(Colors.White, surface);
-        var lit = Palette.Mix(surface, accent, light ? .14 : .23);
-        var face = new LinearGradientBrush(Palette.Mix(lit, Colors.White, light ? .34 : .13),
-            Palette.Mix(lit, Colors.Black, light ? .035 : .16), 90);
-        var halo = new RadialGradientBrush(Palette.WithAlpha(accent, light ? (byte)78 : (byte)145), Palette.WithAlpha(accent, 0))
-        {
-            Center = new Point(.82, .86), GradientOrigin = new Point(.82, .86), RadiusX = .52, RadiusY = .76
-        };
-        var spill = bounds;
-        spill.Inflate(5, 4);
-        drawing.DrawRoundedRectangle(halo, null, spill, 13, 13);
-        drawing.DrawRoundedRectangle(face, null, bounds, 9, 9);
+        double corner = Math.Min(13, bounds.Height / 3);
+        var baseTint = Palette.Mix(surface, accent, light ? .10 : .15);
+        var face = new LinearGradientBrush(Palette.Mix(baseTint, Colors.White, light ? .46 : .18),
+            Palette.Mix(baseTint, Colors.Black, light ? .025 : .29), new Point(.22, 0), new Point(.76, 1));
 
-        var reflected = new LinearGradientBrush(Palette.WithAlpha(Colors.White, light ? (byte)225 : (byte)125),
-            Palette.WithAlpha(accent, light ? (byte)175 : (byte)230), new Point(.14, 0), new Point(.9, 1));
-        drawing.DrawRoundedRectangle(null, new Pen(reflected, 1.15), bounds, 9, 9);
-        bounds.Inflate(-2, -2);
-        var edgeLight = new LinearGradientBrush(Palette.WithAlpha(accent, 0), Palette.WithAlpha(accent, light ? (byte)85 : (byte)180), 30);
-        drawing.DrawRoundedRectangle(null, new Pen(edgeLight, 1), bounds, 7, 7);
+        // 先画偏移的暗边，再让一侧的彩光叠到玻璃边缘上。
+        var shadow = bounds;
+        shadow.Offset(0, 2.5);
+        drawing.DrawRoundedRectangle(new SolidColorBrush(Color.FromArgb(light ? (byte)40 : (byte)106, 0, 0, 0)),
+            null, shadow, corner + 1, corner + 1);
+        var spill = bounds;
+        spill.Inflate(17, 16);
+        var bloomCenter = new Point((bounds.X + bounds.Width * rim.X - spill.X) / spill.Width,
+            (bounds.Y + bounds.Height * rim.Y - spill.Y) / spill.Height);
+        drawing.DrawRectangle(Glow(accent, light ? (byte)138 : (byte)170, bloomCenter, .26, .26), null, spill);
+        drawing.DrawRoundedRectangle(face, new Pen(new SolidColorBrush(Palette.WithAlpha(Colors.White, light ? (byte)110 : (byte)45)), .85),
+            bounds, corner, corner);
+        drawing.DrawRoundedRectangle(Glow(accent, light ? (byte)102 : (byte)140, rim, .65, .65),
+            null, bounds, corner, corner);
+
+        // 单条光带走过圆角，两端渐隐。日间靠右上，夜间靠左下。
+        var opposite = new Point(1 - rim.X, 1 - rim.Y);
+        var edge = new LinearGradientBrush
+        {
+            StartPoint = rim,
+            EndPoint = opposite,
+            GradientStops =
+            [
+                new GradientStop(Palette.Mix(accent, Colors.White, .69), 0),
+                new GradientStop(Palette.WithAlpha(accent, 208), .18),
+                new GradientStop(Palette.WithAlpha(accent, 0), .48)
+            ]
+        };
+        drawing.DrawRoundedRectangle(null, new Pen(edge, 1.6), bounds, corner, corner);
     }
+
+    private static RadialGradientBrush Glow(Color accent, byte opacity, Point center, double radiusX, double radiusY) => new()
+    {
+        Center = center,
+        GradientOrigin = center,
+        RadiusX = radiusX,
+        RadiusY = radiusY,
+        GradientStops =
+        [
+            new GradientStop(Palette.WithAlpha(accent, opacity), 0),
+            new GradientStop(Palette.WithAlpha(accent, (byte)(opacity * .38)), .46),
+            new GradientStop(Palette.WithAlpha(accent, 0), 1)
+        ]
+    };
 }
