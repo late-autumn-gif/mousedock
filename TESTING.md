@@ -1,5 +1,9 @@
 # 测试
 
+2026-12-04 Dark Project ME5 Pro 8K 接收器。Windows 11 Build 26300、.NET SDK 10.0.404。运行 `dotnet build MouseDock.sln -c Release`，0 警告、0 错误。`dotnet run --project tests/MouseDock.ProtocolTests -c Release` 通过 39,973 条离线协议与集成断言，增加 20 条。复用 ATK CompX 的只读事务并运行原有 ATK 检查。新用例覆盖公开在线、离线和 30% 报文，模拟 `6B:02` 身份复核、相邻型号和不同接收器隔离、无线标识切换、描述符歧义、超时、边界值、安全模式和脱敏回放。`--verify-feedback-report` 43 项通过，`dotnet run --project tests/MouseDock.Checks -c Release` 218/218 项通过、0 跳过。
+
+Release 版 `MouseDock.exe --detect` 在独立安全模式配置中生成 HID 与蓝牙报告。本机未枚举到 `3554:F5BC`。完整身份应答和充电、休眠唤醒待 MouseDock 实机确认。本轮只覆盖 8K 无线接收器。[Windows 公开报文](https://github.com/ferloom/Wireless-Device-Battery-Monitor/pull/703/files) · [配对身份记录](https://github.com/a-simeshin/compx-pair/blob/master/docs/protocol.md#verified-on-hardware)
+
 2026-12-04 雷柏 VT9 PRO 1K 接收器。Windows 11 Build 26300、.NET SDK 10.0.404。运行 `dotnet build MouseDock.sln -c Release`，0 警告、0 错误。`dotnet run --project tests/MouseDock.ProtocolTests -c Release` 通过 39,953 条离线协议与集成断言。本轮新增 32 条，覆盖 21%、37%、100% 实机报文，错型号、错接口、双接收器隔离、超时、边界值、安全模式、无首帧时不生成设备及脱敏回放。`--verify-feedback-report` 43 项通过。
 
 `dotnet run --project tests/MouseDock.Checks -c Release -- --filter "Device quick actions rescan"` 通过，验证缺席时旧读数标过期、恢复上报后清除过期状态，以及静默超过消抖期限时移除。全量 WPF 复测通过 218/218、0 跳过。Release 版 `MouseDock.exe --detect` 在独立安全模式配置中生成 HID 与蓝牙报告。本机未枚举到 `24AE:185A`。型号映射取自 GameDev 文件静态反汇编，MouseDock 的在线唤醒、描述符与厂商软件共存待实机核对。见[型号与报文证据](docs/RAPOO-VT9-PRO-1K.md)。

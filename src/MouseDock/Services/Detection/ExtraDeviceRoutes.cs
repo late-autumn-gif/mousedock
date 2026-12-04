@@ -8,7 +8,8 @@ internal static partial class ExtraDeviceRoutes
     internal sealed record Route(DeviceKind Kind, string Family, string Transport = null, bool SharedReceiver = false)
     {
         internal string Reader => "Extra" + Kind + ":" + Family;
-        internal bool RequiresPairedIdentity { get; init; }
+        internal CompxPairedMouseProtocol.Profile PairedCompx { get; init; }
+        internal bool RequiresPairedIdentity => PairedCompx != null;
         internal string LiveSampleName { get; init; }
         internal DeviceKind DiscoveredKind => RequiresPairedIdentity || LiveSampleName != null ? DeviceKind.Other : Kind;
         internal System.Func<ushort, ushort, string, IReadOnlyList<HidDiscovery.VendorCollectionInfo>,
@@ -17,9 +18,9 @@ internal static partial class ExtraDeviceRoutes
 
     internal static Route Find(ushort vid, ushort pid, string product)
     {
-        if (AtkCompx8kProtocol.IsCandidate(vid, pid))
-            return new(DeviceKind.Mouse, AtkCompx8kProtocol.Family, "2.4G", SharedReceiver: true)
-            { Query = AtkCompx8kProtocol.ReadDevice, RequiresPairedIdentity = true };
+        if (CompxPairedMouseProtocol.Find(vid, pid) is { } paired)
+            return new(DeviceKind.Mouse, paired.Family, "2.4G", SharedReceiver: true)
+            { Query = CompxPairedMouseProtocol.ReadDevice, PairedCompx = paired };
         if (RapooVt9Pro1kProtocol.IsReceiver(vid, pid))
             return new(DeviceKind.Mouse, RapooVt9Pro1kProtocol.Family, "2.4G")
             { Query = RapooVt9Pro1kProtocol.ReadDevice, LiveSampleName = RapooVt9Pro1kProtocol.Model };

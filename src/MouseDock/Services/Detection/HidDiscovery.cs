@@ -107,7 +107,7 @@ namespace MouseDock.Services.Detection
                 var scope = selectedIds?.ToHashSet(StringComparer.OrdinalIgnoreCase);
                 if (scope != null)
                     foreach (string id in scope.ToArray())
-                        if (AtkCompx8kProtocol.TryIdentifyChild(id, out var receiver, out _))
+                        if (CompxPairedMouseProtocol.TryIdentifyChild(id, out var receiver, out _))
                         {
                             scope.Add(receiver);
                             scan.BindPeripheral(id, receiver);

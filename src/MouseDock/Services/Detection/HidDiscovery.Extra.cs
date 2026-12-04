@@ -45,7 +45,8 @@ public static partial class HidDiscovery
             string instance = bucket.InstanceId;
             string legacy = $"hid-{bucket.Vid:X4}-{bucket.Pid:X4}";
             bool mouseChild = route.SharedReceiver && route.Kind == DeviceKind.Mouse;
-            string childPrefix = route.RequiresPairedIdentity ? AtkCompx8kProtocol.ChildPrefix(instance) :
+            var pairedCompx = route.PairedCompx;
+            string childPrefix = pairedCompx != null ? pairedCompx.ChildPrefix(instance) :
                 instance + (mouseChild ? "-mouse-" : "-keyboard-");
             Bucket Child(string child) => new()
             {
@@ -63,9 +64,9 @@ public static partial class HidDiscovery
                 {
                     var disabled = Child(child);
                     // 用停用项记录的机型留在设置页，不能把接收器名称当成恢复入口。
-                    if (route.RequiresPairedIdentity)
+                    if (pairedCompx != null)
                     {
-                        if (!AtkCompx8kProtocol.TryIdentifyChild(child, out _, out string model)) continue;
+                        if (!pairedCompx.TryIdentifyChild(child, out _, out string model)) continue;
                         disabled.ExtraModel = model;
                         BatteryReplay.Current?.BindPeripheral(child, instance);
                     }
@@ -114,7 +115,7 @@ public static partial class HidDiscovery
                 {
                     if (string.IsNullOrWhiteSpace(reading.Identity) ||
                         (route.RequiresPairedIdentity && string.IsNullOrWhiteSpace(reading.Model))) return false;
-                    string child = route.RequiresPairedIdentity ? AtkCompx8kProtocol.ChildId(instance, reading.Identity) :
+                    string child = pairedCompx != null ? pairedCompx.ChildId(instance, reading.Identity) :
                         childPrefix + Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(reading.Identity)))[..12];
                     destination = Child(child);
                     if (route.RequiresPairedIdentity)

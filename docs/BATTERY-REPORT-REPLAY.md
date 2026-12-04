@@ -40,6 +40,8 @@ ZIP 保存在用户所选位置。实例编号仅在报告内有效。报告保�
 
 ATK CompX 8K `373B:111A` 回放要求同一物理接收器及其唯一的 MI_01 电量接口，以及 `03 → 10 → 04 → 10 → 03` 的完整请求与响应。报告保留在线位、CID/MID、百分比和充电位，并重算脱敏响应的校验和。运行时会对比回包提供的无线标识，导出时将其清除。只插接收器或身份读取失败时，接口和失败原因仍可在诊断中查看。[公开电量实机报文](https://github.com/ferloom/Wireless-Device-Battery-Monitor/issues/1040) · [ATK HUB 设备与命令清单](https://bpcdn.atkgear.com/hub-v3/production/3.2.29/static/filter-BRWy5Cag.js)
 
+Dark Project ME5 Pro 的 `3554:F5BC` 沿用上述事务结构，并独立核对接收器和 `6B:02` 配对身份。脱敏回放保留在线位、型号代码和百分比，电压、充电字段及无线标识清除。公开 Windows 报文用于验证 `03/04`，完整 `10` 应答使用按公开型号与布局构造的离线夹具。[Windows 实机报文](https://github.com/ferloom/Wireless-Device-Battery-Monitor/pull/703/files) · [CompX 布局和实测型号](https://github.com/a-simeshin/compx-pair/blob/master/docs/protocol.md)
+
 [SCYROX 旧代 8K 接收器](SCYROX-V6-V8-LEGACY.md) 新报告支持完整在线/电量事务回放。地址遮蔽后生成的副本标为 `captured-redacted`；可复核导出字段，不代表能独立复核原始地址及原始校验。
 
 迈从新反馈版本进一步支持 V9 Pro 精确布局的两次官方固定电量查询回放，并为 MchoseBy 校验包长及尾字节、解析充电状态。旧版被动 V9 报告没有输入时继续保持 unavailable，不由新实现反推成功。
