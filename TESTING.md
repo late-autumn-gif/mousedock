@@ -1,5 +1,9 @@
 # 测试
 
+2026-12-04 雷柏 V700DIY-75 2.4G。Windows 11 Build 26300、.NET SDK 10.0.404。运行 `dotnet build MouseDock.sln -c Release`，0 警告、0 错误。运行 `dotnet run --project tests/MouseDock.ProtocolTests -c Release`，39,849 条离线协议与集成断言通过，较 VT3SE 基线增加 34 条。覆盖公开的 70% 未充电与 72% 充电帧、描述符与物理实例匹配、5 秒广播间隔、5.5 秒超时、安全模式和脱敏回放。`--verify-feedback-report` 43 项通过。公开样本中曾出现报文 70%、键盘屏幕 69% 的差异，MouseDock 使用报文值。当前本机没有枚举到 `24AE:1907`，待目标键盘核对显示、充电、休眠与唤醒。
+
+同轮执行 `dotnet run --project tests/MouseDock.Checks -c Release`，首轮 214/217。两项托盘悬停、一项滑块拖动分别用 `--filter` 重跑均通过，完整复跑 217/217、0 跳过。Release 构建的 `MouseDock.exe --detect` 在隔离配置下成功生成识别报告。
+
 2026-12-04 雷柏 VT3SE 2.4G。Windows 11 Build 26300、.NET SDK 10.0.404。运行 `dotnet build MouseDock.sln -c Release`，0 警告、0 错误。运行 `dotnet run --project tests/MouseDock.ProtocolTests -c Release`，39,815 条离线协议与集成断言通过，较基线增加 36 条。覆盖公开的 97% 样本、0% 和 100% 边界、同型号多接收器隔离、安全模式、第二次查询超时及脱敏回放。该测试工程仍有基线警告。`--verify-feedback-report` 43 项通过，`dotnet run --project tests/MouseDock.Checks -c Release` 217/217 项通过。本机枚举不到 `24AE:189F`，待目标硬件核对电量、休眠与唤醒。
 
 2026-12-03 MouseDock 1.2.9 壁纸可读性修正。217 项 WPF 检查通过。明暗主题使用混合黑白和彩色背景实绘，逐项确认文字描边与选中滑块反差，并将标题、设备行和底栏的空白取样与同一壁纸单独绘制的像素比较。GlyphOutlineEffect.hlsl 由 Windows SDK fxc /T ps_2_0 /E main 编译为内置资源。

@@ -423,6 +423,7 @@ assertions += MchoseFeedbackRegression.Run();
 assertions += ReportedTrioRegression.Run();
 assertions += RapooAhubRegression.Run();
 assertions += RapooVt3SeRegression.Run();
+assertions += RapooV700Regression.Run();
 assertions += OfficialIntegrationRegression.Run();
 assertions += LogitechGpwRegression.Run();
 assertions += OriginalGpwScopedRegression.Run();
