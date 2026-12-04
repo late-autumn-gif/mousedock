@@ -23,7 +23,7 @@ internal static partial class VendorProtocol
             BatteryReplay.Trace trace)
         {
             this.rules = rules; Channel = channel; this.trace = trace;
-            handle = CreateFile(channel.Path, rules.Passive ? GENERIC_READ : GENERIC_READ | GENERIC_WRITE,
+            handle = CreateFile(channel.Path, rules.FeatureOnly ? 0u : rules.Passive ? GENERIC_READ : GENERIC_READ | GENERIC_WRITE,
                 FILE_SHARE_READ | FILE_SHARE_WRITE, IntPtr.Zero, OPEN_EXISTING, FILE_FLAG_OVERLAPPED, IntPtr.Zero);
             if (handle == IntPtr.Zero || handle == new IntPtr(-1))
             { handle = IntPtr.Zero; throw new IOException("Device interface open failed"); }
@@ -64,8 +64,11 @@ internal static partial class VendorProtocol
                         $"output={string.Join(",", Metadata.OutputIds)};feature={string.Join(",", Metadata.FeatureIds)}");
                 }
                 finally { HidD_FreePreparsedData(prep); }
-                signal = CreateEvent(IntPtr.Zero, true, false, IntPtr.Zero);
-                Require(signal != IntPtr.Zero, "Device event creation failed");
+                if (!rules.FeatureOnly)
+                {
+                    signal = CreateEvent(IntPtr.Zero, true, false, IntPtr.Zero);
+                    Require(signal != IntPtr.Zero, "Device event creation failed");
+                }
                 trace?.Add("expansion-open", true);
             }
             catch { Dispose(); throw; }
@@ -76,7 +79,7 @@ internal static partial class VendorProtocol
         public long Now => Environment.TickCount64;
         public byte[] Read(int timeoutMs)
         {
-            if (Channel.Input <= 0) return null;
+            if (rules.FeatureOnly || Channel.Input <= 0) return null;
             var b = new byte[Channel.Input];
             if (!Transfer(handle, signal, b, false, Math.Max(1, timeoutMs), out int count) || count <= 0) return null;
             if (rules.UnnumberedInput || Metadata.UnnumberedInput)
@@ -87,7 +90,7 @@ internal static partial class VendorProtocol
             return b.AsSpan(0, count).ToArray();
         }
         public bool Write(byte[] packet, int timeoutMs) =>
-            !rules.Passive && packet?.Length == Channel.Output && Channel.Output > 0 &&
+            !rules.Passive && !rules.FeatureOnly && packet?.Length == Channel.Output && Channel.Output > 0 &&
             (rules.OutputAllowed?.Invoke(packet) ?? true) &&
             Transfer(handle, signal, packet, true, Math.Max(1, timeoutMs), out int count) && count == packet.Length;
         internal byte[] GetRapooCurrentInput()
@@ -100,7 +103,7 @@ internal static partial class VendorProtocol
             trace?.Add("vt3-get-input-result", ok, result: $"report=07;win32={error}");
             return ok ? b : null;
         }
-        public bool SetOutputReport(byte[] packet) => !rules.Passive && packet?.Length == Channel.Output &&
+        public bool SetOutputReport(byte[] packet) => !rules.Passive && !rules.FeatureOnly && packet?.Length == Channel.Output &&
             (rules.OutputAllowed?.Invoke(packet) ?? true) &&
             Channel.Output > 0 && Metadata.OutputIds.Contains(packet[0]) && HidD_SetOutputReport(handle, packet, packet.Length);
         public bool SetFeature(byte[] packet) => !rules.Passive && packet?.Length == Channel.Feature &&

@@ -316,6 +316,7 @@ internal static partial class BatteryReplay
         if (query.Protocol == "WindowsGameController") return ReplaySystemController(query);
         if (query.Protocol == "XInputBatteryDiagnostics") return ReplayXInputBattery(query);
         if (query.Protocol == KeyboardExpansionK87By.Reader) return ReplayK87By(query, collections);
+        if (query.Protocol == RapooVt3SeProtocol.Reader) return ReplayRapooVt3Se(query, collections);
         if (query.Protocol == ScyroxLegacyProtocol.Reader) return ReplayScyroxLegacy(query,collections);
         if (query.Protocol is "ExtraMouse:mchose-g3a" or "ExtraMouse:rapoo-vt7")
             return ReplayG3AVt7(query, collections);

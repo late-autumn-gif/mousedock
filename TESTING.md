@@ -1,5 +1,7 @@
 # 测试
 
+2026-12-04 雷柏 VT3SE 2.4G。Windows 11 Build 26300、.NET SDK 10.0.404。运行 `dotnet build MouseDock.sln -c Release`，0 警告、0 错误。运行 `dotnet run --project tests/MouseDock.ProtocolTests -c Release`，39,815 条离线协议与集成断言通过，较基线增加 36 条。覆盖公开的 97% 样本、0% 和 100% 边界、同型号多接收器隔离、安全模式、第二次查询超时及脱敏回放。该测试工程仍有基线警告。`--verify-feedback-report` 43 项通过，`dotnet run --project tests/MouseDock.Checks -c Release` 217/217 项通过。本机枚举不到 `24AE:189F`，待目标硬件核对电量、休眠与唤醒。
+
 2026-12-03 MouseDock 1.2.9 壁纸可读性修正。217 项 WPF 检查通过。明暗主题使用混合黑白和彩色背景实绘，逐项确认文字描边与选中滑块反差，并将标题、设备行和底栏的空白取样与同一壁纸单独绘制的像素比较。GlyphOutlineEffect.hlsl 由 Windows SDK fxc /T ps_2_0 /E main 编译为内置资源。
 
 2026-12-03 MouseDock 1.2.9 音频快速切换。通过只读调用实际系统，旧流程枚举一次播放约 0.80–0.86 秒、枚举一次录音约 0.53–0.54 秒，六次默认角色查询约 6–15 毫秒。新版的 WPF 点击测试连续切换两次，端点清单只在加载时读取一次，保留提交失败回滚。单 EXE ZIP 实机解压启动，预加载并显示 Air Plus Pro3。全量 WPF 复测 217/217 通过。本机 Core Audio 实际监听注册和注销通过。实际出声延迟未测量。
