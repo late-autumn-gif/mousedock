@@ -30,6 +30,8 @@ ZIP 保存在用户所选位置。实例编号仅在报告内有效。报告保�
 
 ## 离线重放
 
+Sony INZONE H9 II 的 `054C:0FA8` 报告保留同一接收器上两次只读 Power Status 请求及对应回复。回放核对唯一的 MI_05 集合、双向 Report `02`、请求字节、回复校验和、事务序号与 1.5 秒单次期限，从第二份有效回复复算百分比。充电字段及帧尾填充在导出前归零，并重算校验和。空接收器、休眠或仅有一次回复时，回放电量留空。[公开 Windows 报文](https://github.com/ferloom/Wireless-Device-Battery-Monitor/issues/797) · [命令与字段](https://github.com/marcinjakubowski/zoneout/blob/49ebedb178f10c84c7e42e0e946c0ac971d08376/SPECS.md#request-3-power-status)
+
 雷柏 VT3SE 的报告保留同一接收器的两个接口、两次电量请求及配对的脱敏应答。回放核对接口与报告编号、请求字节、应答顺序、时间窗以及百分比范围，从第二份应答复算电量。充电状态留空。协议依据见 [设备贡献者的 Windows 实机记录](https://github.com/ferloom/Wireless-Device-Battery-Monitor/pull/804)。
 
 雷柏 V700DIY-75 的报告保留监听起始时间，以及同一接收器的 `BD 01` 帧头、电源状态和电量，其他字节归零。回放在 5.5 秒监听窗内复算百分比和充电状态。

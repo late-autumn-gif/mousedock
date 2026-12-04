@@ -1,5 +1,9 @@
 # 测试
 
+2026-12-04 Sony INZONE H9 II 2.4G 接收器。Windows 11 Build 26300、.NET SDK 10.0.404。运行 `dotnet build MouseDock.sln -c Release`，0 警告、0 错误。`dotnet run --project tests/MouseDock.ProtocolTests -c Release` 通过 40,008 条离线协议与集成断言，增加 35 条，测试项目原有警告仍存在。新增覆盖公开 Windows 的 36% 双回复、错误事务序号、通知帧、校验和、0% 和 100% 边界、离线字段、两次查询中途超时、双接收器隔离、安全模式及脱敏回放。
+
+`dotnet run --no-build --project tests/MouseDock.ProtocolTests -c Release -- --verify-feedback-report` 通过 43 项报告格式和隐私检查。`dotnet run --project tests/MouseDock.Checks -c Release` 通过 218/218 项桌面回归，0 跳过。Release 版 `MouseDock.exe --detect` 在独立安全模式配置中生成 HID 与蓝牙报告，退出码为 0。本机未枚举到 `054C:0FA8`，MouseDock 的实际收发、休眠唤醒、接收器重插与充电状态待实机核对。[公开 Windows 记录](https://github.com/ferloom/Wireless-Device-Battery-Monitor/issues/797)
+
 2026-12-04 Dark Project ME5 Pro 8K 接收器。Windows 11 Build 26300、.NET SDK 10.0.404。运行 `dotnet build MouseDock.sln -c Release`，0 警告、0 错误。`dotnet run --project tests/MouseDock.ProtocolTests -c Release` 通过 39,973 条离线协议与集成断言，增加 20 条。复用 ATK CompX 的只读事务并运行原有 ATK 检查。新用例覆盖公开在线、离线和 30% 报文，模拟 `6B:02` 身份复核、相邻型号和不同接收器隔离、无线标识切换、描述符歧义、超时、边界值、安全模式和脱敏回放。`--verify-feedback-report` 43 项通过，`dotnet run --project tests/MouseDock.Checks -c Release` 218/218 项通过、0 跳过。
 
 Release 版 `MouseDock.exe --detect` 在独立安全模式配置中生成 HID 与蓝牙报告。本机未枚举到 `3554:F5BC`。完整身份应答和充电、休眠唤醒待 MouseDock 实机确认。本轮只覆盖 8K 无线接收器。[Windows 公开报文](https://github.com/ferloom/Wireless-Device-Battery-Monitor/pull/703/files) · [配对身份记录](https://github.com/a-simeshin/compx-pair/blob/master/docs/protocol.md#verified-on-hardware)
