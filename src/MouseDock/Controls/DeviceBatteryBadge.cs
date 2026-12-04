@@ -58,13 +58,13 @@ namespace MouseDock.Controls
             Children.Add(number);
             SetBinding(OpacityProperty, new Binding(nameof(DeviceInfo.ValueOpacity)));
             var description = new MultiBinding { Converter = new DescriptionConverter(), ConverterParameter = "\n" };
-            description.Bindings.Add(new Binding(nameof(DeviceInfo.Name)));
+            description.Bindings.Add(new Binding(nameof(DeviceInfo.DisplayName)));
             description.Bindings.Add(new Binding(nameof(DeviceInfo.LevelText)));
             description.Bindings.Add(new Binding(nameof(DeviceInfo.StatusText)));
             description.Bindings.Add(new Binding(nameof(DeviceInfo.IsStale)));
             SetBinding(ToolTipProperty, description);
             var accessible = new MultiBinding { Converter = new DescriptionConverter(), ConverterParameter = " · " };
-            accessible.Bindings.Add(new Binding(nameof(DeviceInfo.Name)));
+            accessible.Bindings.Add(new Binding(nameof(DeviceInfo.DisplayName)));
             accessible.Bindings.Add(new Binding(nameof(DeviceInfo.LevelText)));
             accessible.Bindings.Add(new Binding(nameof(DeviceInfo.StatusText)));
             accessible.Bindings.Add(new Binding(nameof(DeviceInfo.IsStale)));

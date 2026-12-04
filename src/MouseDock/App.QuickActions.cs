@@ -101,6 +101,18 @@ public partial class App
         return scan;
     }
 
+    internal static void ShowDeviceName(Models.DeviceInfo device, BatteryService battery, Window owner = null)
+    {
+        if (device == null || battery == null) return;
+        var window = new DeviceNameWindow(device, name => battery.SetDisplayName(device, name));
+        if (owner?.IsVisible == true)
+        {
+            window.Owner = owner;
+            window.WindowStartupLocation = WindowStartupLocation.CenterOwner;
+        }
+        window.ShowDialog();
+    }
+
     internal static void ApplyCharacterEdit(CharacterEditorWindow editor)
     {
         editor.ApplyTo(Settings);

@@ -636,6 +636,15 @@ namespace MouseDock.Services
             device.Selected = selected;
         }
 
+        internal string SetDisplayName(DeviceInfo device, string name)
+        {
+            if (string.IsNullOrWhiteSpace(device?.Id) || !Devices.Contains(device))
+                return "此设备已断开，请在重新连接后修改名称。";
+            string error = _preferences.SetDisplayName(device, name);
+            if (error == null) RefreshVisible();
+            return error;
+        }
+
         public void HideDevice(DeviceInfo device)
         {
             _preferences.Hide(device);

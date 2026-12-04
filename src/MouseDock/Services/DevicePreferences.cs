@@ -13,6 +13,7 @@ namespace MouseDock.Services
         private readonly object _gate = new object();
         private HashSet<string> _disabled;
         private int _generation;
+        internal const int CustomNameLimit = 48;
         public int Generation { get { lock (_gate) return _generation; } }
         internal bool IsFor(AppSettings settings) => ReferenceEquals(_settings, settings);
 
@@ -22,6 +23,7 @@ namespace MouseDock.Services
             settings.SelectedDeviceIds ??= new List<string>();
             settings.HiddenDeviceIds ??= new List<string>();
             settings.DisabledRecognitionDeviceIds ??= new List<string>();
+            settings.DeviceNames ??= new();
             if (settings.HasDeviceSelection || settings.SelectedDeviceIds.Count > 0) settings.DeviceSelectionInitialized = true;
             _disabled = Set(settings.DisabledRecognitionDeviceIds);
         }
@@ -46,10 +48,33 @@ namespace MouseDock.Services
         public void Apply(DeviceInfo device)
         {
             string[] keys = Keys(device);
+            device.CustomName = _settings.DeviceNames.GetValueOrDefault(device.Id?.ToLowerInvariant() ?? "");
             device.RecognitionEnabled = CanRead(keys);
             device.Hidden = _settings.HiddenDeviceIds.Any(id => keys.Contains(id, StringComparer.OrdinalIgnoreCase));
             device.Selected = device.RecognitionEnabled && !device.Hidden &&
                 (!_settings.DeviceSelectionInitialized || _settings.SelectedDeviceIds.Any(id => keys.Contains(id, StringComparer.OrdinalIgnoreCase)));
+        }
+
+        internal string SetDisplayName(DeviceInfo device, string text)
+        {
+            string name = (text ?? "").Trim();
+            if (name.Length > CustomNameLimit || name.Any(char.IsControl))
+                return "请输入一行名称，最多 48 个字符。";
+
+            // 只用设备自身的持久 ID。型号和共享接收器键会让同型号设备串名。
+            string key = device.Id.ToLowerInvariant();
+            var names = _settings.DeviceNames;
+            names.TryGetValue(key, out string previous);
+            if (name.Length == 0) names.Remove(key);
+            else names[key] = name;
+            if ((previous ?? "") != name && !SettingsStore.TrySave(_settings))
+            {
+                if (previous == null) names.Remove(key);
+                else names[key] = previous;
+                return "保存失败，请检查 MouseDock 数据目录是否可写。";
+            }
+            device.CustomName = name;
+            return null;
         }
 
         internal bool MigrateLegacyIds(IEnumerable<DeviceInfo> devices)

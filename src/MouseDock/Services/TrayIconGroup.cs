@@ -67,7 +67,7 @@ internal sealed class TrayIconGroup : IDisposable
         {
             if (!entries.TryGetValue(device.Id, out var entry))
             {
-                entry = new Entry { Device = device, MenuName = device.Name };
+                entry = new Entry { Device = device, MenuName = device.DisplayName };
                 try
                 {
                     entry.Icon = new Forms.NotifyIcon { ContextMenuStrip = createMenu(device) };
@@ -100,15 +100,15 @@ internal sealed class TrayIconGroup : IDisposable
                     continue;
                 }
             }
-            if (!ReferenceEquals(entry.Device, device) || entry.MenuName != device.Name)
+            if (!ReferenceEquals(entry.Device, device) || entry.MenuName != device.DisplayName)
             {
                 var oldMenu = entry.Icon.ContextMenuStrip;
                 entry.Icon.ContextMenuStrip = createMenu(device);
-                entry.MenuName = device.Name;
+                entry.MenuName = device.DisplayName;
                 oldMenu?.Dispose();
             }
             entry.Device = device;
-            string signature = $"{device.Name}\n{device.Level}/{device.Connected}/{device.IsStale}/" +
+            string signature = $"{device.DisplayName}\n{device.Level}/{device.Connected}/{device.IsStale}/" +
                 $"{device.IsChargingActive}/{device.IsFullActive}/{appearanceKey}";
             if (entry.Signature == signature && entry.Icon.Visible) continue;
             Icon replacement = null;
@@ -119,7 +119,7 @@ internal sealed class TrayIconGroup : IDisposable
                 entry.Icon.Icon = replacement;
                 replacement = null;
                 previous?.Dispose();
-                string text = $"MouseDock · {device.Name} · {device.LevelText} · {device.StatusText}";
+                string text = $"MouseDock · {device.DisplayName} · {device.LevelText} · {device.StatusText}";
                 entry.Icon.Text = text.Length <= 63 ? text : text[..60] + "...";
                 entry.Icon.Visible = true;
                 entry.Signature = signature;

@@ -36,9 +36,22 @@ namespace MouseDock.Models
 
         public string Id { get; set; } = Guid.NewGuid().ToString("N");
         private string _name = "";
+        private string _customName = "";
         private DeviceKind _kind = DeviceKind.Mouse;
         private string _transport = "";
-        public string Name { get => _name; set { if (_name == value) return; _name = value; Raise(nameof(Name)); } }
+        public string Name { get => _name; set { if (_name == value) return; _name = value; Raise(nameof(Name)); Raise(nameof(DisplayName)); } }
+        internal string CustomName
+        {
+            get => _customName;
+            set
+            {
+                value ??= "";
+                if (_customName == value) return;
+                _customName = value;
+                Raise(nameof(DisplayName));
+            }
+        }
+        public string DisplayName => _customName.Length > 0 ? _customName : _name;
         public DeviceKind Kind { get => _kind; set { if (_kind == value) return; _kind = value; Raise(nameof(Kind)); Raise(nameof(KindLabel)); Raise(nameof(MetaLabel)); } }
         public string Source { get; set; } = "demo";
         public string Transport { get => _transport; set { if (_transport == value) return; _transport = value; Raise(nameof(Transport)); Raise(nameof(MetaLabel)); } }

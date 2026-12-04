@@ -77,6 +77,7 @@ internal static partial class BatteryReplay
         internal List<DetectedDevice> Detected = new();
 
         private string Receiver(string instance) => Alias(receivers, instance);
+        internal void BindPeripheral(string peripheral, string receiver) => receivers[peripheral] = Receiver(receiver);
 
         internal void AddCollection(string instance, string path, ushort vid, ushort pid, string product,
             ushort page, ushort usage, int input, int output, int feature, bool excluded, ushort? usbRevision = null, string exclusion = null,
@@ -123,7 +124,7 @@ internal static partial class BatteryReplay
                         device.Level is >= 0 and <= 100 ? device.Level : null, device.IsStale,
                         device.Connected, device.IsStale || (!device.Charging &&
                             !queries.Any(q => q.Receiver == receivers[device.Id] &&
-                                (q.Protocol is "Sc580Receiver" or "Neon75Feature" or "Zg4" or "ExtraKeyboard:MchoseBy" or KeyboardExpansionK87By.Reader or KeyboardExpansionNotifications.RapooV700Reader or "ExtraMouse:vxe-r1se-plus" or "ExtraMouse:RapooVt3Max" or "ExtraMouse:mchose-g3a" or "ExtraMouse:rapoo-vt7" or ScyroxLegacyProtocol.Reader or VendorProtocol.A7UltraRoute or VendorProtocol.MonsGeekRoute) && q.ObservedPercent.HasValue))
+                                (q.Protocol is "Sc580Receiver" or "Neon75Feature" or "Zg4" or "ExtraKeyboard:MchoseBy" or KeyboardExpansionK87By.Reader or KeyboardExpansionNotifications.RapooV700Reader or AtkCompx8kProtocol.Reader or "ExtraMouse:vxe-r1se-plus" or "ExtraMouse:RapooVt3Max" or "ExtraMouse:mchose-g3a" or "ExtraMouse:rapoo-vt7" or ScyroxLegacyProtocol.Reader or VendorProtocol.A7UltraRoute or VendorProtocol.MonsGeekRoute) && q.ObservedPercent.HasValue))
                             ? null : device.Charging, device.ChargeFull && !device.IsStale ? true : null,
                         device.HandledBy.ToString(), device.ReceiverDiscovered, device.PeripheralConfirmed, SafeLabel(device.RawName),
                         SafeLabel(device.Name), device.Level >= 0 ? (device.IsStale ? "cached" : device.IsBatteryEstimated ? "estimated" : "reader") :
@@ -150,7 +151,12 @@ internal static partial class BatteryReplay
     internal static string Alias(Dictionary<string, string> aliases, string instance)
     {
         if (!aliases.TryGetValue(instance, out string label))
-            aliases[instance] = label = "receiver-" + (aliases.Count + 1);
+        {
+            // 显示快照先于 HID 查询生成，两处必须为同一 ATK 接收器分配同一个报告编号。
+            label = AtkCompx8kProtocol.TryIdentifyChild(instance, out string receiver, out _)
+                ? Alias(aliases, receiver) : "receiver-" + (aliases.Count + 1);
+            aliases[instance] = label;
+        }
         return label;
     }
 
@@ -319,6 +325,7 @@ internal static partial class BatteryReplay
         if (query.Protocol == KeyboardExpansionNotifications.RapooV700Reader) return ReplayRapooV700(query, collections);
         if (query.Protocol == RapooVt3SeProtocol.Reader) return ReplayRapooVt3Se(query, collections);
         if (query.Protocol == RapooVt3sV2Protocol.Reader) return ReplayRapooVt3sV2(query, collections);
+        if (query.Protocol == AtkCompx8kProtocol.Reader) return ReplayAtkCompx8k(query, collections);
         if (query.Protocol == ScyroxLegacyProtocol.Reader) return ReplayScyroxLegacy(query,collections);
         if (query.Protocol is "ExtraMouse:mchose-g3a" or "ExtraMouse:rapoo-vt7")
             return ReplayG3AVt7(query, collections);

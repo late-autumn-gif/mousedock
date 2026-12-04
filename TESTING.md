@@ -1,5 +1,11 @@
 # 测试
 
+2026-12-04 ATK CompX 8K 接收器与设备自定义名称。Windows 11 Build 26300、.NET SDK 10.0.404。运行 `dotnet build MouseDock.sln -c Release`，0 警告、0 错误。运行 `dotnet run --project tests/MouseDock.ProtocolTests -c Release`，39,921 条离线协议与集成断言通过。覆盖公开的 30% 放电、50% 充电报文，及使用模拟响应检查配对身份、切换与休眠、描述符、物理实例、安全模式、超时、0% 与 100%、接收器误识别和脱敏回放。`--verify-feedback-report` 43 项通过。
+
+运行 `dotnet run --project tests/MouseDock.Checks -c Release`，初次有一项桌宠眨眼时序检查失败。桌宠专项重跑通过，全量复跑 218/218、0 跳过。以两个同型号模拟设备打开「我的设备」，点击各自的「自定义名称」按钮，检查即时刷新、保存后重新加载、恢复、关闭放弃修改、写入失败回滚及各自名称隔离。以桌面 150% 缩放实绘核对设备页与深浅两种改名窗口。
+
+Release 版 `MouseDock.exe --detect` 在隔离配置的安全模式下成功生成 HID 与蓝牙探测报告。本机未枚举到 `373B:111A`。ATK HUB 的 CID/MID 身份请求已用于实现，仍需用目标接收器核对完整在线、唤醒和配对事务。
+
 2026-12-04 雷柏 VT3S V2 2.4G。Windows 11 Build 26300、.NET SDK 10.0.404。运行 `dotnet build MouseDock.sln -c Release`，0 警告、0 错误。运行 `dotnet run --project tests/MouseDock.ProtocolTests -c Release`，39,877 条离线协议与集成断言通过，增加 28 条。覆盖公开实机的 80% 与 10% 报文字段、相邻型号与有线帧拒绝、物理实例隔离、3.5 秒监听超时、安全模式和脱敏回放。`--verify-feedback-report` 43 项通过。本机未枚举到 `24AE:1464`，待目标硬件核对休眠与唤醒，有线模式和充电状态等待实机证据。
 
 同轮运行 `dotnet run --project tests/MouseDock.Checks -c Release`，217/217 项通过、0 跳过。Release 版 `MouseDock.exe --detect` 在隔离配置下成功生成识别报告。

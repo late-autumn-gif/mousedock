@@ -104,7 +104,7 @@ internal static class DeviceRoutes
     internal static Route Find(ushort vid, ushort pid, string product)
     {
         if (ExtraDeviceRoutes.Primary(vid, pid, product) is { } extra)
-            return new Route { Reader = extra.Reader, Kind = extra.Kind, Transport = extra.Transport };
+            return new Route { Reader = extra.Reader, Kind = extra.DiscoveredKind, Transport = extra.Transport };
         string reported = VendorProtocol.ReportedReceiverRoute(vid, pid, product);
         if (reported != null)
             return new Route { Reader = reported, Kind = reported == VendorProtocol.A7UltraRoute ? DeviceKind.Mouse : DeviceKind.Keyboard, Transport = "2.4G" };

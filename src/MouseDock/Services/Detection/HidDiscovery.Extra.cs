@@ -45,7 +45,8 @@ public static partial class HidDiscovery
             string instance = bucket.InstanceId;
             string legacy = $"hid-{bucket.Vid:X4}-{bucket.Pid:X4}";
             bool mouseChild = route.SharedReceiver && route.Kind == DeviceKind.Mouse;
-            string childPrefix = instance + (mouseChild ? "-mouse-" : "-keyboard-");
+            string childPrefix = route.RequiresPairedIdentity ? AtkCompx8kProtocol.ChildPrefix(instance) :
+                instance + (mouseChild ? "-mouse-" : "-keyboard-");
             Bucket Child(string child) => new()
             {
                 InstanceId = child, Vid = bucket.Vid, Pid = bucket.Pid, Path = bucket.Path,
@@ -58,7 +59,18 @@ public static partial class HidDiscovery
                 ? preferences?.DisabledDescendants(childPrefix) : null;
             if (disabledChildren?.Length > 0)
             {
-                foreach (string child in disabledChildren) buckets[child] = Child(child);
+                foreach (string child in disabledChildren)
+                {
+                    var disabled = Child(child);
+                    // 用停用项记录的机型留在设置页，不能把接收器名称当成恢复入口。
+                    if (route.RequiresPairedIdentity)
+                    {
+                        if (!AtkCompx8kProtocol.TryIdentifyChild(child, out _, out string model)) continue;
+                        disabled.ExtraModel = model;
+                        BatteryReplay.Current?.BindPeripheral(child, instance);
+                    }
+                    buckets[child] = disabled;
+                }
                 Record("RecognitionDisabled");
                 return mouseChild;
             }
@@ -71,7 +83,7 @@ public static partial class HidDiscovery
             }
             var selected = collections.Where(c => c.Vid == bucket.Vid && c.Pid == bucket.Pid &&
                 InstanceScope.ForPath(c.Path, "") == instance &&
-                (!mouseChild || VendorProtocol.MouseExpansionChannel(route.Family, c)))
+                (!mouseChild || route.RequiresPairedIdentity || VendorProtocol.MouseExpansionChannel(route.Family, c)))
                 .GroupBy(c => c.Path, StringComparer.OrdinalIgnoreCase).Select(group => group.First()).ToArray();
             if (selected.Length == 0)
             {
@@ -96,10 +108,13 @@ public static partial class HidDiscovery
                 var destination = bucket;
                 if (route.SharedReceiver)
                 {
-                    if (string.IsNullOrWhiteSpace(reading.Identity)) return false;
-                    string child = childPrefix + Convert.ToHexString(SHA256.HashData(
-                        Encoding.UTF8.GetBytes(reading.Identity)))[..12];
+                    if (string.IsNullOrWhiteSpace(reading.Identity) ||
+                        (route.RequiresPairedIdentity && string.IsNullOrWhiteSpace(reading.Model))) return false;
+                    string child = route.RequiresPairedIdentity ? AtkCompx8kProtocol.ChildId(instance, reading.Identity) :
+                        childPrefix + Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(reading.Identity)))[..12];
                     destination = Child(child);
+                    if (route.RequiresPairedIdentity)
+                        BatteryReplay.Current?.BindPeripheral(child, instance);
                     buckets[child] = destination;
                 }
                 destination.Battery = valid ? reading.Level : -1;

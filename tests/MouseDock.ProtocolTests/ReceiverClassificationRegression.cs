@@ -29,21 +29,15 @@ internal static class ReceiverClassificationRegression
             return bucket.ToDevice();
         }
 
-        foreach (string product in new[] { "8K Receiver", "Wireless Receiver", "Gaming Mouse 8K Receiver" })
+        foreach (string product in new[] { "8K Receiver", "4K Receiver", "Gaming Mouse 8K Receiver",
+                     "Wireless mouse -8K NANO dongle", "8K Keyboard Receiver", "无线鼠标4K接收器" })
         {
-            var receiver = Classify(product, 1, 3);
-            Check(receiver.Kind == (product=="8K Receiver"?DeviceKind.Other:DeviceKind.Mouse),
-                $"{product}: auxiliary keyboard collections must not outvote the mouse collection");
-            Check(receiver.Transport == "2.4G" && receiver.Level == -1 && !receiver.Charging,
-                $"{product}: classification must preserve receiver transport and unknown battery");
+            Check(Classify(product, 1, 3) == null && Classify(product, 1, 0) == null &&
+                Classify(product, 0, 2) == null, $"{product}: only enumerated as receiver without a confirmed device");
         }
-        Check(Classify("8K Receiver", 1, 1).Kind == DeviceKind.Other,
-            "A generic mixed 8K receiver keeps unresolved peripheral type");
-        Check(Classify("8K Receiver", 1, 0).Kind == DeviceKind.Mouse,
-            "Mouse-only receivers remain mice");
-        Check(Classify("8K Receiver", 0, 2).Kind == DeviceKind.Keyboard,
-            "8K in the name alone must not turn a keyboard into a mouse");
-        foreach (string product in new[] { "8K Keyboard Receiver", "Keychron Receiver", "F87 Receiver", "87 Pro Receiver" })
+        Check(Classify("Wireless Receiver", 1, 3) is { Kind: DeviceKind.Mouse, Transport: "2.4G", Level: -1 },
+            "receiver without a generic 4K or 8K name keeps existing classification");
+        foreach (string product in new[] { "Keychron Receiver", "F87 Receiver", "87 Pro Receiver" })
             Check(Classify(product, 1, 3).Kind == DeviceKind.Keyboard,
                 $"{product}: explicit keyboard identity keeps precedence");
         Check(Classify("Wireless Receiver", 1, 3, 0x391D, 0x2A05).Kind == DeviceKind.Keyboard,

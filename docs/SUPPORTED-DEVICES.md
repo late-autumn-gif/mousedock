@@ -37,6 +37,7 @@
 | WOB Rainy 75 | `320F:5055` 有线 / `320F:5088` 2.4G | ✅ 明确名称确认型号；泛称保留原名 | ⚠️ 专用路径启用，待实机 | FF1C/0092 64/64/0；两次有效电量；[8]百分比、[9]==1充电，响应校验和不要求回显20；共享电量响应不确认型号，见[说明](ATK-ZERO-RAINY75.md) |
 | ATK V75X | `320F:5088` 2.4G / `320F:5055` 有线 | ✅ 需产品名 | ⚠️ 已实现，待实机验证 | FF1C/0092，`04 lo hi 1A`；应答 `[8]` 电量、`[9]==2` 充电；与 Rainy/VGN 共用号 |
 | ATK ZERO | `373B:1154` 有线 / `373B:1155`、`124F` 接收器 | ✅ 接收器两次身份确认 | ⚠️ 专用路径启用，待实机 | FF05/0001 64/64/0 report08；两次0x89 CID/MID=1/1后两次电量，充电独立，未就绪帧跳过；11D8参考COMPX路径保持 |
+| ATK U2 Ultra（公开样本） | `373B:111A`，共享 2.4G 8K 接收器 | 同一 USB 实例的 MI_01 `FF02:0002`，双向 Report `08`，各 17 字节；配对 CID/MID 决定型号 | 离线验证，待 MouseDock 实机验证 | 链路与身份在电量查询前后必须一致。未在线、型号未收录或接收器单独插入时仅保留接口诊断。ATK HUB 定义只读身份命令 `10`，公开 Windows 实机记录提供在线 `03` 与放电 30%、充电 50% 的电量 `04` 响应。[实机线程](https://github.com/ferloom/Wireless-Device-Battery-Monitor/issues/1040) · [公开实现](https://github.com/ferloom/Wireless-Device-Battery-Monitor/pull/1041) |
 | VXE R1 SE+ | `373B:1085` 2.4G | 实时配对型号确认 | 离线测试通过，待实机验证 | COMPX `FF02/0002`、17 字节输入输出、Report `08`。在同一接收器上读取前后校验配对身份，解码电量与充电状态。见 [PR #61](https://github.com/late-autumn-gif/mousedock/pull/61)。 |
 | 瓦尔基里 VK M3 Lite | `249A:5C2F`、MI_02、实时 `M220` | 协议实现 | 离线测试通过，2.4G 待实机验证 | 官方 VK M3 Series 1.0.0.5 的 config.xml 区分 M220 与 E023；GetDeviceInfo 发出 33 字节命令 10，去掉报告编号后 [12] 为充电状态、[13] 为百分比。接受两轮同型号、在线、校验和有效的响应。公开 USB 握手样本见 [ValKey 协议测试](https://github.com/yangyiLTS/valkey-mouse-macos/blob/23ed3ab23ad1542b41291debbcfa6071becc6af1/Tests/ValkyrieMouseCoreTests/ValkyrieProtocolTests.swift)。 |
 | 英菲克 IN9 | `248A`/`249A`: `5C2E`/`5D2E`/`5E2E`/`5C2F` | ✅ 需型号串 | ⚠️ 已实现，待实机验证 | 老驱动 `10 00` 32 字节；型号 `M909`/`M910`/`IN90`/`M900`，电量 `[13]`、充电 `[12]` |
@@ -54,7 +55,7 @@
 | 英菲克 IN9 Pro 蓝牙 | BLE 服务 `6e3bb679-…` 特征 `FEE4` | ✅ | ⚠️ 待验证 | GATT 电池服务读不到时才订阅；UUID 无官方出处 |
 | 维咖 WEIKAV | `0C45`: `880C`/`80D3`/`8802`/`800E`/`FEF9`/`FEFA`；`342D`: 14 组 | ✅ 需产品名 | ⚠️ 待验证 | DriveAll `GET_DEVICE_INFO`，`AA 10`，电量在 reply[26] |
 
-8K 接收器：轮询率和辅助集合数量不确认型号。明确mouse产品名及已确认专用路径保留鼠标类型；通用8K接收器同时含鼠标/键盘集合时归为待确认，不按多数派变成键盘。精确排除用户报告的HM Lab扩展坞切换HID `C019:0401`；不扩大到其他PID。详见 [本轮审计](SUPPORT-AUDIT-20261106.md)。
+通用 4K／8K 接收器的轮询率和 HID 集合数量不足以确认外设。只有通用接收器名称且缺少型号和专用路由时，接口仅供诊断。精确排除用户报告的 HM Lab 扩展坞切换 HID `C019:0401`。详见 [设备识别审计](SUPPORT-AUDIT-20261106.md)。
 
 ## USB 耳机
 

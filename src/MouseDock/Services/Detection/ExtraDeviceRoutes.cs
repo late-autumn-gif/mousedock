@@ -8,12 +8,18 @@ internal static partial class ExtraDeviceRoutes
     internal sealed record Route(DeviceKind Kind, string Family, string Transport = null, bool SharedReceiver = false)
     {
         internal string Reader => "Extra" + Kind + ":" + Family;
+        internal bool RequiresPairedIdentity { get; init; }
+        internal DeviceKind DiscoveredKind => RequiresPairedIdentity ? DeviceKind.Other : Kind;
         internal System.Func<ushort, ushort, string, IReadOnlyList<HidDiscovery.VendorCollectionInfo>,
             BatteryReplay.Trace, ReferenceBatteryProtocol.Reading> Query { get; init; }
     }
 
     internal static Route Find(ushort vid, ushort pid, string product)
     {
+        if (AtkCompx8kProtocol.IsCandidate(vid, pid))
+            return new(DeviceKind.Mouse, AtkCompx8kProtocol.Family, "2.4G", SharedReceiver: true)
+            { Query = AtkCompx8kProtocol.ReadDevice, RequiresPairedIdentity = true };
+
         // Existing validated instance readers keep ownership of their devices.
         if (VendorProtocol.ReportedReceiverRoute(vid, pid, product) != null ||
             VgnF1Protocol.IsCandidate(vid, pid, product) || F75Protocol.IsCandidate(vid, pid, product) ||
@@ -44,7 +50,7 @@ internal static partial class ExtraDeviceRoutes
     }
 
     internal static Route Primary(ushort vid, ushort pid, string product) =>
-        Find(vid, pid, product) is { SharedReceiver: false } route ? route : null;
+        Find(vid, pid, product) is { } route && (!route.SharedReceiver || route.RequiresPairedIdentity) ? route : null;
 
     internal static ReferenceBatteryProtocol.Reading Read(Route route, ushort vid, ushort pid, string product,
         IReadOnlyList<HidDiscovery.VendorCollectionInfo> channels, BatteryReplay.Trace trace) =>

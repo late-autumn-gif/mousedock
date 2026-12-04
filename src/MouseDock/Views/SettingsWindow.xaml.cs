@@ -553,6 +553,12 @@ namespace MouseDock.Views
             UpdateDeviceHint();
         }
 
+        private void OnDeviceNameClick(object sender, RoutedEventArgs e)
+        {
+            if (sender is Button { DataContext: DeviceInfo device })
+                App.ShowDeviceName(device, App.Battery, this);
+        }
+
         private void OnModeCharacter(object sender, RoutedEventArgs e) => SetMode("character");
         private void OnModePhoto(object sender, RoutedEventArgs e) => SetMode("photo");
         private void OnModeMini(object sender, RoutedEventArgs e) => SetMode("mini");

@@ -93,7 +93,7 @@ namespace MouseDock.Views
             var activeBrush = new SolidColorBrush(ColorContrast.Ratio(theme.Accent, theme.Surface) >= 4.5 ? theme.Accent : theme.Text);
             var body = new StackPanel { Margin = new Thickness(22) };
             var status = new TextBlock { Text = device.DpiLabel, FontSize = 24, Margin = new Thickness(0,12,0,16) };
-            body.Children.Add(new TextBlock { Text = device.Name + " · DPI 设置", FontSize = 16, TextWrapping = TextWrapping.Wrap });
+            body.Children.Add(new TextBlock { Text = device.DisplayName + " · DPI 设置", FontSize = 16, TextWrapping = TextWrapping.Wrap });
             body.Children.Add(status);
             var state = device.DpiSettings;
             bool writable = !App.Settings.SafeMode && device.CanChangeDpi && state != null;
@@ -143,7 +143,7 @@ namespace MouseDock.Views
                 HorizontalAlignment = HorizontalAlignment.Right
             };
             body.Children.Add(close);
-            _legacyDpiWindow = new Window { Title = device.Name + " · DPI 设置", Owner = this, Width = 430, SizeToContent = SizeToContent.Height, MaxHeight = Math.Max(300, SystemParameters.WorkArea.Height - 40), WindowStartupLocation = WindowStartupLocation.CenterOwner, Background = new SolidColorBrush(theme.Surface), Foreground = new SolidColorBrush(theme.Text), Content = new ScrollViewer { Content = body, VerticalScrollBarVisibility = ScrollBarVisibility.Auto }, FontFamily = FontFamily };
+            _legacyDpiWindow = new Window { Title = device.DisplayName + " · DPI 设置", Owner = this, Width = 430, SizeToContent = SizeToContent.Height, MaxHeight = Math.Max(300, SystemParameters.WorkArea.Height - 40), WindowStartupLocation = WindowStartupLocation.CenterOwner, Background = new SolidColorBrush(theme.Surface), Foreground = new SolidColorBrush(theme.Text), Content = new ScrollViewer { Content = body, VerticalScrollBarVisibility = ScrollBarVisibility.Auto }, FontFamily = FontFamily };
             var popup = _legacyDpiWindow;
             close.Click += (_, _) => popup.Close();
             popup.Closed += (_, _) => { if (ReferenceEquals(_legacyDpiWindow, popup)) _legacyDpiWindow = null; };

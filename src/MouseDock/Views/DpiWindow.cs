@@ -38,7 +38,7 @@ public sealed class DpiWindow : Window
     internal DpiWindow(DpiService service,DeviceInfo device,ThemePreset theme,bool autoRead)
     {
         this.service=service;this.device=device;
-        Title=$"MouseDock · {device.Name} DPI";Width=540;Height=535;MinWidth=410;MinHeight=430;
+        Title=$"MouseDock · {device.DisplayName} DPI";Width=540;Height=535;MinWidth=410;MinHeight=430;
         MaxHeight=Math.Max(430,SystemParameters.WorkArea.Height-40);WindowStartupLocation=WindowStartupLocation.CenterScreen;
         FontFamily=new FontFamily("Segoe UI, Microsoft YaHei UI");ShowInTaskbar=true;
         Resources["DpiInk"]=ink;Resources["DpiSurface"]=surface;Resources["DpiBorder"]=border;
@@ -47,7 +47,7 @@ public sealed class DpiWindow : Window
         var body=new StackPanel{Margin=new Thickness(22)};
         Content=new ScrollViewer{Content=body,HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled,VerticalScrollBarVisibility=ScrollBarVisibility.Auto};
         var heading=new Grid();heading.ColumnDefinitions.Add(new());heading.ColumnDefinitions.Add(new(){Width=GridLength.Auto});
-        var name=Label(device.Name,18,true);name.Margin=new Thickness(0,0,10,0);heading.Children.Add(name);
+        var name=Label(device.DisplayName,18,true);name.Margin=new Thickness(0,0,10,0);heading.Children.Add(name);
         refresh=Command("\uE72C","重新读取");refresh.ToolTip="重新读取 DPI";refresh.Click+=async(_,__)=>await RefreshAsync();
         Grid.SetColumn(refresh,1);heading.Children.Add(refresh);body.Children.Add(heading);
         body.Children.Add(Label("DPI",12));

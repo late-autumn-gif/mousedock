@@ -105,6 +105,13 @@ namespace MouseDock.Services.Detection
             {
                 var scan = new BatteryReplay.Scan(aliases, safeMode, selectedIds);
                 var scope = selectedIds?.ToHashSet(StringComparer.OrdinalIgnoreCase);
+                if (scope != null)
+                    foreach (string id in scope.ToArray())
+                        if (AtkCompx8kProtocol.TryIdentifyChild(id, out var receiver, out _))
+                        {
+                            scope.Add(receiver);
+                            scan.BindPeripheral(id, receiver);
+                        }
                 BatteryReplay.Current = scan;
                 try
                 {
@@ -511,7 +518,7 @@ namespace MouseDock.Services.Detection
         internal static bool TryDeviceKind(ushort vid, ushort pid, ushort usagePage, ushort usage, out DeviceKind kind, string product = null)
         {
             if (ExtraDeviceRoutes.Primary(vid, pid, product) is { } extra)
-            { kind = extra.Kind; return true; }
+            { kind = extra.DiscoveredKind; return true; }
             if (RazerBlackSharkProtocol.IsCandidate(vid, pid) && usagePage == 0xFF14 && usage == 1)
             { kind = DeviceKind.Headset; return true; }
             if(ZeroRainyProtocol.Candidate(vid,pid,product) && ((usagePage==0xFF05&&usage==1)||(usagePage==0xFF1C&&usage==0x92))){kind=vid==0x373B?DeviceKind.Mouse:DeviceKind.Keyboard;return true;}
@@ -1510,7 +1517,6 @@ namespace MouseDock.Services.Detection
             public DetectedDevice ToDevice()
             {
                 if (Kind == DeviceKind.Other) return null;
-
                 string clean = VendorMap.CleanName(Product, out bool dongle);
                 string brand = VendorMap.Brand(Vid);
                 string name = clean ?? brand ?? Product ?? Vendor;
@@ -1763,14 +1769,14 @@ namespace MouseDock.Services.Detection
                     transport = ExtraRoute.Transport ?? transport;
                     charging = Charging;
                 }
-                return new DetectedDevice
+                var device = new DetectedDevice
                 {
                     Id = InstanceId ?? $"hid-{Vid:X4}-{Pid:X4}",
                     RawName = Product ?? "",
                     ConfirmedModel = ExtraRoute != null ? ExtraModel ?? "" : HandledBy == HandledBy.MchoseA7Ultra ? (Battery >= 0 ? VendorProtocol.A7UltraName : "") : HandledBy == HandledBy.RazerBlackShark ? RazerBlackSharkProtocol.Model : HandledBy == HandledBy.RogOmniMouse ? RogOmniMouseProtocol.Model : HandledBy == HandledBy.M137 ? M137Model ?? "" : HandledBy == HandledBy.RealTek ? Product?.Trim() ?? "" : HandledBy == HandledBy.VgnF1 ? VgnF1Model ?? "" : HandledBy == HandledBy.AulaF75 ? F75Model ?? "" : HandledBy == HandledBy.M9Pro ? M9ProModel ?? "" : RogScopeModel ?? (HandledBy == HandledBy.RogScope ? VendorProtocol.RogScopeRxWireless : null) ?? (HandledBy == HandledBy.MchoseModern ? ModernModel??"" : unresolved ? "" : HandledBy == HandledBy.ZeroRainy ? ZeroRainyModel ?? "" : HandledBy == HandledBy.MchoseG7 ? G7Model ?? "" : HandledBy == HandledBy.OriginalGpw ? GpwModel ?? "" : (HandledBy is HandledBy.Aula or HandledBy.Receiver33 or HandledBy.Inphic) ? AulaModel ?? "" : ReportedX23SeIdentified ? Product.Trim() : ReferenceIdentity != null ? ReferenceIdentityModel ?? ""
                         : ReferenceModel ?? (!string.IsNullOrEmpty(Identity) && !ReadStale ? name : "")),
                     InterfaceDiscovered = true,
-                    ReceiverDiscovered = HandledBy is HandledBy.MchoseA7Ultra or HandledBy.MonsGeekBatteryEvent or HandledBy.MonsGeekDongleStatus || zg4Receiver || (HandledBy == HandledBy.RazerBlackShark && Pid == RazerBlackSharkProtocol.WirelessPid) || HandledBy is HandledBy.RogScope or HandledBy.RogOmniMouse || HandledBy == HandledBy.M9Pro || (HandledBy == HandledBy.M137 ? true : HandledBy == HandledBy.MchoseModern ? VendorProtocol.ModernMouseProfiles.TryGetValue((Product??"").Trim(),out var mp)&&mp.Receivers.Contains(Pid) : unresolved ? true : HandledBy == HandledBy.ZeroRainy ? Pid is 0x1155 or 0x124F or 0x5088 || ZeroRainyProtocol.IsAtkA9Receiver(Vid, Pid) : HandledBy == HandledBy.MchoseG7 ? Vid==0x3837 && G7Model!=null : HandledBy == HandledBy.OriginalGpw ? OriginalGpwProtocol.IsReceiver(Pid) : (HandledBy is HandledBy.Aula or HandledBy.Receiver33 or HandledBy.Inphic) ? (Vid == 0x089D && Pid == 0x062F) || (HandledBy == HandledBy.Inphic && (Vid==0x1D57 || Pid==0x5C2F)) : ReportedX23SeIdentified || ReferenceModel != null || LooksWireless(Product)),
+                    ReceiverDiscovered = ExtraRoute?.RequiresPairedIdentity == true || HandledBy is HandledBy.MchoseA7Ultra or HandledBy.MonsGeekBatteryEvent or HandledBy.MonsGeekDongleStatus || zg4Receiver || (HandledBy == HandledBy.RazerBlackShark && Pid == RazerBlackSharkProtocol.WirelessPid) || HandledBy is HandledBy.RogScope or HandledBy.RogOmniMouse || HandledBy == HandledBy.M9Pro || (HandledBy == HandledBy.M137 ? true : HandledBy == HandledBy.MchoseModern ? VendorProtocol.ModernMouseProfiles.TryGetValue((Product??"").Trim(),out var mp)&&mp.Receivers.Contains(Pid) : unresolved ? true : HandledBy == HandledBy.ZeroRainy ? Pid is 0x1155 or 0x124F or 0x5088 || ZeroRainyProtocol.IsAtkA9Receiver(Vid, Pid) : HandledBy == HandledBy.MchoseG7 ? Vid==0x3837 && G7Model!=null : HandledBy == HandledBy.OriginalGpw ? OriginalGpwProtocol.IsReceiver(Pid) : (HandledBy is HandledBy.Aula or HandledBy.Receiver33 or HandledBy.Inphic) ? (Vid == 0x089D && Pid == 0x062F) || (HandledBy == HandledBy.Inphic && (Vid==0x1D57 || Pid==0x5C2F)) : ReportedX23SeIdentified || ReferenceModel != null || LooksWireless(Product)),
                     PeripheralConfirmed = HandledBy == HandledBy.M9Pro ? Battery >= 0 && !ReadStale : HandledBy == HandledBy.M137 ? false : HandledBy == HandledBy.RealTek ? Battery >= 0 && !ReadStale : HandledBy == HandledBy.MchoseModern ? false : unresolved ? false : HandledBy == HandledBy.ZeroRainy ? false : HandledBy == HandledBy.MchoseG7 ? false : HandledBy == HandledBy.OriginalGpw ? GpwLive : (HandledBy is HandledBy.Aula or HandledBy.Receiver33 or HandledBy.Inphic) ? AulaOnline : !StandardBattery && !ReportedX23SeIdentified && Battery >= 0 && !ReadStale,
                     Name = name,
                     Kind = kind,
@@ -1798,6 +1804,11 @@ namespace MouseDock.Services.Detection
                         : (BatteryFailures.Count > 0 ? string.Join("；", BatteryFailures)
                             : "尚未取得有效电量，请查看设备报告中的读取诊断")
                 };
+                // 轮询率和辅助集合描述接收器。没有已知路由或外设型号时，不生成设备条目。
+                if (ExtraRoute == null && ReferenceModel == null && GenericHighPollingReceiver.IsMatch(Product ?? "") &&
+                    (string.IsNullOrWhiteSpace(device.ConfirmedModel) || GenericHighPollingReceiver.IsMatch(device.ConfirmedModel)) &&
+                    DeviceRoutes.Find(Vid, Pid, Product) == null) return null;
+                return device;
             }
 
             /// <summary>
@@ -1847,6 +1858,10 @@ namespace MouseDock.Services.Detection
                              .ThenByDescending(pair => UsageMap.Priority(pair.Key))
                              .First().Key;
             }
+
+            private static readonly System.Text.RegularExpressions.Regex GenericHighPollingReceiver = new(
+                @"^\s*(?:(?:ATK|VXE|2\.4G|USB|Wireless|Gaming|Mouse|Keyboard|Nano)[\s_-]+|无线|电竞|鼠标|键盘)*(?:4|8)[\s-]*K(?:[\s_-]+(?:Wireless|Gaming|Mouse|Keyboard|USB|Nano))*[\s_-]*(?:Receiver|Dongle|接收器)(?:[-_](?:L|M1))?\s*$",
+                System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant);
 
             private static bool LooksWireless(string name)
             {

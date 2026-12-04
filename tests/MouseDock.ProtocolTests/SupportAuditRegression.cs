@@ -13,8 +13,7 @@ internal static class SupportAuditRegression
         {
             var b=new HidDiscovery.Bucket {Vid=0x1234,Pid=0x5678,Product=name,InstanceId="test-instance",Kind=DeviceKind.Mouse};
             b.Counts[DeviceKind.Mouse]=1;b.Counts[DeviceKind.Keyboard]=3;if(third)b.Counts[DeviceKind.Controller]=1;
-            var d=b.ToDevice();
-            Check(d.Kind==DeviceKind.Other&&d.Name==name&&d.ConfirmedModel==""&&d.ReceiverDiscovered&&!d.PeripheralConfirmed,"Unknown 8K composite receiver cannot be classified by auxiliary count");
+            Check(b.ToDevice() == null, "Unknown 8K composite receiver is not a peripheral even with auxiliary collections");
         }
         var keyboard=new HidDiscovery.Bucket {Vid=0x320F,Pid=0x5088,Product="ATK V75X 8K Wireless Receiver",Kind=DeviceKind.Mouse};
         keyboard.Counts[DeviceKind.Mouse]=1;keyboard.Counts[DeviceKind.Keyboard]=3;keyboard.Counts[DeviceKind.Controller]=1;

@@ -719,11 +719,23 @@
                             <ItemsControl x:Name="DeviceChecks" Foreground="{DynamicResource TextBrush}">
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate>
-                                        <Border c:DeviceActions.Enabled="True" Background="Transparent" Padding="0,3">
-                                            <StackPanel>
-                                                <CheckBox Content="{Binding Name}" IsChecked="{Binding Selected, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" Checked="OnDeviceChecked" Unchecked="OnDeviceChecked" Foreground="{DynamicResource TextBrush}"/>
-                                                <TextBlock Text="{Binding ManagementStatus}" FontSize="9.5" Foreground="{DynamicResource QuietTextBrush}" Margin="23,2,0,0"/>
-                                            </StackPanel>
+                                        <Border c:DeviceActions.Enabled="True" Background="Transparent" Padding="0,5">
+                                            <Grid>
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*"/>
+                                                    <ColumnDefinition Width="Auto"/>
+                                                </Grid.ColumnDefinitions>
+                                                <StackPanel VerticalAlignment="Center">
+                                                    <CheckBox IsChecked="{Binding Selected, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" Checked="OnDeviceChecked" Unchecked="OnDeviceChecked" Foreground="{DynamicResource TextBrush}" AutomationProperties.Name="{Binding DisplayName}">
+                                                        <TextBlock Text="{Binding DisplayName}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Name}"/>
+                                                    </CheckBox>
+                                                    <TextBlock Text="{Binding ManagementStatus}" FontSize="10" Foreground="{DynamicResource QuietTextBrush}" Margin="23,2,0,0" TextTrimming="CharacterEllipsis"/>
+                                                </StackPanel>
+                                                <Button Grid.Column="1" Content="自定义名称" Style="{StaticResource GhostButton}"
+                                                        MinHeight="28" Margin="12,0,0,0" Padding="10,4" VerticalAlignment="Center"
+                                                        AutomationProperties.Name="{Binding DisplayName, StringFormat='自定义 {0} 的名称'}"
+                                                        Click="OnDeviceNameClick"/>
+                                            </Grid>
                                         </Border>
                                     </DataTemplate>
                                 </ItemsControl.ItemTemplate>
