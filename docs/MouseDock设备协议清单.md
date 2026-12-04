@@ -1793,7 +1793,7 @@ Xlite V3、X2 V2、X2H 和 X2A 的 USB 直连身份分别为 `3710:1401` 至 `37
 | 英菲克 ZHEN | 未启用读取 | 待研究 | 未开放 |
 | 达尔优 COL98（官网 COOL98） | 未启用读取 | 待研究 | 未开放 |
 | 达尔优 A98 普通版（05AC:024F 分支） | 未启用读取 | 待研究 | 未开放 |
-| 雷柏普通 VT9S 185A / MT 办公系列 DPI 0x24AE:0x185A | 未启用读取 | 待研究 | 未开放 |
+| 雷柏 VT9 PRO 1K 0x24AE:0x185A | 2.4G 接收器 | 电量已实现，离线验证，待实机确认 | DPI 未开放。GameDev 将普通 VT9S 无线映射为 0x1851。见[证据](RAPOO-VT9-PRO-1K.md) |
 | LAMZU Atlantis Mini 54H20 / 共享 F517 DPI | 未启用读取 | 待研究 | 未开放 |
 | 罗技板载 DPI 档位编辑 | 未启用读取 | 待研究 | 未开放 |
 | 雷蛇 Mouse Dock Pro / HyperPolling DPI | 未启用读取 | 待研究 | 未开放 |

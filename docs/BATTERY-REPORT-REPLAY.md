@@ -36,6 +36,8 @@ ZIP 保存在用户所选位置。实例编号仅在报告内有效。报告保�
 
 雷柏 VT3S V2 的报告保留 3.5 秒内收到的 Input `07`，仅导出鼠标 PID、连接方式、在线位、状态值和电量所需字段。回放先核对物理接收器和 HID 接口，再复算百分比。充电状态留空。[报文布局](https://github.com/pedro3z0/rapoo-software-linux/blob/main/docs/PROTOCOL.md#live-status-report-input-report-id-7-experimental)
 
+雷柏 VT9 PRO 的 1K 接收器 `24AE:185A` 报告保留监听时间、帧头 `BB B0` 和末字节百分比。回放核对同一物理接收器的唯一匹配集合、Input `BB` 描述符及 3.5 秒监听窗，再复算电量。型号来自已核对的 GameDev 映射，充电状态留空。[型号与报文证据](RAPOO-VT9-PRO-1K.md)
+
 ATK CompX 8K `373B:111A` 回放要求同一物理接收器及其唯一的 MI_01 电量接口，以及 `03 → 10 → 04 → 10 → 03` 的完整请求与响应。报告保留在线位、CID/MID、百分比和充电位，并重算脱敏响应的校验和。运行时会对比回包提供的无线标识，导出时将其清除。只插接收器或身份读取失败时，接口和失败原因仍可在诊断中查看。[公开电量实机报文](https://github.com/ferloom/Wireless-Device-Battery-Monitor/issues/1040) · [ATK HUB 设备与命令清单](https://bpcdn.atkgear.com/hub-v3/production/3.2.29/static/filter-BRWy5Cag.js)
 
 [SCYROX 旧代 8K 接收器](SCYROX-V6-V8-LEGACY.md) 新报告支持完整在线/电量事务回放。地址遮蔽后生成的副本标为 `captured-redacted`；可复核导出字段，不代表能独立复核原始地址及原始校验。

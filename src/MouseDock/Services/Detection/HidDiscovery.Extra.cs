@@ -30,7 +30,7 @@ public static partial class HidDiscovery
             if (!route.SharedReceiver)
             {
                 bucket.ExtraRoute = route;
-                bucket.Kind = route.Kind;
+                bucket.Kind = route.DiscoveredKind;
                 bucket.HandledBy = route.Kind switch
                 {
                     DeviceKind.Mouse => HandledBy.ExtraMouse,
@@ -77,6 +77,10 @@ public static partial class HidDiscovery
             if (string.IsNullOrEmpty(instance) || safeMode ||
                 !(preferences?.CanRead(instance, legacy, VendorMap.PhysicalKeyFromName(bucket.Product)) ?? true))
             {
+                // 保留用户明确停用的实例以供重新识别。旧的 VID/PID 停用记录不能证明曾识别本实例。
+                if (route.LiveSampleName != null && !string.IsNullOrEmpty(instance) &&
+                    preferences?.CanRead(instance) == false)
+                    bucket.Kind = route.Kind;
                 bucket.BatteryFailures.Add(safeMode ? "安全模式已跳过扩展协议" : "此实例识别已停用");
                 Record(safeMode ? "SafeMode" : "RecognitionDisabled");
                 return false;
@@ -117,6 +121,7 @@ public static partial class HidDiscovery
                         BatteryReplay.Current?.BindPeripheral(child, instance);
                     buckets[child] = destination;
                 }
+                if (route.LiveSampleName != null && valid) destination.Kind = route.Kind;
                 destination.Battery = valid ? reading.Level : -1;
                 destination.IsBatteryEstimated = valid && reading.IsBatteryEstimated;
                 destination.Charging = reading.ChargingKnown && reading.Charging;

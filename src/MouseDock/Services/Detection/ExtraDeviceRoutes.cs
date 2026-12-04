@@ -9,7 +9,8 @@ internal static partial class ExtraDeviceRoutes
     {
         internal string Reader => "Extra" + Kind + ":" + Family;
         internal bool RequiresPairedIdentity { get; init; }
-        internal DeviceKind DiscoveredKind => RequiresPairedIdentity ? DeviceKind.Other : Kind;
+        internal string LiveSampleName { get; init; }
+        internal DeviceKind DiscoveredKind => RequiresPairedIdentity || LiveSampleName != null ? DeviceKind.Other : Kind;
         internal System.Func<ushort, ushort, string, IReadOnlyList<HidDiscovery.VendorCollectionInfo>,
             BatteryReplay.Trace, ReferenceBatteryProtocol.Reading> Query { get; init; }
     }
@@ -19,6 +20,9 @@ internal static partial class ExtraDeviceRoutes
         if (AtkCompx8kProtocol.IsCandidate(vid, pid))
             return new(DeviceKind.Mouse, AtkCompx8kProtocol.Family, "2.4G", SharedReceiver: true)
             { Query = AtkCompx8kProtocol.ReadDevice, RequiresPairedIdentity = true };
+        if (RapooVt9Pro1kProtocol.IsReceiver(vid, pid))
+            return new(DeviceKind.Mouse, RapooVt9Pro1kProtocol.Family, "2.4G")
+            { Query = RapooVt9Pro1kProtocol.ReadDevice, LiveSampleName = RapooVt9Pro1kProtocol.Model };
 
         // Existing validated instance readers keep ownership of their devices.
         if (VendorProtocol.ReportedReceiverRoute(vid, pid, product) != null ||

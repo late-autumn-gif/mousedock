@@ -1,5 +1,9 @@
 # 测试
 
+2026-12-04 雷柏 VT9 PRO 1K 接收器。Windows 11 Build 26300、.NET SDK 10.0.404。运行 `dotnet build MouseDock.sln -c Release`，0 警告、0 错误。`dotnet run --project tests/MouseDock.ProtocolTests -c Release` 通过 39,953 条离线协议与集成断言。本轮新增 32 条，覆盖 21%、37%、100% 实机报文，错型号、错接口、双接收器隔离、超时、边界值、安全模式、无首帧时不生成设备及脱敏回放。`--verify-feedback-report` 43 项通过。
+
+`dotnet run --project tests/MouseDock.Checks -c Release -- --filter "Device quick actions rescan"` 通过，验证缺席时旧读数标过期、恢复上报后清除过期状态，以及静默超过消抖期限时移除。全量 WPF 复测通过 218/218、0 跳过。Release 版 `MouseDock.exe --detect` 在独立安全模式配置中生成 HID 与蓝牙报告。本机未枚举到 `24AE:185A`。型号映射取自 GameDev 文件静态反汇编，MouseDock 的在线唤醒、描述符与厂商软件共存待实机核对。见[型号与报文证据](docs/RAPOO-VT9-PRO-1K.md)。
+
 2026-12-04 ATK CompX 8K 接收器与设备自定义名称。Windows 11 Build 26300、.NET SDK 10.0.404。运行 `dotnet build MouseDock.sln -c Release`，0 警告、0 错误。运行 `dotnet run --project tests/MouseDock.ProtocolTests -c Release`，39,921 条离线协议与集成断言通过。覆盖公开的 30% 放电、50% 充电报文，及使用模拟响应检查配对身份、切换与休眠、描述符、物理实例、安全模式、超时、0% 与 100%、接收器误识别和脱敏回放。`--verify-feedback-report` 43 项通过。
 
 运行 `dotnet run --project tests/MouseDock.Checks -c Release`，初次有一项桌宠眨眼时序检查失败。桌宠专项重跑通过，全量复跑 218/218、0 跳过。以两个同型号模拟设备打开「我的设备」，点击各自的「自定义名称」按钮，检查即时刷新、保存后重新加载、恢复、关闭放弃修改、写入失败回滚及各自名称隔离。以桌面 150% 缩放实绘核对设备页与深浅两种改名窗口。

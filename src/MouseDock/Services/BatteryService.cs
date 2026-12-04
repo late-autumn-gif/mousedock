@@ -586,7 +586,11 @@ namespace MouseDock.Services
                 _absent.TryGetValue(Devices[i].Id, out missTimes);
                 missTimes++;
                 _absent[Devices[i].Id] = missTimes;
-                if (missTimes < 3) continue;
+                if (missTimes < 3)
+                {
+                    if (Devices[i].HasLevel) Devices[i].IsStale = true;
+                    continue;
+                }
                 Devices[i].Connected = false;
                 Devices[i].Dpi = -1;
                 Devices[i].DpiCapturedAt = default;

@@ -425,6 +425,7 @@ assertions += RapooAhubRegression.Run();
 assertions += RapooVt3SeRegression.Run();
 assertions += RapooV700Regression.Run();
 assertions += RapooVt3sV2Regression.Run();
+assertions += RapooVt9Pro1kRegression.Run();
 assertions += AtkCompx8kRegression.Run();
 assertions += OfficialIntegrationRegression.Run();
 assertions += LogitechGpwRegression.Run();
