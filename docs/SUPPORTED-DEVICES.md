@@ -48,6 +48,7 @@
 | 雷柏 VT7 | `24AE:4613` 有线 / `24AE:1413` 2.4G | ✅ | ⚠️ 已实现，待实机验证 | 纯被动 Report 07。2.4G 的 MI_01 FF00/0002 使用 19/19/0，收两份新报文。报告只证实接口门禁失败，尚无真实电量帧 |
 | 雷柏 VT3SE | `24AE:189F` 2.4G 接收器 | HID 接口匹配及读数确认 | 已实现，待 MouseDock 实机验证 | 通过同一 USB 实例的 MI_02 `FF02:0001` 触发电量查询，在 MI_01 `FF01:0001` 接收 `06 56` 状态帧。电量为设备上报百分比，充电状态未知。协议证据来自 Windows 实机对照与官方软件通信记录。[设备贡献者记录](https://github.com/ferloom/Wireless-Device-Battery-Monitor/pull/804) |
 | 雷柏 V700DIY-75 | `24AE:1907` 2.4G 接收器 | 产品串 `Rapoo 2.4G Wireless Device`，MI_02 `FF00:0002` | 已实现，待 MouseDock 实机验证 | 只读监听 24 字节 `BD 01` 通知。偏移 7 为电源状态，偏移 8 为设备上报的 1–100% 电量。监听至多 5.5 秒，0% 与未识别状态仍待样本确认。[设备贡献者的实机记录](https://github.com/ferloom/Wireless-Device-Battery-Monitor/pull/1016) |
+| 雷柏 VT3S V2 | `24AE:1464` 2.4G 接收器 | MI_01 `FF00:0002`，状态帧中的鼠标 PID `4664` | 已实现，待 MouseDock 实机验证 | 只监听 19 字节 Input `07`。要求无线在线位有效、状态字节为已观察到的 1，读取偏移 8 的 1–100%。充电与有线模式待实机采样。[80% 实机状态帧](https://github.com/ferloom/Wireless-Device-Battery-Monitor/issues/647) · [公开适配验证](https://github.com/ferloom/Wireless-Device-Battery-Monitor/pull/1037) |
 | 罗技 GPW（G Pro Wireless 初代） | `046D:C088` 直接USB / 无线型号 `4079`；2.4G 经 `046D:C539` | ✅ 已接入，须确认身份 | ⚠️ 专用路径已启用，待实机 | 实时完整名称或两次0x0003型号身份，严格20字节HID++事务与实例隔离；0x1001大端电压的两次有效响应按已有GPW模型估算，充电平台不唯一时未知；2026-11-08 复核：代码放电表与官方 `battery.xml` 707 样本首尾一致。详见 [适配边界](ORIGINAL-GPW.md) |
 | 英菲克 IN9 Pro | `1D57:FA60` / `FA65`；`248A`、`249A`: `5C2E`/`5D2E`/`5E2E`/`5C2F` | ✅ | ⚠️ 待验证 | 接收器主动上报 `[机型][40\|41][状态][电量]`；见 [协议逆向](inphic-protocol.md) |
 | 英菲克 IN9 Pro 蓝牙 | BLE 服务 `6e3bb679-…` 特征 `FEE4` | ✅ | ⚠️ 待验证 | GATT 电池服务读不到时才订阅；UUID 无官方出处 |

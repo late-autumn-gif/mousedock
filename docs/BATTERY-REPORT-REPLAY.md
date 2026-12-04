@@ -34,6 +34,8 @@ ZIP 保存在用户所选位置。实例编号仅在报告内有效。报告保�
 
 雷柏 V700DIY-75 的报告保留监听起始时间，以及同一接收器的 `BD 01` 帧头、电源状态和电量，其他字节归零。回放在 5.5 秒监听窗内复算百分比和充电状态。
 
+雷柏 VT3S V2 的报告保留 3.5 秒内收到的 Input `07`，仅导出鼠标 PID、连接方式、在线位、状态值和电量所需字段。回放先核对物理接收器和 HID 接口，再复算百分比。充电状态留空。[报文布局](https://github.com/pedro3z0/rapoo-software-linux/blob/main/docs/PROTOCOL.md#live-status-report-input-report-id-7-experimental)
+
 [SCYROX 旧代 8K 接收器](SCYROX-V6-V8-LEGACY.md) 新报告支持完整在线/电量事务回放。地址遮蔽后生成的副本标为 `captured-redacted`；可复核导出字段，不代表能独立复核原始地址及原始校验。
 
 迈从新反馈版本进一步支持 V9 Pro 精确布局的两次官方固定电量查询回放，并为 MchoseBy 校验包长及尾字节、解析充电状态。旧版被动 V9 报告没有输入时继续保持 unavailable，不由新实现反推成功。

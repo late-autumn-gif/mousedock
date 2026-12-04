@@ -25,6 +25,11 @@ internal static partial class ExtraDeviceRoutes
             route = new(DeviceKind.Mouse, RapooVt3SeProtocol.Family, "2.4G") { Query = RapooVt3SeProtocol.ReadDevice };
             return;
         }
+        if (route == null && RapooVt3sV2Protocol.IsCandidate(vid, pid))
+        {
+            route = new(DeviceKind.Mouse, RapooVt3sV2Protocol.Family, "2.4G") { Query = RapooVt3sV2Protocol.ReadDevice };
+            return;
+        }
         if (route != null || VendorProtocol.IsRog8kReceiver(vid, pid) || !VendorProtocol.ExtraMouseCandidate(vid, pid, product)) return;
         route = new(DeviceKind.Mouse, VendorProtocol.ExtraMouseFamily(vid, pid, product),
             VendorProtocol.ExtraMouseTransport(vid, pid, product)) { Query = VendorProtocol.ReadExtraMouse };

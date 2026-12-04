@@ -1,5 +1,9 @@
 # 测试
 
+2026-12-04 雷柏 VT3S V2 2.4G。Windows 11 Build 26300、.NET SDK 10.0.404。运行 `dotnet build MouseDock.sln -c Release`，0 警告、0 错误。运行 `dotnet run --project tests/MouseDock.ProtocolTests -c Release`，39,877 条离线协议与集成断言通过，增加 28 条。覆盖公开实机的 80% 与 10% 报文字段、相邻型号与有线帧拒绝、物理实例隔离、3.5 秒监听超时、安全模式和脱敏回放。`--verify-feedback-report` 43 项通过。本机未枚举到 `24AE:1464`，待目标硬件核对休眠与唤醒，有线模式和充电状态等待实机证据。
+
+同轮运行 `dotnet run --project tests/MouseDock.Checks -c Release`，217/217 项通过、0 跳过。Release 版 `MouseDock.exe --detect` 在隔离配置下成功生成识别报告。
+
 2026-12-04 雷柏 V700DIY-75 2.4G。Windows 11 Build 26300、.NET SDK 10.0.404。运行 `dotnet build MouseDock.sln -c Release`，0 警告、0 错误。运行 `dotnet run --project tests/MouseDock.ProtocolTests -c Release`，39,849 条离线协议与集成断言通过，较 VT3SE 基线增加 34 条。覆盖公开的 70% 未充电与 72% 充电帧、描述符与物理实例匹配、5 秒广播间隔、5.5 秒超时、安全模式和脱敏回放。`--verify-feedback-report` 43 项通过。公开样本中曾出现报文 70%、键盘屏幕 69% 的差异，MouseDock 使用报文值。当前本机没有枚举到 `24AE:1907`，待目标键盘核对显示、充电、休眠与唤醒。
 
 同轮执行 `dotnet run --project tests/MouseDock.Checks -c Release`，首轮 214/217。两项托盘悬停、一项滑块拖动分别用 `--filter` 重跑均通过，完整复跑 217/217、0 跳过。Release 构建的 `MouseDock.exe --detect` 在隔离配置下成功生成识别报告。
