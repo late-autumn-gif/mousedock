@@ -411,6 +411,7 @@ assertions += HidIoLeaseRegression.Run();
 assertions += InphicRegression.Run();
 assertions += MouseExpansionChecks.Run();
 assertions += VxeR1SePlusRegression.Run();
+assertions += SprimePm1Regression.Run();
 assertions += Receiver33Regression.Run();
 assertions += ExtraRoutingRegression.Run();
 assertions += OfficialInphicAulaRegression.Run();
