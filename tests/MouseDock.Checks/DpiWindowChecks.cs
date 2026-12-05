@@ -91,6 +91,16 @@ internal static class DpiWindowChecks
             Require(window.SaveButton.IsEnabled&&window.ValueEditor.Text=="800"&&window.StageSelector.Items.Count==0&&
                 window.SwitchButton.Visibility==Visibility.Collapsed&&!window.SwitchButton.IsEnabled,
                 "Razer current-DPI control must not present a fictitious hardware stage or block direct editing.");
+            device.Kind=DeviceKind.Mouse;device.Detail="24AE:1464";device.Connected=true;device.Dpi=1200;
+            device.DpiCapturedAt=DateTimeOffset.UtcNow;
+            device.DpiSettings=new(0,0,1,true,[1200],MouseDpiProtocol.RapooStatus,Writable:false,CurrentY:1600);
+            Complete(window.RefreshAsync());
+            Require(window.CurrentText.Text=="X 1200 / Y 1600 DPI"&&device.DpiLabel=="X 1200 / Y 1600 DPI"&&
+                window.StageSelector.Items.Count==0&&!window.SaveButton.IsEnabled,
+                "Rapoo displays both reported axes in the card and window without write controls.");
+            device.DpiCapturedAt=DateTimeOffset.UtcNow.AddMinutes(-2);
+            Require(!service.Supports(device),"expired Rapoo settings cannot appear as a current reading.");
+            device.Detail="373B:11D8";device.DpiSettings=null;
             backend.Block=new ManualResetEventSlim(false);
             var read=window.RefreshAsync();
             Require(backend.Entered.Wait(1000),"Busy fixture did not begin.");

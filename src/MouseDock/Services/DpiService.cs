@@ -81,8 +81,10 @@ public sealed class DpiService
         !VendorProtocol.IsMchoseA7V2Wired(vid,pid)&&
         device.Dpi is >=50 and <=32000&&FreshScan(device.DpiCapturedAt)&&
         (VendorProtocol.IsMchoseA7V2(vid,pid)||VendorProtocol.IsMchoseG7(vid,pid,device.RawName));
+    private static bool ReadOnlyRapoo(DeviceInfo device) => device.Dpi > 0 && FreshScan(device.DpiCapturedAt) &&
+        !device.IsStale && device.DpiSettings is { Protocol: MouseDpiProtocol.RapooStatus, Writable: false };
     public bool Supports(DeviceInfo device) => Identity(device,out _,out ushort vid,out ushort pid)&&
-        (DpiProfiles.Native(vid,pid)!=null||ReadOnlyMchose(device,vid,pid));
+        (DpiProfiles.Native(vid,pid)!=null||ReadOnlyMchose(device,vid,pid)||ReadOnlyRapoo(device));
     public void Invalidate(string instanceId)
     {
         instanceId??="";
@@ -92,11 +94,15 @@ public sealed class DpiService
     public Task<DpiSnapshot> ReadAsync(DeviceInfo device,CancellationToken cancellationToken=default)
     {
         if(!Identity(device,out string instance,out ushort vid,out ushort pid)||
-            DpiProfiles.Native(vid,pid)==null&&!ReadOnlyMchose(device,vid,pid))
+            DpiProfiles.Native(vid,pid)==null&&!ReadOnlyMchose(device,vid,pid)&&!ReadOnlyRapoo(device))
             throw new InvalidOperationException("此设备或连接方式尚未适配 DPI");
         if(DpiProfiles.Native(vid,pid)==null)return Run(device,instance,vid,pid,guard=>
         {
             guard();
+            if (ReadOnlyRapoo(device) && device.DpiSettings is { CurrentY: int y } status)
+                return new DpiSnapshot(new(vid,pid,0,0,device.Name,DpiFamily.RapooStatus,WriteApproved:false),
+                    0,[new(status.Values[0],y)],"current-only",10,45000,1,false,
+                    "设备状态通知提供的当前 X/Y DPI",instanceId:instance,connectionKey:"scan-only",capturedAt:device.DpiCapturedAt);
             if(!ReadOnlyMchose(device,vid,pid))throw new InvalidOperationException("最近扫描未提供有效的只读 DPI");
             int value=device.Dpi;var capturedAt=device.DpiCapturedAt;
             if(!FreshScan(capturedAt)||value is <50 or >32000)throw new InvalidOperationException("扫描 DPI 已失效，请等待新的电量扫描");

@@ -4,7 +4,7 @@ using System.Linq;
 
 namespace MouseDock.Services.Detection;
 
-public enum DpiFamily { Atk, Z7, Scyrox, Rapoo, Sora, Catalog, Pulsar, MchoseReadOnly, Razer, VkM3Lite, AulaSc580, LogitechG304 }
+public enum DpiFamily { Atk, Z7, Scyrox, Rapoo, Sora, Catalog, Pulsar, MchoseReadOnly, Razer, VkM3Lite, AulaSc580, LogitechG304, RapooStatus }
 
 public readonly record struct DpiStage(int X, int Y)
 {
@@ -24,7 +24,8 @@ public sealed class DpiSnapshot
     public int Active { get; }
     public IReadOnlyList<DpiStage> Stages { get; }
     public DpiStage Current => Stages[Active];
-    internal bool CurrentOnly => Profile.RazerCurrent != null || Family is DpiFamily.MchoseReadOnly or DpiFamily.LogitechG304;
+    internal bool ScanOnly => Family is DpiFamily.MchoseReadOnly or DpiFamily.RapooStatus;
+    internal bool CurrentOnly => ScanOnly || Profile.RazerCurrent != null || Family == DpiFamily.LogitechG304;
     public bool Writable { get; }
     public int Minimum { get; }
     public int Maximum { get; }

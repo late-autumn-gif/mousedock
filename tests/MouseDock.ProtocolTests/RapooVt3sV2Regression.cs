@@ -68,11 +68,11 @@ internal static class RapooVt3sV2Regression
         Check(ReadDevice(vid, pid, product, [channel], new()).Level == -1, "unscoped read stops before native calls");
 
         var trace = new BatteryReplay.Trace();
-        var sample = Frame(80);
-        sample[3] = 0xB0;
+        var sample = Convert.FromHexString("072002B004B0040150000382006446010203B4");
         var input = new Input(3000, Frame(80, 0x34), sample);
         var reading = Read(new ExpansionWire(input, ReportLength, 0), trace);
-        Check(reading is { Level: 80, Model: Model, ChargingKnown: false, IsBatteryEstimated: false } &&
+        Check(reading is { Level: 80, Model: Model, ChargingKnown: false, IsBatteryEstimated: false,
+                DpiValue: 1200, Dpi: { CurrentY: 1200, Writable: false } } &&
             input.Now >= 3000 && input.Now <= ListenTimeoutMs, "takes the next valid broadcast without assigning charging");
         var masked = Convert.FromHexString(trace.Snapshot().Last().Hex!);
         Check(masked[1] == 0 && masked[3] == 0 && masked[18] == 0x80 && Decode(masked) == 80,
@@ -97,8 +97,9 @@ internal static class RapooVt3sV2Regression
         HidDiscovery.QueryExtraDevices(buckets, [channel, other], true, null, Query);
         Check(calls == 0 && bucket.ToDevice().Level == -1, "safe mode keeps the device read disabled");
         HidDiscovery.QueryExtraDevices(buckets, [channel, other], false, null, Query);
-        Check(calls == 1 && bucket.ToDevice() is { Level: 80, Name: Model, Kind: DeviceKind.Mouse, Transport: "2.4G" },
-            "current level reaches the normal device model");
+        Check(calls == 1 && bucket.ToDevice() is { Level: 80, Name: Model, Kind: DeviceKind.Mouse, Transport: "2.4G",
+                Dpi: 1200, DpiSettings: { CurrentY: 1200, Writable: false } },
+            "current battery level and DPI reach the normal device model");
 
         var collection = new BatteryReplay.Collection("r1", 1, vid, pid, product, 0xFF00, 2, ReportLength,
             ReportLength, 0, false, false, InterfaceLabel: "MI_01/COL_03", ReportIds: "IN[07] OUT[07] FEATURE[]");

@@ -73,7 +73,8 @@ internal static class RapooVt3sV2Protocol
             sample[1] &= 0x0F;
             sample[18] &= 0x80;
             trace?.Add(InputStage, true, raw: sample, keep: true);
-            return Value(raw[8], diagnostic: "VT3S V2 device-reported percentage; charging unknown") with { Model = Model };
+            var result = Value(raw[8], diagnostic: "VT3S V2 device-reported percentage; charging unknown") with { Model = Model };
+            return RapooStatusDpi.Attach(result, raw, 0x4664, false, 45000);
         }
         catch (IOException)
         {

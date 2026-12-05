@@ -27,7 +27,8 @@ internal static class RapooVt3MaxProtocol
     internal static ReferenceBatteryProtocol.Reading Read(ExpansionWire wire)
     {
         wire.TraceInput = b => PassiveBatteryNotifications.Mask(b, 0, 1, 7, 8, 18);
-        return PassiveBatteryNotifications.Read(wire, b => b.Length > 0 && b[0] == 7, Decode);
+        return PassiveBatteryNotifications.Read(wire, b => b.Length > 0 && b[0] == 7,
+            b => RapooStatusDpi.Attach(Decode(b), b, 0x4617, false, 45000));
     }
 
     // Standard HID current-state request, not a vendor Output/Feature command.

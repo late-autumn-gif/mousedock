@@ -135,7 +135,7 @@ internal static partial class VendorProtocol
         "vgn-ld" or "vgn-master" or "vgn-se" or "keychron" or "nzxt" or
         "hecate" or "aula-v9" or "delux" or "x7" or "mchose4d" =>
             MouseExpansionReadOutput(family, vid, pid, link),
-        "rapoo-vt7" => ReadRapooVt7Status(link, link.Trace),
+        "rapoo-vt7" => ReadRapooVt7Status(link, pid, link.Trace),
         "vxe-r1se-plus" => ReadVxeR1SePlus(link.Exchange),
         "rapoo" or "rapoo-short" or "incott" or "sc900" or "delux-pro" or "x23-pro" =>
             MouseExpansionReadPassive(family, pid, link),

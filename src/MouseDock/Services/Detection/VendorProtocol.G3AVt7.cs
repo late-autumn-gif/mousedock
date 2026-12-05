@@ -53,7 +53,7 @@ internal static partial class VendorProtocol
     }
 
     internal static ReferenceBatteryProtocol.Reading ReadRapooVt7Status(
-        ReferenceBatteryProtocol.ILink link, BatteryReplay.Trace trace = null)
+        ReferenceBatteryProtocol.ILink link, ushort pid, BatteryReplay.Trace trace = null)
     {
         trace?.Add("vt7-open", true);
         long deadline = link.Now + 3500;
@@ -70,8 +70,9 @@ internal static partial class VendorProtocol
                 return MouseExpansionSleep("VT7: peripheral offline; stored percentage ignored");
             }
             if (!TryParseRapooVt7Battery(frame, out int level, out bool charging)) continue;
-            trace?.Add("vt7-status", true, raw: frame, keep: true);
-            return MouseExpansionValue(level, "VT7: current passive Report 07 status", charging, RapooVt7Model);
+            trace?.Add("vt7-status", true, raw: PassiveBatteryNotifications.Mask(frame, 0, 1, 7, 8), keep: true);
+            var result = MouseExpansionValue(level, "VT7: current passive Report 07 status", charging, RapooVt7Model);
+            return RapooStatusDpi.Attach(result, frame, 0x4613, pid == 0x4613, 26000);
         }
         trace?.Add("vt7-status", false);
         return ReferenceBatteryProtocol.Reading.Failed("VT7: no current Report 07 battery notification");

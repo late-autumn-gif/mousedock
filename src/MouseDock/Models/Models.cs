@@ -67,7 +67,9 @@ namespace MouseDock.Models
         }
         public string DpiLabel => _dpi <= 0 ? (_dpiSettings?.HardwareStages != null
                 ? $"DPI — · 档位 {_dpiSettings.StageNumber(_dpiSettings.Index)}" : "DPI —") :
-            _dpiSettings?.SeparateAxes == true ? $"X {_dpi} DPI" : $"{_dpi} DPI";
+            _dpiSettings?.SeparateAxes == true
+                ? _dpiSettings.CurrentY is int y ? $"X {_dpi} / Y {y} DPI" : $"X {_dpi} DPI"
+                : $"{_dpi} DPI";
 
         private MouseDpiState _dpiSettings;
         internal MouseDpiState DpiSettings

@@ -232,14 +232,32 @@ internal static class MouseExpansionChecks
         vt7Frame[7] = 2;
         var vt7Link = new ReplayLink(_ => Array.Empty<byte>());
         vt7Link.Enqueue(vt7Frame);
-        Check(VendorProtocol.ReadRapooVt7Status(vt7Link) is { Level: 42, Charging: true } &&
+        Check(VendorProtocol.ReadRapooVt7Status(vt7Link, 0x1413) is { Level: 42, Charging: true } &&
             vt7Link.Writes.Count == 0, "VT7 publishes one validated current report without writes");
         vt7Frame[7] = 0;
         vt7Link.Enqueue(vt7Frame);
-        Check(VendorProtocol.ReadRapooVt7Status(vt7Link) is { Level: -1, Status: ReferenceBatteryProtocol.State.Sleep } &&
+        Check(VendorProtocol.ReadRapooVt7Status(vt7Link, 0x1413) is { Level: -1, Status: ReferenceBatteryProtocol.State.Sleep } &&
             vt7Link.Writes.Count == 0, "VT7 offline status ignores the stored percent");
-        Check(VendorProtocol.ReadRapooVt7Status(vt7Link).Level < 0, "VT7 silent channel yields unknown");
+        Check(VendorProtocol.ReadRapooVt7Status(vt7Link, 0x1413).Level < 0, "VT7 silent channel yields unknown");
         vt7Frame[7] = 2;
+        var vt7Dpi = vt7Frame.ToArray();
+        vt7Dpi[1] = 0; vt7Dpi[3] = 0x20; vt7Dpi[4] = 3; vt7Dpi[5] = 0x40; vt7Dpi[6] = 6;
+        vt7Dpi[13] = 0x13; vt7Dpi[14] = 0x46; vt7Dpi[18] = 0x80;
+        vt7Link.Enqueue(vt7Dpi);
+        Check(VendorProtocol.ReadRapooVt7Status(vt7Link, 0x1413) is
+            { Level: 42, DpiValue: 800, Dpi: { Writable: false, SeparateAxes: true, CurrentY: 1600 } },
+            "VT7 reads exact X/Y from the online paired unit");
+        vt7Link.Enqueue(vt7Dpi);
+        Check(VendorProtocol.ReadRapooVt7Status(vt7Link, 0x4613).DpiValue == -1,
+            "VT7 wired interface cannot adopt the wireless notification");
+        vt7Dpi[1] = 2; vt7Dpi[18] = 0;
+        vt7Link.Enqueue(vt7Dpi);
+        Check(VendorProtocol.ReadRapooVt7Status(vt7Link, 0x4613).DpiValue == 800,
+            "VT7 wired extracts DPI from its own current USB report");
+        vt7Dpi[13] = 0x17;
+        vt7Link.Enqueue(vt7Dpi);
+        Check(VendorProtocol.ReadRapooVt7Status(vt7Link, 0x4613) is { Level: 42, DpiValue: -1 },
+            "VT7 battery detection tolerates legacy identity data but DPI requires the exact model");
 
         BatteryReplay.Sample Capture(string stage, byte[] bytes) =>
             new(stage, true, Length: bytes.Length, Hex: Convert.ToHexString(bytes));

@@ -118,6 +118,18 @@ A7 Ultra 的官方 `main-DCRwBIvm.js` 解析器已用离线样本交叉检查，
 
 两款均待实机验证。本轮使用合成应答新增 30 项离线断言，总计 16,773 项通过，主面板控件检查通过。VGN 静态证据来自 `index-CXdtZKh9.js`，SHA-256 `7267D067769DE9F003AAA39134D318096D139B39AC4628E6A269564DA40396A0`。SC630 Pro 的官方驱动版本与校验值见 [狼蛛适配记录](AULA-SC580-SC630PRO.md)。
 
+## 雷柏 VT7、VT3 MAX、VT3S V2
+
+三款沿用现有电量读取器的状态通知。官方 A HUB 的 `hm` 解析器从 19 字节 Input `07` 中读取小端 X/Y，含报告 ID 的 Windows 偏移分别为 3、5。只接受设备自身 PID、连接方式和在线状态匹配的通知。主面板显示相同或独立的两轴值，DPI 窗口显示最近有效的采集时间。异常 DPI 不影响电量读数。
+
+| 型号 | 支持读取的连接 | 状态帧中的鼠标 PID | 证据 |
+| --- | --- | --- | --- |
+| VT7 | `24AE:1413` 2.4G、`24AE:4613` 有线 | `4613` | 官方驱动和合成报文 |
+| VT3 MAX | `24AE:1417` 2.4G | `4617` | 官方驱动和合成报文 |
+| VT3S V2 | `24AE:1464` 2.4G | `4664` | 公开实机帧解析为 X/Y 各 1200 DPI |
+
+当前只读。VT3 MAX 的电量快照补偿不提供 DPI。切档和编辑仍需核验各型号的配置通道、应答关联和写后回读。 [雷柏 A HUB](https://shop.rapoo.com/pages/software-download) · [VT3S V2 实机样本](https://github.com/ferloom/Wireless-Device-Battery-Monitor/issues/647)
+
 ## 其他电量适配路线
 
 | 当前已有电量支持的鼠标 | DPI 检查与缺口 |
@@ -125,7 +137,7 @@ A7 Ultra 的官方 `main-DCRwBIvm.js` 解析器已用离线样本交叉检查，
 | 迈从 A7 V2 Pro、A7 V2 Ultra+、G7、G7 Pro | 历史 Feature 与 AA30 通道单独处理。旧版 `12/67` DPI 读取代码已存在，仍缺本轮可核对的实机回包及改档证据。 |
 | 罗技 HID++ 通用接收器路线 | 待验证实时型号、传感器和板载配置模式，避免将其它槽位的 DPI 归给当前鼠标。 |
 | ATK ZERO COMPX `373B:11D8`、ATK F1 V3 Ultimate+、前行者 Z7 | 需分别核对各型号的 DPI 报文和接口能力。 |
-| Ninjutso Sora V2、雷柏 VT7、雷柏 VT9S V2 | 现有参考移植覆盖电量。分别缺少对应硬件或可核对的 DPI 读写回包。 |
+| Ninjutso Sora V2、雷柏 VT9S V2 | 现有参考移植覆盖电量。完整档位读写分别缺少对应的实机报文。 |
 | 凌豹 M9 Pro | 当前 `093A:522C` 的 Input9 证据覆盖电量。官方页面另列 M9 Pro Max，仍缺原版 LB-M9PRO 的 DPI 配置应答。 [凌豹驱动页](https://www.lingbaoes.com/hub) |
 | 英菲克 IN9／IN9 Pro | 已核对 IN9 官方驱动的 `M909`、`M910`、`IN90` 变体和各自默认档位配置。默认值不能确定当前硬件 DPI。仍需按具体变体核对读档和切档应答。 [英菲克驱动页](https://www.inphic.cn/download) |
 | 前行者 X23 SE、黑爵 AJ 系及其他通用电量路线 | 已有识别或电量证据，需分别核对 DPI 协议。 |

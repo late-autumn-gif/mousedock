@@ -143,7 +143,7 @@ public sealed class DpiWindow : Window
         if(state!=null&&state.Current.X>0)device.Dpi=state.Current.X;
         CurrentText.Text=state?.Current.Label??"DPI 未确认";
         bool currentOnly=state?.CurrentOnly==true;
-        subtitle.Text=state==null?"":state.Family==DpiFamily.MchoseReadOnly?$"扫描于 {state.CapturedAt.LocalDateTime:HH:mm:ss} · 只读":
+        subtitle.Text=state==null?"":state.ScanOnly?$"扫描于 {state.CapturedAt.LocalDateTime:HH:mm:ss} · 只读":
             currentOnly?"":state.Context.StartsWith("live:")?state.Note:$"当前第 {state.Active+1} 档 · {state.Stages.Count} 档"+(state.Writable?"":" · 只读");
         stageTitle.Visibility=StageSelector.Visibility=SwitchButton.Visibility=currentOnly?Visibility.Collapsed:Visibility.Visible;
         string saveLabel=currentOnly?"保存 DPI":"保存此档数值";
@@ -193,7 +193,7 @@ public sealed class DpiWindow : Window
             {
                 if(closed||request!=generation)return;
                 RenderSnapshot(state,writing?stage:null);
-                StatusText.Text=writing?"已保存 · 回读确认成功":state.Family==DpiFamily.MchoseReadOnly?"已显示最近扫描的只读读数":"已从设备读取";
+                StatusText.Text=writing?"已保存 · 回读确认成功":state.ScanOnly?"已显示最近扫描的只读读数":"已从设备读取";
             });
         }
         catch(Exception e)
