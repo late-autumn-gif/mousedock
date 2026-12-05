@@ -22,7 +22,7 @@ internal enum HandledBy
     MchoseG7,
     ZeroRainy,
     OriginalGpw,
-    /// <summary>VGN 蜻蜓 F1 MOBA（3554:F503），见 VgnF1Protocol。</summary>
+    /// <summary>VGN 蜻蜓 F1 系列（3554:F503），见 VgnF1Protocol。</summary>
     VgnF1,
     /// <summary>狼蛛 AULA F75（3554:FA09），见 F75Protocol。</summary>
     AulaF75,

@@ -7,7 +7,7 @@ internal static class VgnF1DpiRegression
         int checks = 0;
         void Check(bool condition, string message)
         {
-            if (!condition) throw new InvalidOperationException("VGN F1 MOBA DPI: " + message);
+            if (!condition) throw new InvalidOperationException("VGN F1 DPI: " + message);
             checks++;
         }
 
@@ -22,7 +22,9 @@ internal static class VgnF1DpiRegression
         Check(selection.AsSpan(0, 8).SequenceEqual(new byte[] { 8, 7, 0, 0, 4, 2, 2, 0x53 }) && selection[16] == 0xEB &&
             selection.AsSpan(8, 8).IndexOfAnyExcept((byte)0) < 0, "official two-byte EEPROM record and both checksum layers");
         Check(VgnF1Protocol.Read(link, true, new(state!, 2)).Dpi is { Index: 2 } && link.Writes == 1, "no-op selection");
-        Check(VgnF1Protocol.Read(new Link { Mid = 3 }, true).Dpi == null, "wrong paired model");
+        var unknown = new Link { Mid = 7 };
+        Check(VgnF1Protocol.Read(unknown, true) is { Model: null, Dpi: null } && unknown.DpiRequests == 0,
+            "unknown paired mouse on the same receiver is not treated as an F1");
         var replaced = new Link { Address = 9 };
         Check(VgnF1Protocol.Read(replaced, true, new(state!, 0)).Dpi == null && replaced.Writes == 0, "stale paired address");
         Check(VgnF1Protocol.Read(new Link { BadChecksum = true }, true).Dpi == null, "bad outer checksum");
@@ -34,6 +36,25 @@ internal static class VgnF1DpiRegression
         Check(VgnF1Protocol.Read(new Link { IgnoreWrite = true }, true, new(state!, 2)).Dpi == null, "unchanged stage");
         Check(VgnF1Protocol.Read(new Link { ChangeTable = true }, true, new(state!, 2)).Dpi == null, "changed stage table after write");
         Check(VgnF1Protocol.Read(new Link { ChangedPairing = true }, true, new(state!, 2)).Dpi == null, "pairing changed after write");
+        foreach (var (mid, model) in new (byte, string)[]
+        {
+            (1, "VGN F1 Pro"), (2, "VGN F1 Pro"), (23, "VGN F1 Pro"), (24, "VGN F1 Pro"),
+            (3, "VGN F1 Pro Max"), (4, "VGN F1 Pro Max"), (25, "VGN F1 Pro Max"), (26, "VGN F1 Pro Max"),
+            (19, "VGN F1 S"), (20, "VGN F1 S"), (21, "VGN F1 S"), (22, "VGN F1 S")
+        })
+        {
+            var paired = new Link { Mid = mid };
+            var before = VgnF1Protocol.Read(paired, true);
+            Check(before.Model == model && before.Dpi is { Index: 1 }, "F1 model and active stage from the live paired MID");
+            Check(VgnF1Protocol.Read(paired, true, new(before.Dpi!, 0)).Dpi is { Index: 0 } && paired.Writes == 1,
+                "F1 model writes only the selected stage and confirms the result");
+            var swapped = new Link { Mid = 5 };
+            Check(VgnF1Protocol.Read(swapped, true, new(before.Dpi!, 0)).Dpi == null && swapped.Writes == 0,
+                "F1 variant cannot apply its pending stage to another model on the same receiver");
+            paired.Stage = 2;
+            Check(VgnF1Protocol.Read(paired, true, new(before.Dpi!, 0)).Dpi == null && paired.Writes == 1,
+                "F1 stops when the physical DPI button changed the stage before a pending write");
+        }
         var noDpi = new Link();
         Check(VgnF1Protocol.Read(noDpi).Level == 70 && noDpi.DpiRequests == 0, "battery-only calls do not send DPI commands");
         return checks;

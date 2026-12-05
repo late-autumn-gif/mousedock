@@ -96,6 +96,7 @@ internal static class VgnF1Dpi
             !change.Expected.Values.SequenceEqual(before.State.Values) || change.Index < 0 || change.Index >= before.State.Count)
             return null;
         if (change.Index == before.State.Index) return before.State;
+        if (change.Expected.Index != before.State.Index) return null;
         exchange(Request(WriteSetting, CurrentStage, 2, (byte)change.Index));
         var after = ReadTable();
         return after != null && after.State.Index == change.Index && after.State.Profile == before.State.Profile &&

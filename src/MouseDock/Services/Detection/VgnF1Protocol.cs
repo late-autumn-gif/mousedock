@@ -5,7 +5,7 @@ using System.Security.Cryptography;
 namespace MouseDock.Services.Detection;
 
 /// <summary>
-/// VGN 蜻蜓 F1 MOBA（3554:F503，产品串 "VGN Mouse 2.4G Receiver"）。
+/// VGN 蜻蜓 F1 系列（3554:F503，产品串 "VGN Mouse 2.4G Receiver"）。
 ///
 /// 协议来源：用户提供的 1.1.1+bac923f 构建里 <c>VgnF1Protocol</c> 的反编译结果，
 /// 该构建已在真机上跑通这款鼠标的电量。DPI 另按 VGN HUB 网页驱动核对。
@@ -33,6 +33,15 @@ internal static class VgnF1Protocol
 
     /// <summary>身份应答里 [10],[11] 拼出的 CID/MID；这三个值才确认是 MOBA。</summary>
     internal static bool IsMobaIdentity(string identity) => identity is "2,5" or "2,6" or "2,33";
+
+    // 同一接收器可配对不同鼠标。型号取自 VGN HUB 的 F1 MID 表。
+    internal static string ModelForIdentity(string identity) => identity switch
+    {
+        "2,1" or "2,2" or "2,23" or "2,24" => "VGN F1 Pro",
+        "2,3" or "2,4" or "2,25" or "2,26" => "VGN F1 Pro Max",
+        "2,19" or "2,20" or "2,21" or "2,22" => "VGN F1 S",
+        _ => IsMobaIdentity(identity) ? Model : null
+    };
 
     private static byte[] Command(byte command)
     {
@@ -113,7 +122,7 @@ internal static class VgnF1Protocol
             if (hello != null && hello[5] == 8 && hello[12] <= 5)
             {
                 identity = hello[10] + "," + hello[11];
-                if (IsMobaIdentity(identity)) model = Model;
+                model = ModelForIdentity(identity);
             }
             byte[] online = Exchange(link, Command(3), deadline, 800);
             if (online == null || online[6] != 1)
@@ -130,7 +139,7 @@ internal static class VgnF1Protocol
             var reading = new ReferenceBatteryProtocol.Reading(battery[6], charging, true,
                 charging ? ReferenceBatteryProtocol.State.Charging : ReferenceBatteryProtocol.State.Online,
                 diagnostic, model, identity);
-            if (!readDpi || model != Model || (change != null && change.Expected.Protocol != MouseDpiProtocol.VgnF1Moba)) return reading;
+            if (!readDpi || model == null || (change != null && change.Expected.Protocol != MouseDpiProtocol.VgnF1Moba)) return reading;
 
             try
             {

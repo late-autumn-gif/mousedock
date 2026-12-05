@@ -8,7 +8,7 @@ namespace MouseDock.Services.Detection;
 public static partial class HidDiscovery
 {
     /// <summary>
-    /// VGN 蜻蜓 F1 MOBA（3554:F503）。为电量与 DPI 选出同一实例内唯一的 FF02/0002 17/17 接口。
+    /// VGN 蜻蜓 F1 系列（3554:F503）。为电量与 DPI 选出同一实例内唯一的 FF02/0002 17/17 接口。
     /// </summary>
     internal static void QueryVgnF1(Dictionary<string, Bucket> buckets,
         List<VendorCollectionInfo> collections, bool safeMode, DevicePreferences preferences,
@@ -57,8 +57,8 @@ public static partial class HidDiscovery
             if (result != null && result.Level is >= 0 and <= 100 &&
                 result.Status is ReferenceBatteryProtocol.State.Online or ReferenceBatteryProtocol.State.Charging)
             {
-                if (result.Model == VgnF1Protocol.Model && VgnF1Protocol.IsMobaIdentity(result.Identity))
-                    b.VgnF1Model = result.Model;
+                var model = VgnF1Protocol.ModelForIdentity(result.Identity);
+                if (model != null && result.Model == model) b.VgnF1Model = model;
                 b.Battery = result.Level;
                 b.Charging = result.ChargingKnown && result.Charging;
                 b.BatterySource = result.Diagnostic;
