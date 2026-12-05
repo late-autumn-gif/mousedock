@@ -30,6 +30,8 @@ ZIP 保存在用户所选位置。实例编号仅在报告内有效。报告保�
 
 ## 离线重放
 
+IO Aurora 的 `3554:FB08` 和 `3554:FB09` 回放分别校验产品名、专用 HID 集合、同一设备上的两次 `08 04` 查询及 800 毫秒应答期限。导出保留响应头、百分比、电源状态和脱敏后的校验和。当前使用实时 Input，应答来自 Feature 的固件需要另行验证其读数是否随本次查询更新。[实机记录](https://github.com/HeyOkay/HaloBattery/issues/493) · [公开协议](https://github.com/HeyOkay/HaloBattery/blob/main/providers/io_aurora.py)
+
 Logitech ASTRO A50 X 的 `046D:0B0B` 沿用 `06` 电量命令。回放需要 A50 X 对应的物理基座、HID 描述符及该型号的两个查询阶段，避免将另一款基座的报告复算成 A50 X。[实机接口记录](https://github.com/ferloom/Wireless-Device-Battery-Monitor/issues/105) · [协议实现](https://github.com/symNistaken/TaskbarVitals/blob/main/src/drivers/astro.cpp#L1116-L1184)
 
 Logitech ASTRO A50 Gen 5 的 `046D:0B1C` 报告保留同一基座的 MI_08 `FF32:0074` 描述符与两次 `02 0C 03 00 06 0C` 电量查询。回放验证请求、响应长度及 1 秒期限，取第二份回复中的百分比与在座/充电标志。导出遮蔽其他响应字段。[协议字段](https://github.com/Sapd/HeadsetControl/blob/master/lib/devices/logitech_astro_a50.hpp) · [公开硬件验证](https://github.com/ferloom/Wireless-Device-Battery-Monitor/pull/174)

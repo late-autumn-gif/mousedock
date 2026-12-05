@@ -37,6 +37,14 @@ internal static partial class ExtraDeviceRoutes
             return new(DeviceKind.Mouse, HyperXPulsefireSagaProProtocol.Family, "2.4G")
             { Query = HyperXPulsefireSagaProProtocol.ReadDevice, LiveSampleName = HyperXPulsefireSagaProProtocol.Model };
 
+        if (IoAuroraProtocol.IsDevice(vid, pid, product))
+        {
+            bool wired = pid == IoAuroraProtocol.WiredPid;
+            return new(DeviceKind.Mouse, wired ? IoAuroraProtocol.WiredFamily : IoAuroraProtocol.ReceiverFamily,
+                wired ? "USB" : "2.4G")
+            { Query = IoAuroraProtocol.ReadDevice, LiveSampleName = IoAuroraProtocol.Model };
+        }
+
         // Existing validated instance readers keep ownership of their devices.
         if (VendorProtocol.ReportedReceiverRoute(vid, pid, product) != null ||
             VgnF1Protocol.IsCandidate(vid, pid, product) || F75Protocol.IsCandidate(vid, pid, product) ||

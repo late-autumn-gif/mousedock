@@ -1,5 +1,7 @@
 # 测试
 
+2026-12-05 IO Aurora 双通道。Release 构建 0 警告、0 错误。40,183 条离线协议与集成断言通过，新增 15 条，覆盖产品串与通道交叉拒绝、跨实例隔离、充电/满充/未知状态、边界电量、查询回显、校验、超时、安全模式和脱敏回放。反馈报告 43 项通过。全量桌面检查通过 211/218。单项复跑时，耳机卡片加载与音频切换、任务栏玻璃层检查通过，五项菜单/设置指针与任务栏透明合成检查仍未通过。Release 安全模式扫描退出码 0，生成 HID 和蓝牙报告。本机未枚举到 IO Aurora 和两款 ASTRO 目标设备，实际收发和休眠唤醒仍待实机核对。IO Aurora 的 Feature 快照需另行验证查询与响应对应关系。[IO Aurora 公开硬件记录](https://github.com/HeyOkay/HaloBattery/issues/493)
+
 2026-12-05 Logitech ASTRO A50 X USB 基座。Release 构建 0 警告、0 错误。40,168 条离线协议与集成断言通过，新增 11 条，覆盖两个 ASTRO 型号和基座实例的隔离、禁用查询、零值、充电、界面型号和回放交叉拒绝。反馈报告 43 项通过。桌面首跑 214/218，复跑 217/218，其中任务栏透明合成检查未通过，单项复跑仍读到 0 个绘制像素。本机未枚举到 `046D:0B0B`，实际收发、充电切换、休眠唤醒与重插待实机核对。[A50 X 接口清单](https://github.com/ferloom/Wireless-Device-Battery-Monitor/issues/105) · [公开协议实现](https://github.com/symNistaken/TaskbarVitals/blob/main/src/drivers/astro.cpp#L1116-L1184)
 
 2026-12-05 Logitech ASTRO A50 Gen 5 USB 基座。Release 构建 0 警告、0 错误。40,157 条离线协议与集成断言通过，新增 19 条，覆盖两种响应句柄、在座/充电标志、未在座时的零值、回显、跨基座隔离、超时、安全模式和脱敏回放。响应按公开的实机字段构造。反馈报告 43 项通过，桌面回归 218/218、0 跳过。本机未枚举到 `046D:0B1C`，实际收发、休眠唤醒、重插和充电切换待 MouseDock 实机核对。[公开硬件验证](https://github.com/ferloom/Wireless-Device-Battery-Monitor/pull/174)

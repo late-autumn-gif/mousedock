@@ -119,7 +119,8 @@ internal static partial class BatteryReplay
             bool HasConfirmedNotCharging(string receiver) => queries.Any(query =>
                 query.Receiver == receiver && query.ObservedPercent.HasValue && (query.Protocol switch
                 {
-                    HyperXPulsefireSagaProProtocol.Reader => Replay(query, includedCollections).Charging == false,
+                    HyperXPulsefireSagaProProtocol.Reader or IoAuroraProtocol.ReceiverReader or IoAuroraProtocol.WiredReader =>
+                        Replay(query, includedCollections).Charging == false,
                     "Sc580Receiver" or "Neon75Feature" or "Zg4" or "ExtraKeyboard:MchoseBy" or KeyboardExpansionK87By.Reader or
                         KeyboardExpansionNotifications.RapooV700Reader or CompxPairedMouseProtocol.AtkReader or MsiWirelessMouseProtocol.Gm31Reader or
                         "ExtraMouse:vxe-r1se-plus" or "ExtraMouse:RapooVt3Max" or "ExtraMouse:mchose-g3a" or "ExtraMouse:rapoo-vt7" or
@@ -344,6 +345,8 @@ internal static partial class BatteryReplay
         if (MsiWirelessMouseProtocol.FindReader(query.Protocol) is { } msi) return ReplayMsiWirelessMouse(query, collections, msi);
         if (query.Protocol == BeitongKp70Protocol.Reader) return ReplayBeitongKp70(query, collections);
         if (query.Protocol == HyperXPulsefireSagaProProtocol.Reader) return ReplayHyperXPulsefireSagaPro(query, collections);
+        if (query.Protocol is IoAuroraProtocol.ReceiverReader or IoAuroraProtocol.WiredReader)
+            return ReplayIoAurora(query, collections);
         if (CompxPairedMouseProtocol.FindReader(query.Protocol) is { } paired) return ReplayCompxPairedMouse(query, collections, paired);
         if (query.Protocol == ScyroxLegacyProtocol.Reader) return ReplayScyroxLegacy(query,collections);
         if (query.Protocol is "ExtraMouse:mchose-g3a" or "ExtraMouse:rapoo-vt7")
