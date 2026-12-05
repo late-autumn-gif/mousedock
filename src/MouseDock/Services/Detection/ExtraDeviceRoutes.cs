@@ -33,6 +33,10 @@ internal static partial class ExtraDeviceRoutes
             return new(DeviceKind.Mouse, MsiGm31Protocol.Family, "2.4G")
             { Query = MsiGm31Protocol.ReadDevice, LiveSampleName = MsiGm31Protocol.Model };
 
+        if (HyperXPulsefireSagaProProtocol.IsReceiver(vid, pid))
+            return new(DeviceKind.Mouse, HyperXPulsefireSagaProProtocol.Family, "2.4G")
+            { Query = HyperXPulsefireSagaProProtocol.ReadDevice, LiveSampleName = HyperXPulsefireSagaProProtocol.Model };
+
         // Existing validated instance readers keep ownership of their devices.
         if (VendorProtocol.ReportedReceiverRoute(vid, pid, product) != null ||
             VgnF1Protocol.IsCandidate(vid, pid, product) || F75Protocol.IsCandidate(vid, pid, product) ||

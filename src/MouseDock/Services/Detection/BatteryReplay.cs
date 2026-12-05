@@ -115,18 +115,27 @@ internal static partial class BatteryReplay
         internal Capture Finish(IEnumerable<string> selectedIds)
         {
             var selected = selectedIds?.Where(receivers.ContainsKey).Select(id => receivers[id]).ToHashSet();
+            var includedCollections = collections.Where(c => selected == null || selected.Contains(c.Receiver)).ToArray();
+            bool HasConfirmedNotCharging(string receiver) => queries.Any(query =>
+                query.Receiver == receiver && query.ObservedPercent.HasValue && (query.Protocol switch
+                {
+                    HyperXPulsefireSagaProProtocol.Reader => Replay(query, includedCollections).Charging == false,
+                    "Sc580Receiver" or "Neon75Feature" or "Zg4" or "ExtraKeyboard:MchoseBy" or KeyboardExpansionK87By.Reader or
+                        KeyboardExpansionNotifications.RapooV700Reader or CompxPairedMouseProtocol.AtkReader or MsiGm31Protocol.Reader or
+                        "ExtraMouse:vxe-r1se-plus" or "ExtraMouse:RapooVt3Max" or "ExtraMouse:mchose-g3a" or "ExtraMouse:rapoo-vt7" or
+                        ScyroxLegacyProtocol.Reader or VendorProtocol.A7UltraRoute or VendorProtocol.MonsGeekRoute => true,
+                    _ => false
+                }));
             return new(1, typeof(BatteryReplay).Assembly.GetName().Version.ToString(),
                 typeof(BatteryReplay).Module.ModuleVersionId, Environment.OSVersion.Version.ToString(), ScanError,
                 started, DateTimeOffset.UtcNow,
-                collections.Where(c => selected == null || selected.Contains(c.Receiver)).ToArray(),
+                includedCollections,
                 queries.Where(q => selected == null || selected.Contains(q.Receiver)).ToArray(),
                 Detected.Where(device => receivers.TryGetValue(device.Id, out string label) &&
                         (selected == null || selected.Contains(label)))
                     .Select(device => new Observation(receivers[device.Id], SafeLabel(device.ConfirmedModel), device.Transport,
                         device.Level is >= 0 and <= 100 ? device.Level : null, device.IsStale,
-                        device.Connected, device.IsStale || (!device.Charging &&
-                            !queries.Any(q => q.Receiver == receivers[device.Id] &&
-                                (q.Protocol is "Sc580Receiver" or "Neon75Feature" or "Zg4" or "ExtraKeyboard:MchoseBy" or KeyboardExpansionK87By.Reader or KeyboardExpansionNotifications.RapooV700Reader or CompxPairedMouseProtocol.AtkReader or MsiGm31Protocol.Reader or "ExtraMouse:vxe-r1se-plus" or "ExtraMouse:RapooVt3Max" or "ExtraMouse:mchose-g3a" or "ExtraMouse:rapoo-vt7" or ScyroxLegacyProtocol.Reader or VendorProtocol.A7UltraRoute or VendorProtocol.MonsGeekRoute) && q.ObservedPercent.HasValue))
+                        device.Connected, device.IsStale || (!device.Charging && !HasConfirmedNotCharging(receivers[device.Id]))
                             ? null : device.Charging, device.ChargeFull && !device.IsStale ? true : null,
                         device.HandledBy.ToString(), device.ReceiverDiscovered, device.PeripheralConfirmed, SafeLabel(device.RawName),
                         SafeLabel(device.Name), device.Level >= 0 ? (device.IsStale ? "cached" : device.IsBatteryEstimated ? "estimated" : "reader") :
@@ -332,6 +341,7 @@ internal static partial class BatteryReplay
         if (query.Protocol == FnaticBoltProtocol.Reader) return ReplayFnaticBolt(query, collections);
         if (query.Protocol == MsiGm31Protocol.Reader) return ReplayMsiGm31(query, collections);
         if (query.Protocol == BeitongKp70Protocol.Reader) return ReplayBeitongKp70(query, collections);
+        if (query.Protocol == HyperXPulsefireSagaProProtocol.Reader) return ReplayHyperXPulsefireSagaPro(query, collections);
         if (CompxPairedMouseProtocol.FindReader(query.Protocol) is { } paired) return ReplayCompxPairedMouse(query, collections, paired);
         if (query.Protocol == ScyroxLegacyProtocol.Reader) return ReplayScyroxLegacy(query,collections);
         if (query.Protocol is "ExtraMouse:mchose-g3a" or "ExtraMouse:rapoo-vt7")

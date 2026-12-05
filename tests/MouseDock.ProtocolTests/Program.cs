@@ -440,6 +440,7 @@ assertions += SonyInzoneH9IiRegression.Run();
 assertions += FnaticBoltRegression.Run();
 assertions += MsiGm31Regression.Run();
 assertions += BeitongKp70Regression.Run();
+assertions += HyperXPulsefireSagaProRegression.Run();
 assertions += ZeroRainyRegression.Run();
 assertions += AtkZeroDpiRegression.Run();
 assertions += ScyroxV12DpiRegression.Run();

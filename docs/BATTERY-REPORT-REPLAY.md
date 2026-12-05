@@ -30,6 +30,8 @@ ZIP 保存在用户所选位置。实例编号仅在报告内有效。报告保�
 
 ## 离线重放
 
+HyperX Pulsefire Saga Pro 的 `03F0:06BF` 诊断保留同一接收器上的两次 `50 02` 请求及 `51 02` 应答。脱敏应答保留命令、百分比与充电状态，温度、电压和其他字段归零。回放要求唯一有效的 HID 集合以及完整的两轮记录。[Windows 实机验证](https://github.com/ferloom/Wireless-Device-Battery-Monitor/pull/553)
+
 北通鲲鹏70 的 `20BC:5130` 诊断保留同一接收器的 MI_01/COL_01 报告布局、两次 `02 15` 查询和 800 毫秒内的应答。导出只保留报文头和真实百分比字段，回放从第二份有效应答复算百分比。零值和充电位需要更多实机样本。[Windows 实机记录](https://github.com/ferloom/Wireless-Device-Battery-Monitor/issues/212)
 
 MSI CLUTCH GM31 LIGHTWEIGHT WIRELESS 的 `0DB0:0D3C` 回放核对同一接收器上的两次 `0F 20` 请求及各自 1 秒内的应答。导出只保留应答帧头和电池状态字节。接收器的 HID 产品字符串可能是序列号，报告以机型接收器名称代替。[公开协议与实机样本](https://github.com/maoleng/Wireless-Device-Battery-Monitor/blob/main/src/drivers/msi.cpp#L448-L473)
