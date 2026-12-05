@@ -4,7 +4,7 @@ namespace MouseDock.Services.Detection;
 
 internal static partial class DpiProtocol
 {
-    private const int KeychronM5Min = 100, KeychronM5Max = 30000;
+    private const int KeychronM5Min = 50, KeychronM5Max = 30000;
 
     private static DpiSnapshot ReadKeychronM5Dpi(DpiProfile profile, IDpiLink link)
     {

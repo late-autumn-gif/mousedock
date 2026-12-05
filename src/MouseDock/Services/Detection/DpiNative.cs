@@ -20,6 +20,9 @@ internal sealed record DpiSignature(ushort Page, ushort Usage, int Input, int Ou
         if (profile.Family == DpiFamily.VkM3Lite)
             return usbInterface == 2 && (Page >= 0xFF00 || (Page == 1 && Usage == 0)) &&
                 Input == 33 && Output == 33 && InputIds.SetEquals([0]) && OutputIds.SetEquals([0]);
+        if (profile.Family == DpiFamily.KeychronM5)
+            return usbInterface == 4 && Page is 0xFF0A or 0xFFC1 && Usage == 1 && Input == 64 && Output == 64 &&
+                InputIds.IsSupersetOf([0xB4, 0xB6]) && OutputIds.IsSupersetOf([0xB3, 0xB5]);
         if(Page!=profile.Page||Usage!=profile.Usage)return false;
         return profile.Family switch
         {
@@ -31,8 +34,6 @@ internal sealed record DpiSignature(ushort Page, ushort Usage, int Input, int Ou
             DpiFamily.AulaSc580 => Input == 33 && Output == 33 && InputIds.SetEquals([0]) && OutputIds.SetEquals([0]),
             DpiFamily.LogitechG304 => Input == 20 && Output == 20 && Feature == 0 &&
                 InputIds.SetEquals([0x11]) && OutputIds.SetEquals([0x11]),
-            DpiFamily.KeychronM5 => usbInterface == 4 && Input == 64 && Output == 64 &&
-                InputIds.IsSupersetOf([0xB4, 0xB6]) && OutputIds.IsSupersetOf([0xB3, 0xB5]),
             DpiFamily.VgnF2 => Input == 17 && Output == 17 && Feature == 0 &&
                 InputIds.SetEquals([8]) && OutputIds.SetEquals([8]),
             // 雷蛇：系统鼠标集合（UsagePage 1 / Usage 2）上 Feature 91 字节、Input 9 字节、无 Output。

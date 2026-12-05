@@ -1337,23 +1337,23 @@ Xlite V3、X2 V2、X2H 和 X2A 的 USB 直连身份分别为 `3710:1401` 至 `37
 | Razer Death Adder V2XHyper Speed 0x1532:0x009C | 接收器 | 该行仅列 DPI | 待核对 |
 | Razer Viper Mini SEWired 0x1532:0x009E | 接收器 | 该行仅列 DPI | 待核对 |
 | Razer Viper Mini SEWireless 0x1532:0x009F | 接收器 | 该行仅列 DPI | 待核对 |
-| Razer Viper V2Pro Wired 0x1532:0x00A5 | 有线直连 | 该行仅列 DPI | 待核对 |
-| Razer Viper V2Pro Wireless 0x1532:0x00A6 | 接收器 | 该行仅列 DPI | 待核对 |
-| Razer Naga V2Pro Wired 0x1532:0x00A7 | 有线直连 | 该行仅列 DPI | 待核对 |
-| Razer Naga V2Pro Wireless 0x1532:0x00A8 | 接收器 | 该行仅列 DPI | 待核对 |
+| Razer Viper V2 Pro 0x1532:0x00A5 | 有线直连 | 该行仅列 DPI | 当前 DPI 读写及回读离线通过，待实机 |
+| Razer Viper V2 Pro 0x1532:0x00A6 | 原装接收器 | 该行仅列 DPI | 当前 DPI 读写及回读离线通过，待实机 |
+| Razer Naga V2 Pro 0x1532:0x00A7 | 有线直连 | 该行仅列 DPI | 当前 DPI 读写及回读离线通过，待实机 |
+| Razer Naga V2 Pro 0x1532:0x00A8 | 原装接收器 | 该行仅列 DPI | 当前 DPI 读写及回读离线通过，待实机 |
 | Razer Basilisk V3Pro Wired 0x1532:0x00AA | 有线直连 | 该行仅列 DPI | 待核对 |
 | Razer Basilisk V3Pro Wireless 0x1532:0x00AB | 接收器 | 该行仅列 DPI | 待核对 |
 | Razer Cobra Pro Wired 0x1532:0x00AF | 有线直连 | 该行仅列 DPI | 待核对 |
 | Razer Cobra Pro Wireless 0x1532:0x00B0 | 接收器 | 该行仅列 DPI | 待核对 |
 | Razer Naga V2Hyper Speed Receiver 0x1532:0x00B4 | 接收器 | 该行仅列 DPI | 待核对 |
-| Razer Death Adder V3Pro Wired 0x1532:0x00B6 | 有线直连 | 该行仅列 DPI | 待核对 |
-| Razer Death Adder V3Pro Wireless 0x1532:0x00B7 | 接收器 | 该行仅列 DPI | 待核对 |
-| Razer Viper V3Hyper Speed 0x1532:0x00B8 | 接收器 | 该行仅列 DPI | 待核对 |
+| Razer DeathAdder V3 Pro 0x1532:0x00B6 | 有线直连 | 该行仅列 DPI | 当前 DPI 读写及回读离线通过，待实机 |
+| Razer DeathAdder V3 Pro 0x1532:0x00B7 | 原装接收器 | 该行仅列 DPI | 当前 DPI 读写及回读离线通过，待实机 |
+| Razer Viper V3 HyperSpeed 0x1532:0x00B8 | 原装接收器 | 该行仅列 DPI | 当前 DPI 读写及回读离线通过，待实机 |
 | Razer Basilisk V3XHyper Speed 0x1532:0x00B9 | 接收器 | 该行仅列 DPI | 待核对 |
 | Razer Death Adder V4Pro Wired 0x1532:0x00BE | 有线直连 | 该行仅列 DPI | 待核对 |
 | Razer Death Adder V4Pro Wireless 0x1532:0x00BF | 接收器 | 该行仅列 DPI | 待核对 |
-| Razer Viper V3Pro Wired 0x1532:0x00C0 | 有线直连 | 该行仅列 DPI | 待核对 |
-| Razer Viper V3Pro Wireless 0x1532:0x00C1 | 接收器 | 该行仅列 DPI | 待核对 |
+| Razer Viper V3 Pro 0x1532:0x00C0 | 有线直连 | 该行仅列 DPI | 当前 DPI 读写及回读离线通过，待实机 |
+| Razer Viper V3 Pro 0x1532:0x00C1 | 原装接收器 | 该行仅列 DPI | 当前 DPI 读写及回读离线通过，待实机 |
 | Razer Death Adder V3Pro Wired_Alternate 0x1532:0x00C2 | 接收器 | 该行仅列 DPI | 待核对 |
 | Razer Death Adder V3Pro Wireless_Alternate 0x1532:0x00C3 | 接收器 | 该行仅列 DPI | 待核对 |
 | Razer Death Adder V3Hyper Speed Wired 0x1532:0x00C4 | 有线直连 | 该行仅列 DPI | 待核对 |
@@ -1436,7 +1436,7 @@ Xlite V3、X2 V2、X2H 和 X2A 的 USB 直连身份分别为 `3710:1401` 至 `37
 | 罗技 HID++ 鼠标 0x046D:0xC539 | HID++ 接口 | 该行仅列 DPI | 待核对 |
 | 罗技 HID++ 鼠标 0x046D:0xC53A | HID++ 接口 | 该行仅列 DPI | 待核对 |
 | 罗技 HID++ 鼠标 0x046D:0xC53D | HID++ 接口 | 该行仅列 DPI | 待核对 |
-| 罗技 HID++ 鼠标 0x046D:0xC53F | HID++ 接口 | 该行仅列 DPI | 待核对 |
+| 罗技 G304／G305 0x046D:0xC53F | 原装接收器，实时 WPID 4074 | 该行仅列 DPI | 当前 DPI 读取、主机模式下修改和回读离线通过，待实机 |
 | 罗技 HID++ 鼠标 0x046D:0xC541 | HID++ 接口 | 该行仅列 DPI | 待核对 |
 | 罗技 HID++ 鼠标 0x046D:0xC543 | HID++ 接口 | 该行仅列 DPI | 待核对 |
 | 罗技 HID++ 鼠标 0x046D:0xC545 | HID++ 接口 | 该行仅列 DPI | 待核对 |
@@ -1512,8 +1512,8 @@ Xlite V3、X2 V2、X2H 和 X2A 的 USB 直连身份分别为 `3710:1401` 至 `37
 | ATK Dragonfly F1 MOBA 配对身份 2,6 | 经相应协议接口 | 该行仅列 DPI | 待核对 |
 | ATK Dragonfly F1 MOBA 配对身份 2,33 | 经相应协议接口 | 该行仅列 DPI | 待核对 |
 | ATK Dragonfly F1 MOBA 配对身份 2,106 | 经相应协议接口 | 该行仅列 DPI | 待核对 |
-| ATK Dragonfly F1 PRO MAX Elden 配对身份 2,48 | 经相应协议接口 | 该行仅列 DPI | 待核对 |
-| ATK Dragonfly F1 PRO MAX JOJO 配对身份 2,52 | 经相应协议接口 | 该行仅列 DPI | 待核对 |
+| VGN F1 Pro Max Elden 配对身份 2,48 | 3554:F503 原装 1K 接收器 | 该行仅列 DPI | 读取、切档和回读离线通过，待实机 |
+| VGN F1 Pro Max JOJO 配对身份 2,52 | 3554:F503 原装 1K 接收器 | 该行仅列 DPI | 读取、切档和回读离线通过，待实机 |
 | ATK Dragonfly F1S 配对身份 2,19 | 经相应协议接口 | 该行仅列 DPI | 待核对 |
 | ATK Dragonfly Dragonfly F1S 配对身份 2,20 | 经相应协议接口 | 该行仅列 DPI | 待核对 |
 | VXE R1 PRO 配对身份 2,7 | 经相应协议接口 | 该行仅列 DPI | 待核对 |
@@ -1833,7 +1833,6 @@ Xlite V3、X2 V2、X2H 和 X2A 的 USB 直连身份分别为 `3710:1401` 至 `37
 | RK R87s / FA70接收器候选 0x25A7:0xFA70 | 未启用读取 | 待研究 | 未开放 |
 | iKF V11 MAX / Report02接收器 0x0D8C:0x0334 | 未启用读取 | 待研究 | 未开放 |
 | 漫步者 W820NB经典版 / 蓝牙 | 未启用读取 | 待研究 | 未开放 |
-| 雷蛇毒蝰 V2 Pro / 接收器DPI诊断 0x1532:0x00A6 | 未启用读取 | 待研究 | 未开放 |
 | 前行者 VX01 耳机 / FD32布局（原反馈误写V10） 0x0D8C:0x0334 | 未启用读取 | 待研究 | 未开放 |
 | 蝙蝠骑士 BK75 / 反馈接口待核对 | 未启用读取 | 待研究 | 未开放 |
 

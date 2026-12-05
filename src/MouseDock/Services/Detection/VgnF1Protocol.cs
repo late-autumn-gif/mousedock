@@ -39,6 +39,8 @@ internal static class VgnF1Protocol
     {
         "2,1" or "2,2" or "2,23" or "2,24" => "VGN F1 Pro",
         "2,3" or "2,4" or "2,25" or "2,26" => "VGN F1 Pro Max",
+        "2,48" => "VGN F1 Pro Max Elden",
+        "2,52" => "VGN F1 Pro Max JOJO",
         "2,19" or "2,20" or "2,21" or "2,22" => "VGN F1 S",
         _ => IsMobaIdentity(identity) ? Model : null
     };

@@ -40,6 +40,7 @@ internal static class VgnF1DpiRegression
         {
             (1, "VGN F1 Pro"), (2, "VGN F1 Pro"), (23, "VGN F1 Pro"), (24, "VGN F1 Pro"),
             (3, "VGN F1 Pro Max"), (4, "VGN F1 Pro Max"), (25, "VGN F1 Pro Max"), (26, "VGN F1 Pro Max"),
+            (48, "VGN F1 Pro Max Elden"), (52, "VGN F1 Pro Max JOJO"),
             (19, "VGN F1 S"), (20, "VGN F1 S"), (21, "VGN F1 S"), (22, "VGN F1 S")
         })
         {

@@ -122,7 +122,7 @@ A7 Ultra 的官方 `main-DCRwBIvm.js` 解析器已用离线样本交叉检查，
 
 同一原装 `3554:F503` 1K 接收器可能连接不同 F1。VGN HUB `index-t0bwHwFj.js` 的 `deviceMouse` 路由匹配 `FF02/0002`，读取到 CID `2` 时用 F1 型号表解析 MID。F1 Pro 对应 `1/2/23/24`，F1 Pro Max 对应 `3/4/25/26`，F1 S 对应 `19/20/21/22`。同一实例确认在线并校验整张档位表后，可切换已有档位。回读核对活动档、配置、档值和配对地址。物理 DPI 键已经切档时，旧设置窗口的写入请求失效。
 
-仅启用上述 F1 变体和已有 MOBA 路径。独立轴时显示当前 X/Y。4K 接收器、有线通道和改写单档数值待单独核对。当前离线覆盖每个 MID 和型号切换，MouseDock 实机待验证。 [VGN HUB](https://hub.vgnlab.com/)
+同一接收器也覆盖 F1 Pro Max Elden（MID `48`，驱动图案键 `TARNISHED`）和 F1 Pro Max JOJO（MID `52`，图案键 `CUJOH`）。独立轴时显示当前 X/Y。4K 接收器、有线通道和改写单档数值待单独核对。当前离线覆盖每个 MID 和型号切换，MouseDock 实机待验证。 [VGN HUB](https://hub.vgnlab.com/)
 
 ### VGN 蜻蜓 F2 Pro Max
 
@@ -144,7 +144,7 @@ A7 Ultra 的官方 `main-DCRwBIvm.js` 解析器已用离线样本交叉检查，
 
 ## Keychron M5 8K 有线
 
-`3434:D048` 限定同一物理实例的唯一 MI04 `FF0A/0001` 集合、最大双向报告长度 64、Output `B3/B5` 及 Input `B4/B6`。打开 DPI 窗口时发送 21 字节 `B5/02` 查询型号、版本和 USB 模式，通过 64 字节 `B3/06` 取得当前配置，按有线索引读取小端档值。固件声明独立轴时，用只读 `B3/49` 读取 X/Y 值。固件未应答、活动索引无效或 DPI 超出官方的 100–30000 范围时，查询失败。
+`3434:D048` 限定同一物理实例的唯一 MI04 集合，Usage 为 1，Usage Page 为 `FF0A` 或 `FFC1`，最大双向报告长度 64，且同时声明 Output `B3/B5` 和 Input `B4/B6`。打开 DPI 窗口时发送 21 字节 `B5/02` 查询型号、版本和 USB 模式，通过 64 字节 `B3/06` 取得当前配置，按有线索引读取小端档值。固件声明独立轴时，用只读 `B3/49` 读取 X/Y 值。固件未应答、活动索引无效或 DPI 超出 Launcher 针对该 PID 声明的 50–30000 范围时，查询失败。 [Keychron M5 8K 的 Launcher 型号清单](https://launcher.keychron.com/static/device/875876424/json/v3.json)
 
 字节布局取自 Keychron Launcher 的 `main.feac53d244a9d2a4.js`，SHA-256 `B3C701C200F531249045FB75E0587490AEE555A8C80F6066854FF4549EC10BC8`。离线测试使用 InputScout 的状态帧前缀和合成身份及独立轴回包。有线 Windows HID 描述符及 `B5/02` 的实际应答仍待实机确认。Ultra-Link `3434:D028` 已有 Windows 同集合读取电量和 `B5/03` 配对槽的记录，仍需验证多槽状态下 `B3/06`、`B3/49` 对应的是哪一只鼠标。档位写入、1K 和蓝牙待单独验证。 [Keychron Launcher](https://launcher.keychron.com/) · [官方 M5 规格](https://www.keychron.com/products/keychron-m5-wireless-ergonomic-mouse) · [InputScout 样本](https://github.com/SPDG/inputscout/blob/main/internal/keychron/protocol_test.go) · [Windows 接收器记录](https://github.com/zerobeyondlogic/vgn-battery#验证范围)
 

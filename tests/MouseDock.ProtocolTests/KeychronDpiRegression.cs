@@ -18,7 +18,8 @@ internal static class KeychronDpiRegression
             new HashSet<byte>(), new Dictionary<byte, int>());
         Check(DpiProfiles.Native(0x3434, 0xD028) == null && DpiProfiles.Native(0x3434, 0xD049) == null,
             "receiver and other mouse are excluded");
-        Check(signature.Main(profile, 4) && !signature.Main(profile, 3) &&
+        Check(signature.Main(profile, 4) && (signature with { Page = 0xFFC1 }).Main(profile, 4) &&
+            !(signature with { Page = 0xFF00 }).Main(profile, 4) && !signature.Main(profile, 3) &&
             !(signature with { Output = 63 }).Main(profile, 4) &&
             !(signature with { InputIds = new HashSet<byte> { 0xB4 } }).Main(profile, 4),
             "exact USB vendor interface and reports");
@@ -37,12 +38,12 @@ internal static class KeychronDpiRegression
 
         link = new();
         link.Identity[14] = 1;
-        Check(Read().Current == new DpiStage(100, 30000) &&
+        Check(Read().Current == new DpiStage(50, 30000) &&
             link.Commands.SequenceEqual(new byte[] { 2, 6, 0x49 }), "separate X/Y with v6 capability and boundary values");
         link.Identity[2] = 5;
         link.Identity[14] = 0;
         link.Basic[61] = 1;
-        Check(Read().Current == new DpiStage(100, 30000), "legacy separate axis capability");
+        Check(Read().Current == new DpiStage(50, 30000), "legacy separate axis capability");
 
         void Reject(Action mutate, string message, Type exception)
         {
@@ -76,7 +77,7 @@ internal static class KeychronDpiRegression
             Convert.FromHexString("B6020600343448D0000000").CopyTo(Identity, 0);
             // InputScout test prefix, padded to simulate Windows. Other packets are synthetic.
             Convert.FromHexString("B40600020202900120034006800C88131505040A91").CopyTo(Basic, 0);
-            Convert.FromHexString("B449100000026400").CopyTo(Separate, 0);
+            Convert.FromHexString("B449100000023200").CopyTo(Separate, 0);
             Separate[24] = 0x30;
             Separate[25] = 0x75;
         }
