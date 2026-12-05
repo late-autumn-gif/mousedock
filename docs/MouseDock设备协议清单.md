@@ -1335,6 +1335,8 @@ Xlite V3、X2 V2、X2H 和 X2A 的 USB 直连身份分别为 `3710:1401` 至 `37
 | Razer Orochi V2Receiver 0x1532:0x0094 | 接收器 | 该行仅列 DPI | 待核对 |
 | Razer Pro Click Mini Receiver 0x1532:0x009A | 接收器 | 该行仅列 DPI | 待核对 |
 | Razer Death Adder V2XHyper Speed 0x1532:0x009C | 接收器 | 该行仅列 DPI | 待核对 |
+| Razer Viper Mini 0x1532:0x008A | 有线直连 | 不适用 | 当前 DPI 读写及回读离线通过，待实机 |
+| Razer Cobra 0x1532:0x00A3 | 有线直连 | 不适用 | 当前 DPI 读写及回读离线通过，待实机 |
 | Razer Viper Mini SEWired 0x1532:0x009E | 接收器 | 该行仅列 DPI | 待核对 |
 | Razer Viper Mini SEWireless 0x1532:0x009F | 接收器 | 该行仅列 DPI | 待核对 |
 | Razer Viper V2 Pro 0x1532:0x00A5 | 有线直连 | 该行仅列 DPI | 当前 DPI 读写及回读离线通过，待实机 |

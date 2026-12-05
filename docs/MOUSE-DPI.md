@@ -32,6 +32,10 @@
 
 Windows 侧使用同一物理实例唯一的 `MI_00`、`0001/0002` 鼠标集合，Feature 91 报告 ID 0。安全模式下停用。通用 HyperPolling 接收器及 Mouse Dock Pro 底座的配对型号需单独确认。档位表写入和本应用的 Windows 实机测试待验证。 [OpenMouse 雷蛇硬件记录](https://github.com/OpenMouse-Project/mouse-protocol/blob/main/docs/razer-testing.md) · [逐产品协议参数](https://github.com/OpenMouse-Project/mouse-protocol/blob/main/src/razer/devices.ts)
 
+### 雷蛇 Viper Mini 与 Cobra
+
+Viper Mini `1532:008A` 与 Cobra `1532:00A3` 都走有线 `MI_00` 的 `0001/0002` 鼠标集合，使用带报告 ID 共 91 字节的 Feature 报文。DPI 命令的事务号为 `FF`，读取 `04/85` 传 `00`，设置 `04/05` 传 `01`。MouseDock 提供 100–8500 DPI、50 DPI 步进，设置前复核当前值，设置后回读两轴。OpenMouse 已在两款鼠标上验证协议。MouseDock 使用合成链路通过回归，实际 Windows 描述符和读写待实机。 [公开实机记录](https://github.com/OpenMouse-Project/mouse-protocol/blob/main/docs/razer-testing.md#viper-mini-verified-on-hardware) · [Razer Cobra 规格](https://www.razer.com/gaming-mice/razer-cobra?page=tech-specs)
+
 ## 瓦尔基里 VK M3 Lite 2.4G
 
 MouseDock 在确认 `249A:5C2F` 接收器背后的在线鼠标为 `M220` 后启用 DPI 设置。设置只使用同物理实例唯一的 MI_02、33 字节输入/输出、报告 ID 0 集合。打开窗口按需读取；写前再次核对身份和完整档位，写后重新读取。主面板「DPI 设置」和右键「DPI 调节」使用同一设置窗口。

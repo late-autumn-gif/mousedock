@@ -86,8 +86,27 @@ internal static class RazerDpiRegression
                 link.Query[9] == 1 && link.Writes == 1, $"只写当前 DPI 并分别回读两轴 {pid:X4}");
         }
         var v3 = DpiProfiles.Native(0x1532, 0x00C1)!;
+        foreach (ushort pid in new ushort[] { 0x008A, 0x00A3 })
+        {
+            var wired = DpiProfiles.Native(0x1532, pid)!;
+            var ids = new HashSet<byte>();
+            var signature = new DpiSignature(1, 2, 9, 0, 91, ids, ids, ids, new Dictionary<byte, int>());
+            Check(wired.Wired && signature.Main(wired, 0) && !signature.Main(wired, 1) &&
+                !(signature with { Usage = 6 }).Main(wired, 0), $"有线鼠标接口 {pid:X4}");
+            Check(!DeviceRoutes.IsKnown(0x1532, pid, wired.Model), $"DPI 不启用电量探测 {pid:X4}");
+            link = new Fake { CurrentOnly = true, Transaction = 0xFF, ReadStore = 0 };
+            state = DpiProtocol.Read(wired, link);
+            Check(state.Current.X == 1200 && state.Maximum == 8500 &&
+                Throws(() => DpiProtocol.Apply(wired, link, state, 0, 8550, () => { })),
+                $"读取使用不存储参数并检查范围 {pid:X4}");
+            applied = DpiProtocol.Apply(wired, link, state, 0, 8500, () => { });
+            Check(applied.Current == new DpiStage(8500, 8500) && link.Writes == 1 &&
+                link.Query[2] == 0xFF && link.Query[8] == 0x05 && link.Query[9] == 1,
+                $"使用存储区设置当前 DPI 后回读 X/Y {pid:X4}");
+        }
         Check(DpiProfiles.Native(0x1532, 0x00B3) == null && DpiProfiles.Native(0x1532, 0x00A4) == null &&
-            DpiProfiles.Native(0x1532, 0x00DF) == null, "公共 dongle、底座和未单独核验的 SE 保持关闭");
+            DpiProfiles.Native(0x1532, 0x00DF) == null && DpiProfiles.Native(0x1532, 0x009E) == null &&
+            DpiProfiles.Native(0x1532, 0x00AF) == null, "公共 dongle、底座与其他型号保持关闭");
         link = new Fake { CurrentOnly = true, KeepOldLive = true };
         state = DpiProtocol.Read(v3, link);
         Check(Throws(() => DpiProtocol.Apply(v3, link, state, 0, 3200, () => { })) &&
@@ -116,6 +135,7 @@ internal static class RazerDpiRegression
         internal int Writes;
         internal int Live = 1200;
         internal bool IgnoreWrites, Corrupt, CurrentOnly, KeepOldLive, WrongTransaction;
+        internal byte Transaction = 0x1F, ReadStore = 1;
         internal byte Active = 3;
         private readonly byte[] ids = { 1, 2, 3, 4, 5 };
         private readonly int[] values = { 400, 800, 1200, 2400, 3200 };
@@ -129,7 +149,8 @@ internal static class RazerDpiRegression
         public bool SetFeature(byte[] packet)
         {
             if (packet is not { Length: 91 } || packet[7] != 4 || packet[89] != Checksum(packet)) return false;
-            if (CurrentOnly && (packet[2] != 0x1F || packet[6] != 7 || packet[9] != 1 ||
+            if (CurrentOnly && (packet[2] != Transaction || packet[6] != 7 ||
+                packet[9] != (packet[8] == 0x85 ? ReadStore : 1) ||
                 packet[8] is not (0x05 or 0x85))) return false;
             if (IgnoreWrites && packet[8] is 0x05 or 0x06) return false;
             if (packet[8] is 0x05 or 0x06) { Writes++; Query = (byte[])packet.Clone(); }

@@ -44,6 +44,8 @@ internal static class DpiProfiles
         // 0x007A 为同款鼠标 USB 直连。
         new DpiProfile(0x1532, 0x007B, 0x0001, 0x0002, "Razer Viper Ultimate", DpiFamily.Razer),
         new DpiProfile(0x1532, 0x007A, 0x0001, 0x0002, "Razer Viper Ultimate", DpiFamily.Razer, true),
+        RazerMouse(0x008A, "Razer Viper Mini", 8500, true, transaction: 0xFF, readStore: 0),
+        RazerMouse(0x00A3, "Razer Cobra", 8500, true, transaction: 0xFF, readStore: 0),
         RazerMouse(0x00A5, "Razer Viper V2 Pro", 30000, true),
         RazerMouse(0x00A6, "Razer Viper V2 Pro", 30000, false),
         RazerMouse(0x00A7, "Razer Naga V2 Pro", 30000, true),
@@ -55,8 +57,9 @@ internal static class DpiProfiles
         RazerMouse(0x00C1, "Razer Viper V3 Pro", 35000, false)
     });
 
-    private static DpiProfile RazerMouse(ushort pid, string model, int maximum, bool wired) =>
-        new(0x1532, pid, 1, 2, model, DpiFamily.Razer, wired, RazerCurrent: new(0x1F, 1, maximum));
+    private static DpiProfile RazerMouse(ushort pid, string model, int maximum, bool wired,
+        byte transaction = 0x1F, byte readStore = 1) =>
+        new(0x1532, pid, 1, 2, model, DpiFamily.Razer, wired, RazerCurrent: new(transaction, readStore, maximum));
 
     // DB227 cMouse 1.3.13. The live CID/MID selects the sensor codec before writing.
     private static readonly HashSet<ushort> pulsarPids =
