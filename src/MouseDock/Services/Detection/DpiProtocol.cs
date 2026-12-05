@@ -492,6 +492,7 @@ internal static partial class DpiProtocol
         DpiFamily.Rapoo=>ReadRapoo(profile,link),
         DpiFamily.Pulsar=>PulsarSession(link,()=>PulsarSnapshot(profile,link)),
         DpiFamily.Razer=>ReadRazer(profile,link),
+        DpiFamily.RazerViperV4=>ReadRazerViperV4(profile,link),
         _=>throw Invalid("此型号尚未适配 DPI")
     };
 
@@ -575,6 +576,14 @@ internal static partial class DpiProtocol
                 if(!value.HasValue){Write(RapooPacket(165,baseAddress+664,1,new[]{(byte)stage}));RapooResponse(link,0);}
                 else foreach(int axis in new[]{648,712})
                 {var data=new byte[2];Put(data,0,value.Value);Write(RapooPacket(165,baseAddress+axis+stage*2,2,data));RapooResponse(link,0);}
+            }
+            else if (profile.Family == DpiFamily.RazerViperV4)
+            {
+                byte[] packet = BuildRazerViperV4Write(target);
+                Write(packet, true);
+                byte[] reply = RazerConfirm(link, packet);
+                if (!reply.AsSpan(6, packet[6] + 3).SequenceEqual(packet.AsSpan(6, packet[6] + 3)))
+                    throw Invalid("Viper V4 Pro DPI 写入应答与档位表不符");
             }
             else if (profile.RazerCurrent is { } settings)
             {

@@ -54,7 +54,9 @@ internal static class DpiProfiles
         RazerMouse(0x00B7, "Razer DeathAdder V3 Pro", 30000, false),
         RazerMouse(0x00B8, "Razer Viper V3 HyperSpeed", 30000, false),
         RazerMouse(0x00C0, "Razer Viper V3 Pro", 35000, true),
-        RazerMouse(0x00C1, "Razer Viper V3 Pro", 35000, false)
+        RazerMouse(0x00C1, "Razer Viper V3 Pro", 35000, false),
+        new DpiProfile(0x1532, 0x00E5, 0x000C, 1, "Razer Viper V4 Pro", DpiFamily.RazerViperV4, Wired: true),
+        new DpiProfile(0x1532, 0x00E6, 0x000C, 1, "Razer Viper V4 Pro", DpiFamily.RazerViperV4)
     });
 
     private static DpiProfile RazerMouse(ushort pid, string model, int maximum, bool wired,

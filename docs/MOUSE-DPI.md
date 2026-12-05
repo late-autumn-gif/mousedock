@@ -36,6 +36,12 @@ Windows 侧使用同一物理实例唯一的 `MI_00`、`0001/0002` 鼠标集合�
 
 Viper Mini `1532:008A` 与 Cobra `1532:00A3` 都走有线 `MI_00` 的 `0001/0002` 鼠标集合，使用带报告 ID 共 91 字节的 Feature 报文。DPI 命令的事务号为 `FF`，读取 `04/85` 传 `00`，设置 `04/05` 传 `01`。MouseDock 提供 100–8500 DPI、50 DPI 步进，设置前复核当前值，设置后回读两轴。OpenMouse 已在两款鼠标上验证协议。MouseDock 使用合成链路通过回归，实际 Windows 描述符和读写待实机。 [公开实机记录](https://github.com/OpenMouse-Project/mouse-protocol/blob/main/docs/razer-testing.md#viper-mini-verified-on-hardware) · [Razer Cobra 规格](https://www.razer.com/gaming-mice/razer-cobra?page=tech-specs)
 
+### 雷蛇 Viper V4 Pro
+
+有线 `1532:00E5` 和原装 HyperSpeed 接收器 `1532:00E6` 使用同一物理实例内唯一的 `MI_03`、`000C/0001` 集合和 91 字节 Feature 报告 0。固件 1.1.1.0 的公开 Synapse 抓包确认 `04/86` 返回固定 80 字节载荷，读取的记录从 1 编号。设置 `04/06` 只发送当前档数对应的完整表，按从 0 起算的记录编号和从 1 起算的活动档编码。使用 100–50000 的整数 DPI，切档保持各档的 X/Y，改档值时将所选档的两轴设为输入值。写入前重新读取，写入后同时核对应答和完整档位表。
+
+公开抓包中的有线四档和无线单档应答已用于离线回归，模拟链路覆盖切档、改档值、接收器离线、错误校验、旧状态和写后读数未变化。Windows 实机通信与设置持久性待 MouseDock 验证。 [OpenRazer 公开报文与描述符](https://github.com/openrazer/openrazer/issues/2760) · [OpenRazer Viper V4 Pro 适配](https://github.com/openrazer/openrazer/pull/2751)
+
 ## 瓦尔基里 VK M3 Lite 2.4G
 
 MouseDock 在确认 `249A:5C2F` 接收器背后的在线鼠标为 `M220` 后启用 DPI 设置。设置只使用同物理实例唯一的 MI_02、33 字节输入/输出、报告 ID 0 集合。打开窗口按需读取；写前再次核对身份和完整档位，写后重新读取。主面板「DPI 设置」和右键「DPI 调节」使用同一设置窗口。

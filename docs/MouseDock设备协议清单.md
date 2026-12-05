@@ -1376,8 +1376,8 @@ Xlite V3、X2 V2、X2H 和 X2A 的 USB 直连身份分别为 `3710:1401` 至 `37
 | Razer Viper V3Pro SEWireless 0x1532:0x00DF | 接收器 | 该行仅列 DPI | 待核对 |
 | Razer DeathAdder V4 Pro Carbon Fiber Edition 0x1532:0x00EF | 有线直连 | 该行仅列 DPI | 待核对 |
 | Razer DeathAdder V4 Pro Carbon Fiber Edition 0x1532:0x00F0 | 接收器 | 该行仅列 DPI | 待核对 |
-| Razer Viper V4 Pro 0x1532:0x00E5 | 有线直连 | 该行仅列 DPI | 待核对 |
-| Razer Viper V4 Pro 0x1532:0x00E6 | 接收器 | 该行仅列 DPI | 待核对 |
+| Razer Viper V4 Pro 0x1532:0x00E5 | 有线直连 | 该行仅列 DPI | 读档、切档、改档值及回读离线通过，待实机 |
+| Razer Viper V4 Pro 0x1532:0x00E6 | 原装 HyperSpeed 接收器 | 该行仅列 DPI | 读档、切档、改档值及回读离线通过，待实机 |
 | VGN Dragonfly F1 V2 Extreme 0x391D:0x101B | 有线直连 | 该行仅列 DPI | 待核对 |
 | VGN Dragonfly 3 Turbo 0x391D:0x1023 | 有线直连 | 该行仅列 DPI | 待核对 |
 | VGN Dragonfly 3 Turbo+ 0x391D:0x1024 | 有线直连 | 该行仅列 DPI | 待核对 |
