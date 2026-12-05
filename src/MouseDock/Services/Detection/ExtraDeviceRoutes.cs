@@ -25,6 +25,10 @@ internal static partial class ExtraDeviceRoutes
             return new(DeviceKind.Mouse, RapooVt9Pro1kProtocol.Family, "2.4G")
             { Query = RapooVt9Pro1kProtocol.ReadDevice, LiveSampleName = RapooVt9Pro1kProtocol.Model };
 
+        if (FnaticBoltProtocol.IsReceiver(vid, pid))
+            return new(DeviceKind.Mouse, FnaticBoltProtocol.Family, "2.4G")
+            { Query = FnaticBoltProtocol.ReadDevice, LiveSampleName = FnaticBoltProtocol.Model };
+
         // Existing validated instance readers keep ownership of their devices.
         if (VendorProtocol.ReportedReceiverRoute(vid, pid, product) != null ||
             VgnF1Protocol.IsCandidate(vid, pid, product) || F75Protocol.IsCandidate(vid, pid, product) ||

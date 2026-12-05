@@ -1,5 +1,7 @@
 # 测试
 
+2026-12-05 FNATIC BOLT 2.4G 接收器。Windows 11 Build 26300、.NET SDK 10.0.404。Release 构建 0 警告、0 错误。全量协议/集成测试通过 40,040 条离线断言，新增 32 条，覆盖上游记录的 44%、63%、65%、100% 字段，回显与不支持的 0%、描述符与实例隔离、两次查询与超时、安全模式及脱敏回放。测试项目原有警告仍存在。反馈报告 43 项通过，桌面回归 218/218 通过、0 跳过。本机未枚举到 `2F0E:0203`，休眠、唤醒、接收器重插和充电待 MouseDock 实机验证。[公开抓包与测试记录](https://github.com/ferloom/Wireless-Device-Battery-Monitor/pull/48/files)
+
 2026-12-04 Sony INZONE H9 II 2.4G 接收器。Windows 11 Build 26300、.NET SDK 10.0.404。运行 `dotnet build MouseDock.sln -c Release`，0 警告、0 错误。`dotnet run --project tests/MouseDock.ProtocolTests -c Release` 通过 40,008 条离线协议与集成断言，增加 35 条，测试项目原有警告仍存在。新增覆盖公开 Windows 的 36% 双回复、错误事务序号、通知帧、校验和、0% 和 100% 边界、离线字段、两次查询中途超时、双接收器隔离、安全模式及脱敏回放。
 
 `dotnet run --no-build --project tests/MouseDock.ProtocolTests -c Release -- --verify-feedback-report` 通过 43 项报告格式和隐私检查。`dotnet run --project tests/MouseDock.Checks -c Release` 通过 218/218 项桌面回归，0 跳过。Release 版 `MouseDock.exe --detect` 在独立安全模式配置中生成 HID 与蓝牙报告，退出码为 0。本机未枚举到 `054C:0FA8`，MouseDock 的实际收发、休眠唤醒、接收器重插与充电状态待实机核对。[公开 Windows 记录](https://github.com/ferloom/Wireless-Device-Battery-Monitor/issues/797)

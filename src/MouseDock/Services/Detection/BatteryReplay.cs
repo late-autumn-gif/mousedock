@@ -327,6 +327,7 @@ internal static partial class BatteryReplay
         if (query.Protocol == RapooVt3sV2Protocol.Reader) return ReplayRapooVt3sV2(query, collections);
         if (query.Protocol == RapooVt9Pro1kProtocol.Reader) return ReplayRapooVt9Pro1k(query, collections);
         if (query.Protocol == SonyInzoneH9IiProtocol.Reader) return ReplaySonyInzoneH9Ii(query, collections);
+        if (query.Protocol == FnaticBoltProtocol.Reader) return ReplayFnaticBolt(query, collections);
         if (CompxPairedMouseProtocol.FindReader(query.Protocol) is { } paired) return ReplayCompxPairedMouse(query, collections, paired);
         if (query.Protocol == ScyroxLegacyProtocol.Reader) return ReplayScyroxLegacy(query,collections);
         if (query.Protocol is "ExtraMouse:mchose-g3a" or "ExtraMouse:rapoo-vt7")
