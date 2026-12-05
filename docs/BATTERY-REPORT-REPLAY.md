@@ -30,6 +30,8 @@ ZIP 保存在用户所选位置。实例编号仅在报告内有效。报告保�
 
 ## 离线重放
 
+Logitech ASTRO A50 Gen 5 的 `046D:0B1C` 报告保留同一基座的 MI_08 `FF32:0074` 描述符与两次 `02 0C 03 00 06 0C` 电量查询。回放验证请求、响应长度及 1 秒期限，取第二份回复中的百分比与在座/充电标志。导出遮蔽其他响应字段。[协议字段](https://github.com/Sapd/HeadsetControl/blob/master/lib/devices/logitech_astro_a50.hpp) · [公开硬件验证](https://github.com/ferloom/Wireless-Device-Battery-Monitor/pull/174)
+
 MSI VERSA 300 ELITE WIRELESS 的 `0DB0:9E22` 使用同样的 `0F 20` 查询，单独核对 MI_01 `FF0D:00B0` 集合。回放从第二份应答复算 1–100% 的电量。未实测的充电位在导出时归零。[公开协议](https://github.com/maoleng/Wireless-Device-Battery-Monitor/blob/main/src/drivers/msi.cpp#L511-L539)
 
 HyperX Pulsefire Saga Pro 的 `03F0:06BF` 诊断保留同一接收器上的两次 `50 02` 请求及 `51 02` 应答。脱敏应答保留命令、百分比与充电状态，温度、电压和其他字段归零。回放要求唯一有效的 HID 集合以及完整的两轮记录。[Windows 实机验证](https://github.com/ferloom/Wireless-Device-Battery-Monitor/pull/553)
