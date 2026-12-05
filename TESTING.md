@@ -1,5 +1,7 @@
 # 测试
 
+2026-12-05 Attack Shark R11 Ultra 2.4G 8K 接收器。Release 构建 0 警告、0 错误。协议/集成测试通过 40,057 条离线断言，新增 17 条，覆盖 `7C:03` 身份和无线模式、错误型号和有线身份、两种电量布局、边界值、超时、安全模式及脱敏回放。握手请求来自公开实测实现，响应按实测字段构造。反馈报告 43 项通过。桌面回归首次 217/218，同一构建复跑 218/218、0 跳过。本机未枚举到 `3554:FB44`，MouseDock 实际收发、休眠唤醒、重插与充电待实机核对。[公开身份证据](https://github.com/imAmachine/attackshark-linux-driver/blob/master/docs/PROTOCOL.md) · [Windows 电量布局](https://github.com/pixelinterest/AS-R11Ultra-Battery-Tray/blob/master/protocol.md)
+
 2026-12-05 FNATIC BOLT 2.4G 接收器。Windows 11 Build 26300、.NET SDK 10.0.404。Release 构建 0 警告、0 错误。全量协议/集成测试通过 40,040 条离线断言，新增 32 条，覆盖上游记录的 44%、63%、65%、100% 字段，回显与不支持的 0%、描述符与实例隔离、两次查询与超时、安全模式及脱敏回放。测试项目原有警告仍存在。反馈报告 43 项通过，桌面回归 218/218 通过、0 跳过。本机未枚举到 `2F0E:0203`，休眠、唤醒、接收器重插和充电待 MouseDock 实机验证。[公开抓包与测试记录](https://github.com/ferloom/Wireless-Device-Battery-Monitor/pull/48/files)
 
 2026-12-04 Sony INZONE H9 II 2.4G 接收器。Windows 11 Build 26300、.NET SDK 10.0.404。运行 `dotnet build MouseDock.sln -c Release`，0 警告、0 错误。`dotnet run --project tests/MouseDock.ProtocolTests -c Release` 通过 40,008 条离线协议与集成断言，增加 35 条，测试项目原有警告仍存在。新增覆盖公开 Windows 的 36% 双回复、错误事务序号、通知帧、校验和、0% 和 100% 边界、离线字段、两次查询中途超时、双接收器隔离、安全模式及脱敏回放。

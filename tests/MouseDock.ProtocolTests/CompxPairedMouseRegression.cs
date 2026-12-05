@@ -6,7 +6,7 @@ using static MouseDock.Services.Detection.CompxPairedMouseProtocol;
 
 internal static class CompxPairedMouseRegression
 {
-    internal static int Run() => RunAtk() + RunMe5();
+    internal static int Run() => RunAtk() + RunMe5() + RunR11();
 
     private static byte[] Reply(byte command, byte length, params byte[] fields)
     {
@@ -45,8 +45,8 @@ internal static class CompxPairedMouseRegression
         }
         var corrupt = (byte[])discharge.Clone(); corrupt[^1] ^= 1;
         Check(AtkBattery(corrupt) == null, "checksum rejects corruption");
-        Check(new byte[] { LinkCommand, BatteryCommand, IdentityCommand }.All(c => IsReadOnlyQuery(CompxMouseBattery.CreateCommand(c))) &&
-            !IsReadOnlyQuery(CompxMouseBattery.CreateCommand(5)) && !IsReadOnlyQuery(charging), "native Output allows only the exact read commands");
+        Check(new byte[] { LinkCommand, BatteryCommand, IdentityCommand }.All(c => IsReadOnlyQuery(Atk, CompxMouseBattery.CreateCommand(c))) &&
+            !IsReadOnlyQuery(Atk, CompxMouseBattery.CreateCommand(5)) && !IsReadOnlyQuery(Atk, charging), "native Output allows only the exact read commands");
 
         byte[] Identity(byte mid, byte radio = 0xAB) => Reply(IdentityCommand, 10, 2, mid, 0, 0, 0, 0, radio, 0xCD, 0xEF, 0x37);
         Check(DecodeIdentity(Atk, Identity(0x42))?.Model == "ATK U2 Ultra" && DecodeIdentity(Atk, Identity(0xFF)) == null,
@@ -264,11 +264,120 @@ internal static class CompxPairedMouseRegression
         return count;
     }
 
+    private static int RunR11()
+    {
+        int count = 0;
+        void Check(bool ok, string description)
+        {
+            if (!ok) throw new InvalidOperationException("R11 Ultra: " + description);
+            count++;
+        }
+
+        // 应答按公开实机字段构造。握手请求使用公开 Linux 读取器实测的固定挑战和校验。
+        byte identityCommand = R11.PairingCommand;
+        byte[] Identity(byte mid, byte mode) => Reply(identityCommand, 8, 0x91, 0xAF, 0x10, 0x2C, 0x7C, mid, mode, 0xFF);
+        var identity = Identity(3, 5);
+        var online = Reply(LinkCommand, 1, 1);
+        var offline = Reply(LinkCommand, 1, 0);
+        var battery = Reply(BatteryCommand, 2, 48, 0, 0x0E, 0x88);
+        var extended = Reply(BatteryCommand, 6, 200, 0, 0x0E, 0x88, 1, 73);
+
+        Check(Convert.ToHexString(Request(R11, identityCommand)) == "08010000000892AA587900000000000037" &&
+            CompxMouseBattery.HasChecksum(Request(R11, identityCommand)), "exact R11 handshake challenge");
+        Check(IsReadOnlyQuery(R11, Request(R11, identityCommand)) &&
+            !IsReadOnlyQuery(Atk, Request(R11, identityCommand)) && !IsReadOnlyQuery(R11, Request(Atk, IdentityCommand)) &&
+            !IsReadOnlyQuery(R11, CompxMouseBattery.CreateCommand(7)) && !IsReadOnlyQuery(R11, identity),
+            "R11's scope does not permit old identity commands, config writes or reply echoes");
+        Check(DecodeIdentity(R11, identity) is { Model: R11Model, Identity: "7C:03" } &&
+            DecodeIdentity(R11, Identity(11, 5)) == null && DecodeIdentity(R11, Identity(3, 2)) == null &&
+            DecodeIdentity(Atk, identity) == null && DecodeIdentity(R11, identity[..16]) == null &&
+            DecodeIdentity(R11, [..identity[..16], (byte)(identity[16] ^ 1)]) == null,
+            "pairing ID, wireless mode, report length and checksum are required");
+        Check(DecodeBattery(R11, battery) is { Level: 48, ChargingKnown: false } &&
+            DecodeBattery(R11, extended) is { Level: 73, ChargingKnown: false }, "both documented battery layouts");
+        Check(DecodeBattery(R11, Reply(BatteryCommand, 2, 0, 0))?.Level == 0 &&
+            DecodeBattery(R11, Reply(BatteryCommand, 6, 5, 0, 0, 0, 1, 100))?.Level == 100 &&
+            DecodeBattery(R11, Reply(BatteryCommand, 6, 5, 0, 0, 0, 1, 101)) == null &&
+            DecodeBattery(R11, Reply(BatteryCommand, 2, 48, 0, 0, 0, 1, 70)) == null &&
+            DecodeBattery(R11, [..battery[..16], (byte)(battery[16] ^ 1)]) == null,
+            "valid boundaries, reject truncated extended payloads and bad checksum");
+
+        ReferenceBatteryProtocol.Reading ReadR11(Link link, BatteryReplay.Trace trace) =>
+            Read(R11, new ExpansionWire(link, ReportLength, ReportLength), trace);
+        var trace = new BatteryReplay.Trace();
+        var linked = new Link(online, identity, extended, identity, online) { QueryProfile = R11 };
+        var measurement = ReadR11(linked, trace);
+        Check(measurement is { Level: 73, ChargingKnown: false, Model: R11Model, Identity: "7C:03" } &&
+            linked.Commands.SequenceEqual(new byte[] { 3, 1, 4, 1, 3 }), "same online wireless identity brackets the battery");
+        var sleeping = new Link(offline) { QueryProfile = R11 };
+        Check(ReadR11(sleeping, new()).Status == ReferenceBatteryProtocol.State.Sleep && sleeping.Commands.Count == 1,
+            "offline receiver does not trigger a battery query");
+        Check(ReadR11(new Link(online, identity, battery, identity, offline) { QueryProfile = R11 }, new()).Level == -1,
+            "link drop after the sample does not publish a measurement");
+        var sibling = new Link(online, Identity(11, 5)) { QueryProfile = R11 };
+        bool failed = false;
+        try { ReadR11(sibling, new()); }
+        catch (IOException) { failed = true; }
+        Check(failed && sibling.Commands.SequenceEqual(new byte[] { 3, 1 }), "wrong paired model fails before polling");
+        failed = false;
+        try { ReadR11(new Link(online, identity, battery) { QueryProfile = R11 }, new()); }
+        catch (IOException) { failed = true; }
+        Check(failed, "identity response timeout after battery keeps the device unpublished");
+
+        const string product = "ATTACK SHARK Mouse";
+        Check(DeviceRoutes.Find(R11.Vid, R11.Pid, product) is { Kind: DeviceKind.Other } route &&
+            route.Reader == R11.Reader && Find(R11.Vid, 0xFB43) == null,
+            "known physical receiver stays unclassified until live pairing evidence");
+        InstanceScope.BeginScan();
+        HidDiscovery.VendorCollectionInfo Channel(string receiver, string pathLabel)
+        {
+            string path = $@"\\?\hid#vid_3554&pid_fb44&{pathLabel}#{receiver}";
+            InstanceScope.Register(path, [($@"USB\VID_3554&PID_FB44\{receiver}", "USB")]);
+            return new() { Path = path, Vid = R11.Vid, Pid = R11.Pid, Product = product, UsagePage = 0xFF02,
+                Usage = 2, Input = ReportLength, Output = ReportLength };
+        }
+        var collection = Channel("rxA", "mi_01");
+        var other = Channel("rxB", "mi_02");
+        var instance = InstanceScope.ForPath(collection.Path, "");
+        Check(SelectChannel(R11, instance, [collection, other]) == collection &&
+            SelectChannel(R11, instance, [other]) == null &&
+            SelectChannel(R11, instance, [collection, Channel("rxA", "mi_02")]) == null,
+            "another receiver and ambiguous descriptors are isolated");
+        var lookup = new Dictionary<string, HidDiscovery.Bucket>
+        {
+            [instance] = new() { InstanceId = instance, Vid = R11.Vid, Pid = R11.Pid, Path = collection.Path, Product = product }
+        };
+        HidDiscovery.QueryExtraDevices(lookup, [collection], true, null,
+            (_, _, _, _, _, _) => throw new InvalidOperationException("Unexpected query in safe mode"));
+        Check(lookup.Count == 1 && lookup[instance].ToDevice() == null, "safe mode hides the receiver");
+        HidDiscovery.QueryExtraDevices(lookup, [collection, other], false, null, (_, _, _, _, _, _) => measurement);
+        var detected = lookup.Values.Select(bucket => bucket.ToDevice()).OfType<DetectedDevice>().Single();
+        Check(detected is { Name: R11Model, ConfirmedModel: R11Model, Level: 73, Kind: DeviceKind.Mouse } &&
+            TryIdentifyChild(detected.Id, out string parent, out _) && parent == instance,
+            "the ordinary UI pipeline names the paired unit instead of the receiver");
+
+        var descriptor = new BatteryReplay.Collection("r1", 1, R11.Vid, R11.Pid, product, 0xFF02, 2,
+            ReportLength, ReportLength, 0, false, false, InterfaceLabel: "MI_01", ReportIds: "IN[08] OUT[08] FEATURE[]");
+        var query = new BatteryReplay.Query("r1", null, R11.Reader, "Online", null, 99, trace.Snapshot());
+        Check(BatteryReplay.Replay(query, [descriptor]) is { Percent: 73, Charging: null, Model: R11Model },
+            "retains the extended percentage and revalidates the masked identity");
+        var responses = query.Samples.Where(s => s.Stage == R11.ResponseStage).Select(s => Convert.FromHexString(s.Hex!)).ToArray();
+        Check(responses[1].AsSpan(6, 4).IndexOfAnyExcept((byte)0) < 0 && responses[1][13] == 0 &&
+            responses[2][8] == 0 && responses[2][9] == 0, "handshake internals and voltage are removed");
+        Check(BatteryReplay.Replay(query with { Samples = query.Samples[..^1] }, [descriptor]).Percent == null &&
+            BatteryReplay.Replay(query with { Status = "Charging" }, [descriptor]).Percent == null &&
+            BatteryReplay.Replay(query, [descriptor with { Receiver = "r2" }]).Percent == null,
+            "partial, other-instance and unsupported charging claims fail replay");
+        InstanceScope.BeginScan();
+        return count;
+    }
+
     private sealed class Link(params byte[][] replies) : ReferenceBatteryProtocol.ILink
     {
         private readonly Queue<byte[]> pending = new(replies);
         private byte[]? reply;
         internal readonly List<byte> Commands = new();
+        internal Profile QueryProfile { get; init; } = Atk;
         public long Now { get; private set; }
         public byte[]? Read(int timeoutMs)
         {
@@ -278,7 +387,7 @@ internal static class CompxPairedMouseRegression
         }
         public bool Write(byte[] request, int timeoutMs)
         {
-            if (!IsReadOnlyQuery(request)) throw new InvalidOperationException("Unexpected device write");
+            if (!IsReadOnlyQuery(QueryProfile, request)) throw new InvalidOperationException("Unexpected device write");
             Commands.Add(request[1]);
             pending.TryDequeue(out reply);
             return true;

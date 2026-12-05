@@ -14,6 +14,11 @@ internal static class CompxPairedMouseProtocol
     private const string AtkFamily = "AtkCompx8k111A";
     internal const string AtkReader = "ExtraMouse:" + AtkFamily;
     internal const string Me5Model = "Dark Project ME5 Pro";
+    internal const string R11Model = "Attack Shark R11 Ultra";
+    private const byte R11IdentityCommand = 1;
+    // Control HUB 的只读身份握手。该固定挑战值已在 R11 Ultra 的公开实现中实测。
+    private static readonly byte[] R11IdentityRequest = Packet(ReportLength, 8, R11IdentityCommand,
+        0, 0, 0, 8, 0x92, 0xAA, 0x58, 0x79, 0, 0, 0, 0, 0, 0, 0x37);
     internal const int ReportLength = 17;
     internal const int ReplyTimeoutMs = 800;
     internal const byte LinkCommand = 3;
@@ -24,6 +29,7 @@ internal static class CompxPairedMouseProtocol
     internal sealed record Profile(ushort Vid, ushort Pid, string Family, string TracePrefix,
         Func<byte, byte, string> FindModel, bool ChargingConfirmed)
     {
+        internal byte PairingCommand => this == R11 ? R11IdentityCommand : IdentityCommand;
         internal string Reader { get; } = "ExtraMouse:" + Family;
         internal string RequestStage { get; } = TracePrefix + "-request";
         internal string ResponseStage { get; } = TracePrefix + "-response";
@@ -57,7 +63,9 @@ internal static class CompxPairedMouseProtocol
         AtkMouseIdentityCatalog.Find, ChargingConfirmed: true);
     internal static readonly Profile Me5 = new(0x3554, 0xF5BC, "DarkProjectMe5Pro8k", "me5-f5bc",
         (cid, mid) => (cid, mid) == (0x6B, 0x02) ? Me5Model : null, ChargingConfirmed: false);
-    private static readonly Profile[] Profiles = [Atk, Me5];
+    internal static readonly Profile R11 = new(0x3554, 0xFB44, "AttackSharkR11Ultra", "r11-fb44",
+        (cid, mid) => (cid, mid) == (0x7C, 0x03) ? R11Model : null, ChargingConfirmed: false);
+    private static readonly Profile[] Profiles = [Atk, Me5, R11];
 
     internal static Profile Find(ushort vid, ushort pid)
     {
@@ -74,15 +82,17 @@ internal static class CompxPairedMouseProtocol
         return false;
     }
 
-    internal static bool MatchesCollection(string label, ushort page, ushort usage, int input, int output, int feature) =>
-        (label == "MI_01" || label?.StartsWith("MI_01/COL_", StringComparison.Ordinal) == true) &&
-        page == 0xFF02 && usage == 2 && input == ReportLength && output == ReportLength && feature == 0;
+    internal static bool MatchesCollection(Profile profile, string label, ushort page, ushort usage,
+        int input, int output, int feature) =>
+        page == 0xFF02 && usage == 2 && input == ReportLength && output == ReportLength &&
+        (profile == R11 ? label?.StartsWith("MI_", StringComparison.Ordinal) == true
+            : feature == 0 && (label == "MI_01" || label?.StartsWith("MI_01/COL_", StringComparison.Ordinal) == true));
 
     private static bool Matches(Profile profile, HidDiscovery.VendorCollectionInfo channel)
     {
         if (channel?.Path == null || channel.Vid != profile.Vid || channel.Pid != profile.Pid) return false;
         HidInventory.ParsePath(channel.Path, out _, out _, out string label);
-        return MatchesCollection(label, channel.UsagePage, channel.Usage, channel.Input, channel.Output, channel.Feature);
+        return MatchesCollection(profile, label, channel.UsagePage, channel.Usage, channel.Input, channel.Output, channel.Feature);
     }
 
     internal static HidDiscovery.VendorCollectionInfo SelectChannel(Profile profile, string instance,
@@ -94,9 +104,13 @@ internal static class CompxPairedMouseProtocol
         return matches.Length == 1 ? matches[0] : null;
     }
 
-    internal static bool IsReadOnlyQuery(byte[] request) => request is { Length: ReportLength } &&
-        request[1] is LinkCommand or BatteryCommand or IdentityCommand &&
-        request.AsSpan().SequenceEqual(CompxMouseBattery.CreateCommand(request[1]));
+    internal static byte[] Request(Profile profile, byte command) =>
+        profile == R11 && command == R11IdentityCommand ? (byte[])R11IdentityRequest.Clone() :
+            CompxMouseBattery.CreateCommand(command);
+
+    internal static bool IsReadOnlyQuery(Profile profile, byte[] request) => request is { Length: ReportLength } &&
+        (request[1] is LinkCommand or BatteryCommand || request[1] == profile.PairingCommand) &&
+        request.AsSpan().SequenceEqual(Request(profile, request[1]));
 
     internal static ReferenceBatteryProtocol.Reading ReadDevice(ushort vid, ushort pid, string product,
         IReadOnlyList<HidDiscovery.VendorCollectionInfo> channels, BatteryReplay.Trace trace)
@@ -110,7 +124,7 @@ internal static class CompxPairedMouseProtocol
             using var link = new VendorProtocol.ExpansionHidLink(new(profile.Family, c => Matches(profile, c),
                 (_, metadata) => Require(metadata.HasInput(8, ReportLength) && metadata.HasOutput(8, ReportLength),
                     "CompX bidirectional Report 08 descriptor missing"),
-                OutputAllowed: IsReadOnlyQuery), channel, trace);
+                OutputAllowed: request => IsReadOnlyQuery(profile, request)), channel, trace);
             return Read(profile, new ExpansionWire(link, ReportLength, ReportLength), trace);
         }, 6200);
     }
@@ -122,14 +136,31 @@ internal static class CompxPairedMouseProtocol
     internal static bool? DecodeLink(byte[] raw) =>
         HasEnvelope(raw, LinkCommand, 1) && raw[6] <= 1 && CompxMouseBattery.HasChecksum(raw) ? raw[6] == 1 : null;
 
-    internal static ReferenceBatteryProtocol.Reading DecodeBattery(Profile profile, byte[] raw) =>
-        HasEnvelope(raw, BatteryCommand, 2) && raw[7] <= 1 &&
-        CompxMouseBattery.TryRead(raw, out int level, out bool charging) && level <= 100
-            ? Value(level, profile.ChargingConfirmed ? charging : null, "CompX battery response")
-            : null;
+    internal static ReferenceBatteryProtocol.Reading DecodeBattery(Profile profile, byte[] raw)
+    {
+        if (!HasEnvelope(raw, BatteryCommand, 2) || raw[7] > 1 ||
+            !CompxMouseBattery.TryRead(raw, out int level, out bool charging))
+            return null;
+
+        // R11 的扩展应答在字节 10 标记另一电量字段。保留该标记，避免误用旧布局的读数。
+        if (profile == R11 && raw[10] == 1)
+        {
+            if (raw[5] < 6) return null;
+            level = raw[11];
+        }
+        return level <= 100 ? Value(level, profile.ChargingConfirmed ? charging : null, "CompX battery response") : null;
+    }
 
     internal static PairedMouse DecodeIdentity(Profile profile, byte[] raw)
     {
+        if (profile == R11)
+        {
+            if (!HasEnvelope(raw, R11IdentityCommand, 7) || !CompxMouseBattery.HasChecksum(raw) ||
+                raw[12] != 5 || profile.FindModel(raw[10], raw[11]) is not { } r11)
+                return null;
+            // 握手只证明机型和无线模式。设备实例仍按物理接收器隔离。
+            return new(r11, $"{raw[10]:X2}:{raw[11]:X2}");
+        }
         if (!HasEnvelope(raw, IdentityCommand, 2) ||
             !CompxMouseBattery.TryReadIdentity(raw, out byte cid, out byte mid) ||
             profile.FindModel(cid, mid) is not { } model) return null;
@@ -144,7 +175,7 @@ internal static class CompxPairedMouseProtocol
         byte[] Exchange(byte command, Func<byte[], bool> matches, int visibleLength)
         {
             wire.Drain();
-            var request = CompxMouseBattery.CreateCommand(command);
+            var request = Request(profile, command);
             wire.Send(request);
             trace?.Add(profile.RequestStage, true, raw: request, keep: true);
             try
@@ -153,6 +184,12 @@ internal static class CompxPairedMouseProtocol
                 // 链路回复可能含无线标识。只保留校验头、电量与状态所需字段，并重算脱敏帧校验和。
                 var visible = new byte[ReportLength];
                 raw.AsSpan(0, visibleLength).CopyTo(visible);
+                if (profile == R11 && (command == R11IdentityCommand || command == BatteryCommand))
+                {
+                    // 仅保留 R11 的型号及无线模式，或扩展布局的百分比。
+                    if (command == R11IdentityCommand) raw.AsSpan(10, 3).CopyTo(visible.AsSpan(10));
+                    else if (raw[10] == 1) raw.AsSpan(10, 2).CopyTo(visible.AsSpan(10));
+                }
                 visible[^1] = CompxMouseBattery.ChecksumFor(visible.AsSpan(0, ReportLength - 1));
                 trace?.Add(profile.ResponseStage, true, raw: visible, keep: true);
                 return raw;
@@ -168,10 +205,12 @@ internal static class CompxPairedMouseProtocol
         var offline = new ReferenceBatteryProtocol.Reading(-1, false, false, ReferenceBatteryProtocol.State.Sleep,
             "CompX wireless link offline");
         if (!IsOnline()) return offline;
-        var paired = DecodeIdentity(profile, Exchange(IdentityCommand, b => DecodeIdentity(profile, b) != null, 8));
+        PairedMouse Identify() => DecodeIdentity(profile, Exchange(profile.PairingCommand,
+            b => DecodeIdentity(profile, b) != null, profile == R11 ? 6 : 8));
+        var paired = Identify();
         var battery = DecodeBattery(profile, Exchange(BatteryCommand, b => DecodeBattery(profile, b) != null,
             profile.ChargingConfirmed ? 8 : 7));
-        var current = DecodeIdentity(profile, Exchange(IdentityCommand, b => DecodeIdentity(profile, b) != null, 8));
+        var current = Identify();
         if (current != paired) return ReferenceBatteryProtocol.Reading.Failed("CompX pairing changed during battery read");
         return IsOnline() ? battery with { Model = paired.Model, Identity = paired.Identity } : offline;
     }
