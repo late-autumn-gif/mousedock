@@ -30,6 +30,8 @@ ZIP 保存在用户所选位置。实例编号仅在报告内有效。报告保�
 
 ## 离线重放
 
+北通鲲鹏70 的 `20BC:5130` 诊断保留同一接收器的 MI_01/COL_01 报告布局、两次 `02 15` 查询和 800 毫秒内的应答。导出只保留报文头和真实百分比字段，回放从第二份有效应答复算百分比。零值和充电位需要更多实机样本。[Windows 实机记录](https://github.com/ferloom/Wireless-Device-Battery-Monitor/issues/212)
+
 MSI CLUTCH GM31 LIGHTWEIGHT WIRELESS 的 `0DB0:0D3C` 回放核对同一接收器上的两次 `0F 20` 请求及各自 1 秒内的应答。导出只保留应答帧头和电池状态字节。接收器的 HID 产品字符串可能是序列号，报告以机型接收器名称代替。[公开协议与实机样本](https://github.com/maoleng/Wireless-Device-Battery-Monitor/blob/main/src/drivers/msi.cpp#L448-L473)
 
 FNATIC BOLT 的 `2F0E:0203` 回放核对同一接收器的 MI_01 `00FF:0001` 无编号双向报告、两次 `00 0C` 电量请求及 1.2 秒内的对应应答。导出保留响应命令和百分比，其他字节归零。回放取第二份 1–100% 的有效百分比，充电状态留空。[公开协议证据](https://github.com/ferloom/Wireless-Device-Battery-Monitor/pull/48/files)

@@ -1,5 +1,7 @@
 # 测试
 
+2026-12-05 北通鲲鹏70 2.4G 接收器。Release 构建 0 警告、0 错误。协议与集成测试通过 40,103 条离线断言，新增 24 条，涵盖公开的 90%、95% 实机字段、回显、相邻机型、实例隔离、超时、安全模式、Windows 手柄枚举去重和脱敏回放。FNATIC、MSI 的固定请求回放也运行全量回归。反馈报告 43 项通过。桌面初跑 217/218，选择动画时序检查未通过。同一构建复跑 218/218、0 跳过。独立安全模式的 `MouseDock.exe --detect` 退出码 0，本机未枚举到本批四款目标接收器。真实收发、休眠唤醒、重插和充电待 MouseDock 实机核对。[公开 Windows 实机记录](https://github.com/ferloom/Wireless-Device-Battery-Monitor/issues/212)
+
 2026-12-05 MSI CLUTCH GM31 LIGHTWEIGHT WIRELESS 2.4G 接收器。Release 构建 0 警告、0 错误。全量协议/集成测试通过 40,079 条离线断言，新增 22 条，涵盖公开的 86% 响应、充电位、睡眠零值、回显、两次查询超时、物理实例隔离、安全模式、产品字符串脱敏和报告回放。反馈报告 43 项通过，桌面回归 218/218 通过、0 跳过。本机未枚举到 `0DB0:0D3C`，充电切换、休眠唤醒、拔插与真实收发待 MouseDock 实机核对。[公开实机记录](https://github.com/maoleng/Wireless-Device-Battery-Monitor/blob/main/src/drivers/msi.cpp#L448-L473)
 
 2026-12-05 Attack Shark R11 Ultra 2.4G 8K 接收器。Release 构建 0 警告、0 错误。协议/集成测试通过 40,057 条离线断言，新增 17 条，覆盖 `7C:03` 身份和无线模式、错误型号和有线身份、两种电量布局、边界值、超时、安全模式及脱敏回放。握手请求来自公开实测实现，响应按实测字段构造。反馈报告 43 项通过。桌面回归首次 217/218，同一构建复跑 218/218、0 跳过。本机未枚举到 `3554:FB44`，MouseDock 实际收发、休眠唤醒、重插与充电待实机核对。[公开身份证据](https://github.com/imAmachine/attackshark-linux-driver/blob/master/docs/PROTOCOL.md) · [Windows 电量布局](https://github.com/pixelinterest/AS-R11Ultra-Battery-Tray/blob/master/protocol.md)
