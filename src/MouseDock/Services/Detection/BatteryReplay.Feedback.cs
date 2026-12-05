@@ -31,13 +31,15 @@ internal static partial class BatteryReplay
             Queries = capture.Queries.Where(q => q.Receiver == receiver).Select(q =>
             {
                 var replay = Replay(q, capture.Collections);
+                bool matchedCapture = replay.Percent.HasValue &&
+                    replay.ValueKind is ("captured" or "captured-redacted" or "system-report-captured");
                 return new { q.Interface, q.Protocol, q.Status, q.Model, q.ObservedPercent, q.FailureStage,
                     Field = Profiles.FirstOrDefault(p => p.Reader == q.Protocol &&
                         (q.Protocol != "HidppPairedMouse" || q.Model == LogitechG403Battery.Model))?.Field,
-                    Response = q.Samples.Any(s => s.Hex != null && (s.Stage is "input" or "get-feature" ||
+                    Response = (matchedCapture && replay.ValueKind == "captured-redacted") || q.Samples.Any(s => s.Hex != null && (s.Stage is "input" or "get-feature" ||
                         s.Stage.StartsWith("battery-", StringComparison.Ordinal))) ? "bytes-recorded" :
                         q.Samples.Any(s => s.Stage == "read-deadline") ? "deadline-without-recorded-input" : "undetermined",
-                    Offline = replay.Percent.HasValue && replay.ValueKind is ("captured" or "system-report-captured") ?
+                    Offline = matchedCapture ?
                         replay.Percent == q.ObservedPercent ? "matched" : "reading-mismatch" : "insufficient-evidence",
                     Replay = replay };
             })

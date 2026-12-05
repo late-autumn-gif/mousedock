@@ -438,6 +438,7 @@ assertions += HeadsetExpansionSerialRegression.Run();
 assertions += HeadsetExpansionTransactions.Run();
 assertions += SonyInzoneH9IiRegression.Run();
 assertions += FnaticBoltRegression.Run();
+assertions += MsiGm31Regression.Run();
 assertions += ZeroRainyRegression.Run();
 assertions += AtkZeroDpiRegression.Run();
 assertions += ScyroxV12DpiRegression.Run();
