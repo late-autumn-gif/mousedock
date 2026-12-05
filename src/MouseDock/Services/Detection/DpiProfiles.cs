@@ -8,7 +8,7 @@ internal sealed record DpiProfile(ushort Vid, ushort Pid, ushort Page, ushort Us
     string Model, DpiFamily Family, bool Wired = false, bool WriteApproved = true,
     int Cid = -1, int Mid = -1, string Codec = "", RazerCurrentDpi RazerCurrent = null);
 
-internal sealed record RazerCurrentDpi(byte Transaction, byte ReadStore, int Maximum);
+internal sealed record RazerCurrentDpi(byte Transaction, byte ReadStore, int Maximum, byte WriteStore = 1, int InputLength = 0);
 
 /// <summary>Verified routes for DPI settings. Battery support never adds settings permission.</summary>
 internal static class DpiProfiles
@@ -53,10 +53,14 @@ internal static class DpiProfiles
         RazerMouse(0x00B6, "Razer DeathAdder V3 Pro", 30000, true),
         RazerMouse(0x00B7, "Razer DeathAdder V3 Pro", 30000, false),
         RazerMouse(0x00B8, "Razer Viper V3 HyperSpeed", 30000, false),
+        new DpiProfile(0x1532, 0x00BF, 1, 2, "Razer DeathAdder V4 Pro", DpiFamily.Razer,
+            RazerCurrent: new(0x1F, 0, 45000, WriteStore: 0, InputLength: 9)),
         RazerMouse(0x00C0, "Razer Viper V3 Pro", 35000, true),
         RazerMouse(0x00C1, "Razer Viper V3 Pro", 35000, false),
-        new DpiProfile(0x1532, 0x00E5, 0x000C, 1, "Razer Viper V4 Pro", DpiFamily.RazerViperV4, Wired: true),
-        new DpiProfile(0x1532, 0x00E6, 0x000C, 1, "Razer Viper V4 Pro", DpiFamily.RazerViperV4)
+        new DpiProfile(0x1532, 0x00E5, 0x000C, 1, "Razer Viper V4 Pro", DpiFamily.RazerV4Stages, Wired: true),
+        new DpiProfile(0x1532, 0x00E6, 0x000C, 1, "Razer Viper V4 Pro", DpiFamily.RazerV4Stages),
+        new DpiProfile(0x1532, 0x00F0, 0x000C, 1, "Razer DeathAdder V4 Pro Carbon Fiber Edition",
+            DpiFamily.RazerV4Stages, WriteApproved: false)
     });
 
     private static DpiProfile RazerMouse(ushort pid, string model, int maximum, bool wired,

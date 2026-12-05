@@ -104,6 +104,24 @@ internal static class RazerDpiRegression
                 link.Query[2] == 0xFF && link.Query[8] == 0x05 && link.Query[9] == 1,
                 $"使用存储区设置当前 DPI 后回读 X/Y {pid:X4}");
         }
+        var deathAdder = DpiProfiles.Native(0x1532, 0x00BF)!;
+        var noReports = new HashSet<byte>();
+        var mouseSignature = new DpiSignature(1, 2, 9, 0, 91, noReports, noReports, noReports,
+            new Dictionary<byte, int>());
+        Check(!deathAdder.Wired && mouseSignature.Main(deathAdder, 0) &&
+            !(mouseSignature with { Input = 10 }).Main(deathAdder, 0) && !mouseSignature.Main(deathAdder, 1) &&
+            DpiProfiles.Native(0x1532, 0x00BE) == null, "DeathAdder V4 Pro 仅开放已知的无线 MI_00");
+        link = new Fake { CurrentOnly = true, ReadStore = 0, WriteStore = 0 };
+        state = DpiProtocol.Read(deathAdder, link);
+        Check(state.Current.X == 1200 && state.Maximum == 45000 &&
+            Throws(() => DpiProtocol.Apply(deathAdder, link, state, 0, 45050, () => { })),
+            "读取实时 DPI，范围按普通版传感器规格");
+        applied = DpiProtocol.Apply(deathAdder, link, state, 0, 45000, () => { });
+        Check(applied.Current == new DpiStage(45000, 45000) && link.Writes == 1 &&
+            link.Query[2] == 0x1F && link.Query[8] == 0x05 && link.Query[9] == 0, "普通版只调整实时 DPI");
+        link.Offline = true;
+        Check(Throws(() => DpiProtocol.Apply(deathAdder, link, applied, 0, 800, () => { })) &&
+            link.Writes == 1, "普通版接收器离线时不写入");
         Check(DpiProfiles.Native(0x1532, 0x00B3) == null && DpiProfiles.Native(0x1532, 0x00A4) == null &&
             DpiProfiles.Native(0x1532, 0x00DF) == null && DpiProfiles.Native(0x1532, 0x009E) == null &&
             DpiProfiles.Native(0x1532, 0x00AF) == null, "公共 dongle、底座与其他型号保持关闭");
@@ -134,8 +152,8 @@ internal static class RazerDpiRegression
         internal byte[] Query = Array.Empty<byte>();
         internal int Writes;
         internal int Live = 1200;
-        internal bool IgnoreWrites, Corrupt, CurrentOnly, KeepOldLive, WrongTransaction;
-        internal byte Transaction = 0x1F, ReadStore = 1;
+        internal bool IgnoreWrites, Corrupt, CurrentOnly, KeepOldLive, WrongTransaction, Offline;
+        internal byte Transaction = 0x1F, ReadStore = 1, WriteStore = 1;
         internal byte Active = 3;
         private readonly byte[] ids = { 1, 2, 3, 4, 5 };
         private readonly int[] values = { 400, 800, 1200, 2400, 3200 };
@@ -150,7 +168,7 @@ internal static class RazerDpiRegression
         {
             if (packet is not { Length: 91 } || packet[7] != 4 || packet[89] != Checksum(packet)) return false;
             if (CurrentOnly && (packet[2] != Transaction || packet[6] != 7 ||
-                packet[9] != (packet[8] == 0x85 ? ReadStore : 1) ||
+                packet[9] != (packet[8] == 0x85 ? ReadStore : WriteStore) ||
                 packet[8] is not (0x05 or 0x85))) return false;
             if (IgnoreWrites && packet[8] is 0x05 or 0x06) return false;
             if (packet[8] is 0x05 or 0x06) { Writes++; Query = (byte[])packet.Clone(); }
@@ -164,7 +182,7 @@ internal static class RazerDpiRegression
             var query = pending; pending = null;
             if (Corrupt) { var bad = new byte[91]; bad[1] = 2; bad[8] = query[8]; bad[89] = 0x7F; return bad; }
             var reply = query.ToArray();
-            reply[1] = 2;
+            reply[1] = Offline ? (byte)4 : (byte)2;
             if (WrongTransaction) reply[2] = 0x3F;
             switch (query[8])
             {

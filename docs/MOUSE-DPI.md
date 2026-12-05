@@ -42,6 +42,13 @@ Viper Mini `1532:008A` 与 Cobra `1532:00A3` 都走有线 `MI_00` 的 `0001/0002
 
 公开抓包中的有线四档和无线单档应答已用于离线回归，模拟链路覆盖切档、改档值、接收器离线、错误校验、旧状态和写后读数未变化。Windows 实机通信与设置持久性待 MouseDock 验证。 [OpenRazer 公开报文与描述符](https://github.com/openrazer/openrazer/issues/2760) · [OpenRazer Viper V4 Pro 适配](https://github.com/openrazer/openrazer/pull/2751)
 
+### 雷蛇 DeathAdder V4 Pro
+
+- 普通版原装 2.4G 接收器 `1532:00BF` 走 `MI_00`、`0001/0002`，Input 9、Output 0、Feature 91 字节。用事务号 `1F` 的 `04/85` 和 `04/05` 读取及调整当前 DPI，读写都用参数 `00`。设置为 100–45000、步进 50，仅调整当前运行值，写后回读 X/Y。依据为公开描述符和 OpenRazer 的无线实机测试。 [接收器描述符](https://github.com/openrazer/openrazer/issues/2506) · [OpenRazer DPI 支持](https://github.com/openrazer/openrazer/pull/2508) · [雷蛇普通版规格](https://www.razer.com/gaming-mice/razer-deathadder-v4-pro)
+- Carbon Fiber Edition 原装 2.4G 接收器 `1532:00F0` 走 `MI_03`、`000C/0001` 的报告 0，Feature 91 字节。复用 `04/86` 读取板载档位，按表返回当前档和 X/Y，再用 `07/80` 复核在线，接收器的 `FF` 电量状态拒绝缓存档位。官方 Synapse Web 设备页的 `main.39f9e2d4.js`（SHA-256 `BFA2CCD228CA1010366F8D39BA5331C2629D8AC1D369B7FB8C9FFADE2088EA42`）确认该型号的报告族、`04/86` 和 50000 DPI 规格。因缺少该型号的档位写入回读样本，暂为只读。 [Synapse Web](https://synapse.razer.com/products/239/) · [雷蛇碳纤维版规格](https://www.razer.com/gaming-mice/razer-deathadder-v4-pro-carbon-fiber)
+
+两款使用合成应答验证，MouseDock 实机与 `00BE`、`00EF` 有线 DPI 路由待验证。普通版仅启用已取得描述符的接口。
+
 ## 瓦尔基里 VK M3 Lite 2.4G
 
 MouseDock 在确认 `249A:5C2F` 接收器背后的在线鼠标为 `M220` 后启用 DPI 设置。设置只使用同物理实例唯一的 MI_02、33 字节输入/输出、报告 ID 0 集合。打开窗口按需读取；写前再次核对身份和完整档位，写后重新读取。主面板「DPI 设置」和右键「DPI 调节」使用同一设置窗口。

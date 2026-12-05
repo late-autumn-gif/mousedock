@@ -62,6 +62,16 @@ internal static class RazerViperV4DpiRegression
         link.IgnoreWrite = true;
         Reject(() => DpiProtocol.Apply(wired, link, state, 2, null, () => { }), "ACK without readback cannot confirm success");
         Check(link.Writes == 1, "a failed readback never reissues a write");
+        var carbon = DpiProfiles.Native(0x1532, 0x00F0)!;
+        Check(!carbon.Wired && signature.Main(carbon, 3) && !signature.Main(carbon, 0) &&
+            DpiProfiles.Native(0x1532, 0x00EF) == null, "DeathAdder V4 Pro Carbon 独立绑定 MI_03 接收器");
+        link = new Link { CompactReply = true };
+        state = DpiProtocol.Read(carbon, link);
+        Check(state.Model == "Razer DeathAdder V4 Pro Carbon Fiber Edition" && !state.Writable &&
+            state.Active == 1 && state.Current.X == 1234 && state.Stages.Count == 4, "碳纤维版合成应答显示精确档位");
+        Reject(() => DpiProtocol.Apply(carbon, link, state, 2, 800, () => { }), "碳纤维版拒绝档位写入");
+        Check(link.Writes == 0, "只读操作未发送设置报文");
+        Reject(() => DpiProtocol.Read(carbon, new Link { RadioDisconnected = true }), "碳纤维版接收器缓存档位且鼠标关闭时无读数");
         return checks;
     }
 
@@ -69,7 +79,7 @@ internal static class RazerViperV4DpiRegression
     {
         internal readonly byte[] Frame = Capture(singleStage);
         internal byte[] LastWrite = [];
-        internal bool Busy, Offline, BadChecksum, BadSize, MismatchedTransaction, IgnoreWrite;
+        internal bool Busy, Offline, BadChecksum, BadSize, MismatchedTransaction, IgnoreWrite, CompactReply, RadioDisconnected;
         internal int Writes, BusyReplies;
         private byte[]? pending;
         public long Now { get; private set; }
@@ -88,6 +98,16 @@ internal static class RazerViperV4DpiRegression
         }
         public bool SetFeature(byte[] request)
         {
+            if (request is { Length: 91 } && request[7] == 7 && request[8] == RazerBatteryFeature.BatteryLevel)
+            {
+                if (!request.AsSpan().SequenceEqual(RazerBatteryFeature.Request(request[2], request[8])))
+                    throw new IOException("Unexpected online query");
+                pending = request.ToArray();
+                pending[1] = 2;
+                pending[10] = RadioDisconnected ? (byte)255 : (byte)160;
+                pending[89] = DpiProtocol.RazerChecksum(pending);
+                return true;
+            }
             if (request.Length != 91 || request[0] != 0 || request[2] > 31 || request[7] != 4 ||
                 request[9] != 1 || request[89] != DpiProtocol.RazerChecksum(request))
                 throw new IOException("Unexpected Razer request");
@@ -108,6 +128,7 @@ internal static class RazerViperV4DpiRegression
             else if (request[8] == 0x86 && request[6] == 80)
             {
                 pending = Frame.ToArray();
+                if (CompactReply) pending[6] = (byte)(3 + 7 * Frame[11]);
                 if (BadSize) pending[6]--;
             }
             else throw new IOException("Unexpected DPI command");

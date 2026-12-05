@@ -353,7 +353,8 @@ internal static partial class DpiProtocol
             var stage = DecodeRazerCurrent(RazerConfirm(link, query), settings)
                 ?? throw Invalid("雷蛇当前 DPI 读数无效");
             return new(profile, 0, [stage], "current", RazerMin, settings.Maximum, 50,
-                note: "调整当前 DPI，X 与 Y 同时设为输入值");
+                note: settings.WriteStore == 0 ? "调整当前 DPI，X 与 Y 同时设为输入值。此设置只影响当前运行状态。" :
+                    "调整当前 DPI，X 与 Y 同时设为输入值");
         }
         var table=RazerTable(link);
         int active=Array.IndexOf(table.Ids,table.Token);
@@ -492,7 +493,7 @@ internal static partial class DpiProtocol
         DpiFamily.Rapoo=>ReadRapoo(profile,link),
         DpiFamily.Pulsar=>PulsarSession(link,()=>PulsarSnapshot(profile,link)),
         DpiFamily.Razer=>ReadRazer(profile,link),
-        DpiFamily.RazerViperV4=>ReadRazerViperV4(profile,link),
+        DpiFamily.RazerV4Stages=>ReadRazerV4Stages(profile,link),
         _=>throw Invalid("此型号尚未适配 DPI")
     };
 
@@ -577,19 +578,19 @@ internal static partial class DpiProtocol
                 else foreach(int axis in new[]{648,712})
                 {var data=new byte[2];Put(data,0,value.Value);Write(RapooPacket(165,baseAddress+axis+stage*2,2,data));RapooResponse(link,0);}
             }
-            else if (profile.Family == DpiFamily.RazerViperV4)
+            else if (profile.Family == DpiFamily.RazerV4Stages)
             {
-                byte[] packet = BuildRazerViperV4Write(target);
+                byte[] packet = BuildRazerV4StageWrite(target);
                 Write(packet, true);
                 byte[] reply = RazerConfirm(link, packet);
                 if (!reply.AsSpan(6, packet[6] + 3).SequenceEqual(packet.AsSpan(6, packet[6] + 3)))
-                    throw Invalid("Viper V4 Pro DPI 写入应答与档位表不符");
+                    throw Invalid("雷蛇 DPI 写入应答与档位表不符");
             }
             else if (profile.RazerCurrent is { } settings)
             {
                 var packet = RazerRequest(0x05, b =>
                 {
-                    b[9] = RazerStore;
+                    b[9] = settings.WriteStore;
                     PutBe(b, 10, target.Current.X);
                     PutBe(b, 12, target.Current.Y);
                 }, settings.Transaction, 7);

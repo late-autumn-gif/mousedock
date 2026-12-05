@@ -45,8 +45,9 @@ internal sealed record DpiSignature(ushort Page, ushort Usage, int Input, int Ou
             // 雷蛇：系统鼠标集合（UsagePage 1 / Usage 2）上 Feature 91 字节、Input 9 字节、无 Output。
             // 该集合不暴露 Feature 能力表，所以不核对 FeatureIds，靠报文结构校验。
             DpiFamily.Razer => Output == 0 && Feature == 91 &&
-                (profile.RazerCurrent == null ? Input == 9 : usbInterface == 0 && Input > 0),
-            DpiFamily.RazerViperV4 => usbInterface == 3 && Input == 0 && Output == 0 && Feature == 91 &&
+                (profile.RazerCurrent == null ? Input == 9 : usbInterface == 0 && Input > 0 &&
+                    (profile.RazerCurrent.InputLength == 0 || Input == profile.RazerCurrent.InputLength)),
+            DpiFamily.RazerV4Stages => usbInterface == 3 && Input == 0 && Output == 0 && Feature == 91 &&
                 FeatureIds.SetEquals([0]),
             _=>false
         };
@@ -163,7 +164,7 @@ internal sealed class DpiNativeLink : IDpiLink,IDisposable
             {
                 // 雷蛇的系统鼠标集合只接受 dwDesiredAccess=0 的零权限句柄（读写权限会被 Win32=5 拒绝），
                 // 但 SetFeature/GetFeature 在该句柄上照常工作；打开时必须带 OVERLAPPED 才能稳定拿到句柄。
-                bool razer=connection.Profile.Family is DpiFamily.Razer or DpiFamily.RazerViperV4;
+                bool razer=connection.Profile.Family is DpiFamily.Razer or DpiFamily.RazerV4Stages;
                 bool featureOnly=razer||connection.Profile.Family==DpiFamily.SoraV3||channel==connection.Feature&&connection.Profile.Family==DpiFamily.Rapoo;
                 uint access=razer?0u:connection.Profile.Family==DpiFamily.Rapoo&&channel==connection.Main?ReadAccess:ReadAccess|WriteAccess;
                 uint flags=razer?Overlapped:featureOnly?0:Overlapped;
@@ -192,7 +193,7 @@ internal sealed class DpiNativeLink : IDpiLink,IDisposable
     {
         guard();
         // 只用 Feature 报文的设备不从输入集合读取 DPI。
-        if(connection.Profile.Family is DpiFamily.Razer or DpiFamily.RazerViperV4 or DpiFamily.SoraV3)return null;
+        if(connection.Profile.Family is DpiFamily.Razer or DpiFamily.RazerV4Stages or DpiFamily.SoraV3)return null;
         var channel=connection.Main;
         if(channel.Signature.Input<=0)return null;
         var target=handles[channel.Path];var b=new byte[channel.Signature.Input];
@@ -215,7 +216,7 @@ internal sealed class DpiNativeLink : IDpiLink,IDisposable
     {
         guard();
         var channel=connection.Feature??throw new IOException("没有独立的 DPI Feature 接口");
-        if(connection.Profile.Family is DpiFamily.Razer or DpiFamily.RazerViperV4)
+        if(connection.Profile.Family is DpiFamily.Razer or DpiFamily.RazerV4Stages)
         {
             if(packet==null||packet.Length!=channel.Signature.Feature)throw new IOException("DPI Feature 报文长度未获批准");
             return HidD_SetFeature(handles[channel.Path].Handle,packet,packet.Length);
@@ -228,7 +229,7 @@ internal sealed class DpiNativeLink : IDpiLink,IDisposable
     {
         guard();
         var channel=connection.Feature??throw new IOException("没有独立的 DPI Feature 接口");
-        if(connection.Profile.Family is DpiFamily.Razer or DpiFamily.RazerViperV4)
+        if(connection.Profile.Family is DpiFamily.Razer or DpiFamily.RazerV4Stages)
         {
             if(reportId!=0||length!=channel.Signature.Feature)throw new IOException("此 DPI Feature 读取未开放");
             var buffer=new byte[channel.Signature.Feature];

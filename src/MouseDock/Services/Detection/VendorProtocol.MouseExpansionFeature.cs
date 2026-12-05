@@ -204,6 +204,7 @@ internal static partial class VendorProtocol
         var settings = family == "razer" && real.Trace == null &&
             real.Channel.UsagePage == 1 && real.Channel.Usage == 2 && real.Channel.Output == 0
             ? DpiProfiles.Native(0x1532, pid)?.RazerCurrent : null;
+        if (settings is { InputLength: > 0 } && real.Channel.Input != settings.InputLength) settings = null;
         int dpi = viperUltimate ? RazerLiveDpi(real) : settings == null ? -1 : RazerCurrentDpiValue(real, settings);
         return dpi > 0 ? reading with { DpiValue = dpi } : reading;
     }
