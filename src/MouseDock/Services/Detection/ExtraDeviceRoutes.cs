@@ -29,9 +29,9 @@ internal static partial class ExtraDeviceRoutes
             return new(DeviceKind.Mouse, FnaticBoltProtocol.Family, "2.4G")
             { Query = FnaticBoltProtocol.ReadDevice, LiveSampleName = FnaticBoltProtocol.Model };
 
-        if (MsiGm31Protocol.IsReceiver(vid, pid))
-            return new(DeviceKind.Mouse, MsiGm31Protocol.Family, "2.4G")
-            { Query = MsiGm31Protocol.ReadDevice, LiveSampleName = MsiGm31Protocol.Model };
+        if (MsiWirelessMouseProtocol.Find(vid, pid) is { } msi)
+            return new(DeviceKind.Mouse, msi.Family, "2.4G")
+            { Query = MsiWirelessMouseProtocol.ReadDevice, LiveSampleName = msi.Model };
 
         if (HyperXPulsefireSagaProProtocol.IsReceiver(vid, pid))
             return new(DeviceKind.Mouse, HyperXPulsefireSagaProProtocol.Family, "2.4G")

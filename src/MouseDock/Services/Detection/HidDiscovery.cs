@@ -1772,7 +1772,7 @@ namespace MouseDock.Services.Detection
                 var device = new DetectedDevice
                 {
                     Id = InstanceId ?? $"hid-{Vid:X4}-{Pid:X4}",
-                    RawName = MsiGm31Protocol.IsReceiver(Vid, Pid) ? MsiGm31Protocol.ReceiverLabel : Product ?? "",
+                    RawName = MsiWirelessMouseProtocol.Gm31.MatchesDevice(Vid, Pid) ? MsiWirelessMouseProtocol.Gm31ReceiverLabel : Product ?? "",
                     ConfirmedModel = ExtraRoute != null ? ExtraModel ?? "" : HandledBy == HandledBy.MchoseA7Ultra ? (Battery >= 0 ? VendorProtocol.A7UltraName : "") : HandledBy == HandledBy.RazerBlackShark ? RazerBlackSharkProtocol.Model : HandledBy == HandledBy.RogOmniMouse ? RogOmniMouseProtocol.Model : HandledBy == HandledBy.M137 ? M137Model ?? "" : HandledBy == HandledBy.RealTek ? Product?.Trim() ?? "" : HandledBy == HandledBy.VgnF1 ? VgnF1Model ?? "" : HandledBy == HandledBy.AulaF75 ? F75Model ?? "" : HandledBy == HandledBy.M9Pro ? M9ProModel ?? "" : RogScopeModel ?? (HandledBy == HandledBy.RogScope ? VendorProtocol.RogScopeRxWireless : null) ?? (HandledBy == HandledBy.MchoseModern ? ModernModel??"" : unresolved ? "" : HandledBy == HandledBy.ZeroRainy ? ZeroRainyModel ?? "" : HandledBy == HandledBy.MchoseG7 ? G7Model ?? "" : HandledBy == HandledBy.OriginalGpw ? GpwModel ?? "" : (HandledBy is HandledBy.Aula or HandledBy.Receiver33 or HandledBy.Inphic) ? AulaModel ?? "" : ReportedX23SeIdentified ? Product.Trim() : ReferenceIdentity != null ? ReferenceIdentityModel ?? ""
                         : ReferenceModel ?? (!string.IsNullOrEmpty(Identity) && !ReadStale ? name : "")),
                     InterfaceDiscovered = true,

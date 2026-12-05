@@ -87,7 +87,7 @@ internal static partial class BatteryReplay
             int number = collections.Count + 1;
             interfaces[path] = number;
             // 这款接收器可能把序列号放在 HID 产品字符串里。
-            string displayProduct = MsiGm31Protocol.IsReceiver(vid, pid) ? MsiGm31Protocol.ReceiverLabel : SafeLabel(product);
+            string displayProduct = MsiWirelessMouseProtocol.Gm31.MatchesDevice(vid, pid) ? MsiWirelessMouseProtocol.Gm31ReceiverLabel : SafeLabel(product);
             collections.Add(new(Receiver(instance), number, vid, pid, displayProduct, page, usage, input, output, feature, excluded, path.Contains("&mi_02", StringComparison.OrdinalIgnoreCase),
                 VendorProtocol.IsRogOmni(vid, pid)
                     ? VendorProtocol.IsRogOmniChannel(path, product, page, usage, input, output, feature, 1) ? 1 :
@@ -121,7 +121,7 @@ internal static partial class BatteryReplay
                 {
                     HyperXPulsefireSagaProProtocol.Reader => Replay(query, includedCollections).Charging == false,
                     "Sc580Receiver" or "Neon75Feature" or "Zg4" or "ExtraKeyboard:MchoseBy" or KeyboardExpansionK87By.Reader or
-                        KeyboardExpansionNotifications.RapooV700Reader or CompxPairedMouseProtocol.AtkReader or MsiGm31Protocol.Reader or
+                        KeyboardExpansionNotifications.RapooV700Reader or CompxPairedMouseProtocol.AtkReader or MsiWirelessMouseProtocol.Gm31Reader or
                         "ExtraMouse:vxe-r1se-plus" or "ExtraMouse:RapooVt3Max" or "ExtraMouse:mchose-g3a" or "ExtraMouse:rapoo-vt7" or
                         ScyroxLegacyProtocol.Reader or VendorProtocol.A7UltraRoute or VendorProtocol.MonsGeekRoute => true,
                     _ => false
@@ -339,7 +339,7 @@ internal static partial class BatteryReplay
         if (query.Protocol == RapooVt9Pro1kProtocol.Reader) return ReplayRapooVt9Pro1k(query, collections);
         if (query.Protocol == SonyInzoneH9IiProtocol.Reader) return ReplaySonyInzoneH9Ii(query, collections);
         if (query.Protocol == FnaticBoltProtocol.Reader) return ReplayFnaticBolt(query, collections);
-        if (query.Protocol == MsiGm31Protocol.Reader) return ReplayMsiGm31(query, collections);
+        if (MsiWirelessMouseProtocol.FindReader(query.Protocol) is { } msi) return ReplayMsiWirelessMouse(query, collections, msi);
         if (query.Protocol == BeitongKp70Protocol.Reader) return ReplayBeitongKp70(query, collections);
         if (query.Protocol == HyperXPulsefireSagaProProtocol.Reader) return ReplayHyperXPulsefireSagaPro(query, collections);
         if (CompxPairedMouseProtocol.FindReader(query.Protocol) is { } paired) return ReplayCompxPairedMouse(query, collections, paired);
