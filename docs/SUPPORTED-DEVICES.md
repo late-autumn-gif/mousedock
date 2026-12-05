@@ -13,10 +13,6 @@
 
 ## 2.4G
 
-| 设备 | VID:PID | 识别 | 电量 | 备注 |
-|---|---|---|---|---|
-| 兰族 LAMZU Paro Aurora | `37B0:000D`（1K）、`37B0:000E`（8K）、`37B0:0007`（USB） | 无线读取前后均须确认配对鼠标为 `37B0:0007` | 离线测试通过，待 Windows 实机验证 | 本实例必须有唯一匹配的 65 字节 Feature `00` 厂商集合。状态 `83` 读取充电及百分比，配对查询 `8B` 校验厂商和产品编号。电量 0 表示本轮无可靠读数。通用接收器 `0001`／`0003` 单独待核验。见 [Aurora 官方设备表](https://lamzu.net/Config/env-models.json)、[Aurora 官方驱动](https://lamzu.net/static/js/index-ByCqgqBi.js)和 [Paro 协议记录](https://github.com/OpenMouse-Project/mouse-protocol/pull/172)。 |
-
 2026-11-15：[SCYROX V6/V8 旧代 8K 接收器](SCYROX-V6-V8-LEGACY.md) `3554:F5F7` 的精确报告布局新增独立只读查询与脱敏回放，离线测试通过，待目标机器实测；不能与 V12 `395A` 协议或有线通道混用。
 
 2026-11-15：[G89 / V9 Pro / VT3 MAX](G89-V9PRO-VT3MAX.md) 的当前报告布局已完成离线验证，均待实机电量验证；VT3 MAX 仅新增 `24AE:1417`、V9 Pro 新增只读通知例外，不能据此宣称全固件支持。
@@ -29,6 +25,7 @@
 | MCHOSE A7 V3 | `3837:1018` / `3837:1014` | ✅ 报告确认 | ⚠️ 已实现，待实机验证 | 本实例MHUB4D/0900已启用；19款精确配置、双响应身份与校验检查，仍待实机；见[当前边界](MCHOSE-MODERN-SCOPED.md) |
 | MCHOSE A7 V2 Ultra+ | `3837:100B` | ✅ 需产品名 | ✅ 实机 85% | Legacy Feature `11/F9`，型号 `4021`，65 字节 `FF01/0001`；官方 10 档显示 90%；见 [适配记录](MCHOSE-A7-V2-ULTRA-PLUS.md)；2026-11-08 复核：官网网页驱动不含该帧，待 asar 复核 |
 | MCHOSE A7 V2 Pro | `3837:100A` | ✅ 需产品名 | ✅ 本机 83% | 同一条 Legacy `11/F9`，型号 `4018` 与接收器 PID 绑定；鼠标集合 MI_00 常被 RealTek 驱动独占（Win32=5），分类按 PID 归鼠标、通道 2.4G |
+| 兰族 LAMZU Paro Aurora | `37B0:000D`（1K）、`37B0:000E`（8K）、`37B0:0007`（USB） | 无线读取前后均须确认配对鼠标为 `37B0:0007` | 离线测试通过，待 Windows 实机验证 | 本实例必须有唯一匹配的 65 字节 Feature `00` 厂商集合。状态 `83` 读取充电及百分比，配对查询 `8B` 校验厂商和产品编号。电量 0 表示本轮无可靠读数。通用接收器 `0001`／`0003` 单独待核验。见 [Aurora 官方设备表](https://lamzu.net/Config/env-models.json)、[Aurora 官方驱动](https://lamzu.net/static/js/index-ByCqgqBi.js)和 [Paro 协议记录](https://github.com/OpenMouse-Project/mouse-protocol/pull/172)。 |
 | ROG 夜魔 X（Omni 接收器 0B05:1ACE） | `0B05:1ACE`，配对型号 `1B7A`（游侠2 RX 98）/ `1C25`（夜魔 X） | ✅ 配对表型号 | ✅ 本机 50%（1C25） | MI_02 col01 发 `01/A0/00` 读配对表，col02 发 `02/12/01` 取 `[6]` 百分比；`1C25` 依据 ASUS AZOTH-X 官方插件设备表（设备 ID 7205），未知型号或已知型号出现两次以上不读 |
 | 前行者 EWEADN X23 SE | `A8A4:2255` 有线 / `A8A5:2255` 2.4G，产品串 `EWEADN X23SE` | ✅ 需产品名 | ⚠️ 已实现，待实机验证 | FREQ SDK `0x30` 查询，`FF01/0010`；方案 `dual`（64/64 F0 布局先只读 `0x52` 一代信息查询），报告编号从 HID 描述符读，应答 `AA/F0 30` 标记后 `+8` 电量、`+9` 充电；同号还挂着名龙星球等别家，产品名不匹配一律不读 |
 | MCHOSE G7 / G7 Pro | `3837:1014`/`1018`（2.4G）/ `A8A4:2255`（有线） | ✅ 完整产品名与精确集合 | ⚠️ 专用路径已启用，待实机 | FF01/0010原生65/65集合，两次有效响应，实例隔离；不扩展到G7 MAX，见[MCHOSE说明](MCHOSE-G7-V9PRO.md) |

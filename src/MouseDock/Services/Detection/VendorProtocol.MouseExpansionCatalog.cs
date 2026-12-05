@@ -209,9 +209,8 @@ internal static partial class VendorProtocol
                 l.Inputs.SetEquals(new byte[]{8})&&l.Outputs.SetEquals(new byte[]{8}),
             "waizowl" => l.Revision == 0x206 && Io(65,0), "sora-v3" => F(16,6),
             "sora-v2" => F(32,5), "dareu" => F(65,10),
-            LamzuParoBattery.Family => F(65, 0),
             "feature83" or "lamzu83" or "luna83" or "ko83" or "wl83" or "gwolves" or "gwolves-old" or
-            "sonix" or "mchose-a5" => F(65,0),
+            "sonix" or "mchose-a5" or LamzuParoBattery.Family => F(65,0),
             "ipi" or "s9" or "vk-m2" => F(64,3),
             "compx" or "hts" or "hitscan" or "pulsar" or "pulsar-nordic" or "x23-compx" or "vgn-master" => Io(17,8),
             "vxe-r1se-plus" => Io(17, 8) && l.Feature == 0 && l.Features.Count == 0,
