@@ -50,8 +50,8 @@ internal static partial class DpiProtocol
     private static byte[] KeychronQuery(IDpiLink link, byte outputId, byte inputId, byte command)
     {
         Drain(link);
-        // Windows 按集合的最大 Output 长度提交短报告，命令参数保持为零。
-        var request = new byte[64];
+        // B5 使用独立的短报告长度。B3 仍使用完整的 64 字节报告。
+        var request = new byte[outputId == 0xB5 ? 21 : 64];
         request[0] = outputId;
         request[1] = command;
         Send(link, request);
@@ -59,7 +59,7 @@ internal static partial class DpiProtocol
         for (int i = 0; i < 16 && link.Now < deadline; i++)
         {
             byte[] frame = link.Read((int)Math.Min(50, deadline - link.Now));
-            // B6 有 21 数据字节（含 ID），Windows ReadFile 可将其填充到集合最大报告长度。
+            // B6 总长 21 字节（含 ID），Windows ReadFile 可填充至集合最大报告长度。
             if (frame != null && (frame.Length == 64 || inputId == 0xB6 && frame.Length == 21) &&
                 frame[0] == inputId && frame[1] == command) return frame;
         }

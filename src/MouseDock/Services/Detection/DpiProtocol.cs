@@ -484,6 +484,7 @@ internal static partial class DpiProtocol
         DpiFamily.AulaSc580=>ReadSc580Dpi(profile,link),
         DpiFamily.LogitechG304=>OriginalGpwProtocol.ReadG304Dpi(profile,link),
         DpiFamily.KeychronM5=>ReadKeychronM5Dpi(profile,link),
+        DpiFamily.VgnF2=>VgnF1Protocol.ReadF2Dpi(profile,link),
         DpiFamily.Scyrox=>ReadScyrox(profile,link),
         DpiFamily.Sora=>ReadSora(profile,link),
         DpiFamily.Rapoo=>ReadRapoo(profile,link),

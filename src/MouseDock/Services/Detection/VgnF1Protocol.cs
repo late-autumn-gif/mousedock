@@ -110,6 +110,36 @@ internal static class VgnF1Protocol
         return null;
     }
 
+    internal static DpiSnapshot ReadF2Dpi(DpiProfile profile, IDpiLink link)
+    {
+        const int maximum = 36000;
+        long deadline = link.Now + 5000;
+        // FB3D/FB3E 也是其它 VGN 鼠标的入口。实际车型取自握手的 CID/MID。
+        bool IsF2ProMax(byte[] frame) => frame is { Length: 17 } && frame[5] >= 7 &&
+            frame[10] == 118 && frame[11] is >= 9 and <= 12 &&
+            (profile.Wired ? frame[12] is 2 or 3 : frame[12] is 0 or 1 or 4 or 5);
+        var identity = Exchange(link, IdentityCommand(), deadline, 650);
+        if (!IsF2ProMax(identity)) throw new InvalidDataException("VGN 握手未确认 F2 Pro Max");
+        var online = Exchange(link, Command(3), deadline, 650);
+        if (online == null || online[5] < 4 || online[6] != 1)
+            throw new InvalidDataException("VGN F2 Pro Max 未在线");
+
+        bool StillPaired()
+        {
+            var current = Exchange(link, IdentityCommand(), deadline, 650);
+            var presence = Exchange(link, Command(3), deadline, 650);
+            return IsF2ProMax(current) && current.AsSpan(10, 3).SequenceEqual(identity.AsSpan(10, 3)) &&
+                presence != null && presence[5] >= 4 && presence[6] == 1 &&
+                presence.AsSpan(7, 3).SequenceEqual(online.AsSpan(7, 3));
+        }
+
+        var dpi = VgnF1Dpi.ReadOrChange(null, "F2 Pro Max",
+            request => Exchange(link, request, deadline, 350, VgnF1Dpi.MatchesResponse), StillPaired, maximum);
+        if (dpi?.CurrentY is not int y) throw new InvalidDataException("VGN F2 Pro Max 当前 DPI 未确认");
+        return new(profile, 0, [new(dpi.Values[dpi.Index], y)], "current-only", 50, maximum, 50, false,
+            $"VGN F2 Pro Max · 第 {dpi.Index + 1} 档 · 只读");
+    }
+
     internal static ReferenceBatteryProtocol.Reading Read(ReferenceBatteryProtocol.ILink link,
         bool readDpi = false, MouseDpiChange change = null)
     {

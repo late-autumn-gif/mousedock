@@ -90,7 +90,7 @@ internal static class KeychronDpiRegression
         }
         public bool Write(byte[] packet, int timeoutMs)
         {
-            if (packet.Length != 64 || packet.Skip(2).Any(b => b != 0))
+            if (packet.Length != (packet[0] == 0xB5 ? 21 : 64) || packet.Skip(2).Any(b => b != 0))
                 throw new Exception("unexpected request content");
             var response = (packet[0], packet[1]) switch
             {

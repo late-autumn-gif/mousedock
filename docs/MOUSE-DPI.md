@@ -122,7 +122,11 @@ A7 Ultra 的官方 `main-DCRwBIvm.js` 解析器已用离线样本交叉检查，
 
 同一原装 `3554:F503` 1K 接收器可能连接不同 F1。VGN HUB `index-t0bwHwFj.js` 的 `deviceMouse` 路由匹配 `FF02/0002`，读取到 CID `2` 时用 F1 型号表解析 MID。F1 Pro 对应 `1/2/23/24`，F1 Pro Max 对应 `3/4/25/26`，F1 S 对应 `19/20/21/22`。同一实例确认在线并校验整张档位表后，可切换已有档位。回读核对活动档、配置、档值和配对地址。物理 DPI 键已经切档时，旧设置窗口的写入请求失效。
 
-仅启用上述 F1 变体和已有 MOBA 路径。独立轴时显示 X 轴。4K 接收器、有线通道和改写单档数值待单独核对。当前离线覆盖每个 MID 和型号切换，MouseDock 实机待验证。 [VGN HUB](https://hub.vgnlab.com/)
+仅启用上述 F1 变体和已有 MOBA 路径。独立轴时显示当前 X/Y。4K 接收器、有线通道和改写单档数值待单独核对。当前离线覆盖每个 MID 和型号切换，MouseDock 实机待验证。 [VGN HUB](https://hub.vgnlab.com/)
+
+### VGN 蜻蜓 F2 Pro Max
+
+`3554:FB3D` 有线及 `3554:FB3E` 2.4G 在 DPI 窗口按需读取。核对同一实例内唯一的 `FF02/0002`、17 字节双向 Report 08，以及 VGN HUB 的 CID `118` 和 MID `9–12`。读取前后复查传输模式、型号及在线地址。DPI 表按 `0x0E`、`0x08` 获取并校验，显示当前档位的 X/Y。F2 Ultra+ 的 MID `1/6/7/8` 与该路径独立。当前仅提供读取，Windows DPI 回包仍待实机。 [VGN HUB](https://hub.vgnlab.com/) · [F2 Pro Max 有线与接收器 USB 记录](https://github.com/zerobeyondlogic/vgn-battery/blob/main/src/DeviceCatalog.cs)
 
 ## 雷柏 VT7、VT3 MAX、VT3S V2、VT2 RT V2、VT2 RT MASTER V2
 
@@ -140,9 +144,9 @@ A7 Ultra 的官方 `main-DCRwBIvm.js` 解析器已用离线样本交叉检查，
 
 ## Keychron M5 8K 有线
 
-`3434:D048` 限定同一物理实例的唯一 MI04 `FF0A/0001` 集合、最大双向报告长度 64、Output `B3/B5` 及 Input `B4/B6`。打开 DPI 窗口时，`B5/02` 查询型号、版本和 USB 模式，`B3/06` 取得当前配置，按有线索引读取小端档值。固件声明独立轴时，用只读 `B3/49` 读取 X/Y 值。固件未应答、活动索引无效或 DPI 超出官方的 100–30000 范围时，查询失败。
+`3434:D048` 限定同一物理实例的唯一 MI04 `FF0A/0001` 集合、最大双向报告长度 64、Output `B3/B5` 及 Input `B4/B6`。打开 DPI 窗口时发送 21 字节 `B5/02` 查询型号、版本和 USB 模式，通过 64 字节 `B3/06` 取得当前配置，按有线索引读取小端档值。固件声明独立轴时，用只读 `B3/49` 读取 X/Y 值。固件未应答、活动索引无效或 DPI 超出官方的 100–30000 范围时，查询失败。
 
-字节布局取自 Keychron Launcher 的 `main.feac53d244a9d2a4.js`，SHA-256 `B3C701C200F531249045FB75E0587490AEE555A8C80F6066854FF4549EC10BC8`。离线测试使用 InputScout 的状态帧前缀和合成身份及独立轴回包。Windows HID 描述符及 `B5/02` 的实际应答仍待实机确认。Ultra-Link `3434:D028` 按 `B5/03` 可查询在线槽，已找到 `B6/03` 公开样本，需再确认 Windows 能否在同一集合关联该配对身份与 DPI 应答。档位写入、1K 和蓝牙待单独验证。 [Keychron Launcher](https://launcher.keychron.com/) · [官方 M5 规格](https://www.keychron.com/products/keychron-m5-wireless-ergonomic-mouse) · [InputScout 样本](https://github.com/SPDG/inputscout/blob/main/internal/keychron/protocol_test.go) · [Keychron 电量驱动](https://github.com/csutcliff/keychron-battery-dkms/blob/main/keychron_battery.c)
+字节布局取自 Keychron Launcher 的 `main.feac53d244a9d2a4.js`，SHA-256 `B3C701C200F531249045FB75E0587490AEE555A8C80F6066854FF4549EC10BC8`。离线测试使用 InputScout 的状态帧前缀和合成身份及独立轴回包。有线 Windows HID 描述符及 `B5/02` 的实际应答仍待实机确认。Ultra-Link `3434:D028` 已有 Windows 同集合读取电量和 `B5/03` 配对槽的记录，仍需验证多槽状态下 `B3/06`、`B3/49` 对应的是哪一只鼠标。档位写入、1K 和蓝牙待单独验证。 [Keychron Launcher](https://launcher.keychron.com/) · [官方 M5 规格](https://www.keychron.com/products/keychron-m5-wireless-ergonomic-mouse) · [InputScout 样本](https://github.com/SPDG/inputscout/blob/main/internal/keychron/protocol_test.go) · [Windows 接收器记录](https://github.com/zerobeyondlogic/vgn-battery#验证范围)
 
 ## 其他电量适配路线
 
@@ -153,6 +157,9 @@ A7 Ultra 的官方 `main-DCRwBIvm.js` 解析器已用离线样本交叉检查，
 | ATK ZERO COMPX `373B:11D8`、ATK F1 V3 Ultimate+、前行者 Z7 | 需分别核对各型号的 DPI 报文和接口能力。 |
 | Ninjutso Sora V2、雷柏 VT9S V2 | 现有参考移植覆盖电量。完整档位读写分别缺少对应的实机报文。 |
 | 凌豹 M9 Pro | 当前 `093A:522C` 的 Input9 证据覆盖电量。官方页面另列 M9 Pro Max，仍缺原版 LB-M9PRO 的 DPI 配置应答。 [凌豹驱动页](https://www.lingbaoes.com/hub) |
+| 雷柏 VT9 PRO 1K | `24AE:185A` 和报文 `BB/B0` 可确认电量。DPI 档位需该型号的独立配置应答。 [型号与协议记录](RAPOO-VT9-PRO-1K.md) |
+| IO Aurora | `3554:FB08/FB09` 的 Report 08 证据覆盖电量及充电。该型号的 DPI 表地址、编码和响应待核对。 |
+| NZXT Lift Elite Wireless | `1E71:2101/2129` 的电量命令已知。官方手册的 DPI 预设不能代替设备当前设置，仍需 CAM 的读档应答。 [NZXT 手册](https://cdn-g.nzxt.com/dl/1738077622-peripherals_mouse_hypersonic_digital-manual_v2_240906.pdf) |
 | 英菲克 IN9／IN9 Pro | 已核对 IN9 官方驱动的 `M909`、`M910`、`IN90` 变体和各自默认档位配置。默认值不能确定当前硬件 DPI。仍需按具体变体核对读档和切档应答。 [英菲克驱动页](https://www.inphic.cn/download) |
 | 前行者 X23 SE、黑爵 AJ 系及其他通用电量路线 | 已有识别或电量证据，需分别核对 DPI 协议。 |
 | BLE / 通用 HID 鼠标 | 标准电量路径不提供硬件 DPI 设置。需要按厂商确认专用通道。 |
