@@ -69,6 +69,7 @@ public sealed class DpiService
     private static bool MatchesLiveModel(DeviceInfo device,ushort vid,ushort pid)
     {
         if (VendorProtocol.IsVkM3Receiver(vid,pid)) return IsLiveVkM3Lite(device);
+        if (vid == 0x046D && pid == 0xC53F) return !device.IsStale && OriginalGpwProtocol.IsG304DpiName(device.Name);
         return vid != 0x089D || pid != 0x062F || device.PeripheralConfirmed && !device.IsStale &&
             device.ConfirmedModel == AulaSc580Dpi.Model;
     }

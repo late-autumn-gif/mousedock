@@ -70,6 +70,12 @@ MouseDock 在同一物理实例上完成现有的型号确认后，核对输入�
 
 本机没有这些型号，三款均待实机。离线用例覆盖读数、改值、回读、错误软件 ID、型号变化、异常 DPI 列表及板载模式。其它 Logitech 通用接收器仍需单独验证身份和能力。
 
+### G304／G305
+
+原装接收器 `046D:C53F` 使用同一物理实例唯一的 `FF00/0002` 集合和双向 20 字节 `0x11`。配对槽 1 的 `0x0003` 须确认无线型号 `4074`。每次事务重新校验型号和设备标识，设备标识只在内存中参与前后比较。
+
+`0x2201` 读取单传感器当前 DPI。`0x8100` 确认主机模式且设备声明完整的单段范围时，按设备步进修改和回读。板载或无法确认模式时显示只读，切档、切换工作模式和板载配置写入待独立研究。已使用合成链路跑过设置和回读，本应用仍待实机。 [罗技规格](https://www.logitechg.com/zh-cn/shop/p/g305-lightspeed-wireless-gaming-mouse) · [HID++ 功能文档](https://github.com/Logitech/cpg-docs/blob/master/hidpp20/README.rst) · [公开 G305 实机资料](https://github.com/pwr-Solaar/Solaar/issues/2603)
+
 ## ATK ZERO BITMOUSE
 
 官方 ATK HUB 为 ZERO 使用报告 `08`。`0x09` 读取当前配置，`0x17` 分七段读取 DPI 档位，`0x02` 激活已有档位。MouseDock 校验应答的状态、命令、长度和分段地址。修改前重读配置和档位表，保留原有 X/Y 数值与档位颜色，随后回读配置和整张表确认切换。X/Y 数值不同或颜色包含额外数据时，只显示 X 轴读数。安全模式跳过厂商查询。[ATK V HUB 指南](https://www.atk.store/blogs/news/atk-v-hub-instructions) · [atkctl BITMOUSE 协议记录](https://github.com/cobanov/atkctl/blob/main/docs/PROTOCOL.md)

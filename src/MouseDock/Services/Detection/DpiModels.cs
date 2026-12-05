@@ -4,7 +4,7 @@ using System.Linq;
 
 namespace MouseDock.Services.Detection;
 
-public enum DpiFamily { Atk, Z7, Scyrox, Rapoo, Sora, Catalog, Pulsar, MchoseReadOnly, Razer, VkM3Lite, AulaSc580 }
+public enum DpiFamily { Atk, Z7, Scyrox, Rapoo, Sora, Catalog, Pulsar, MchoseReadOnly, Razer, VkM3Lite, AulaSc580, LogitechG304 }
 
 public readonly record struct DpiStage(int X, int Y)
 {
@@ -24,7 +24,7 @@ public sealed class DpiSnapshot
     public int Active { get; }
     public IReadOnlyList<DpiStage> Stages { get; }
     public DpiStage Current => Stages[Active];
-    internal bool CurrentOnly => Profile.RazerCurrent != null || Family == DpiFamily.MchoseReadOnly;
+    internal bool CurrentOnly => Profile.RazerCurrent != null || Family is DpiFamily.MchoseReadOnly or DpiFamily.LogitechG304;
     public bool Writable { get; }
     public int Minimum { get; }
     public int Maximum { get; }
@@ -69,12 +69,4 @@ public sealed class DpiSnapshot
         Writable == other.Writable && Stages.SequenceEqual(other.Stages);
 }
 
-internal interface IDpiLink
-{
-    long Now { get; }
-    byte[] Read(int timeoutMs);
-    bool Write(byte[] packet, int timeoutMs);
-    bool SetFeature(byte[] packet);
-    byte[] GetFeature(byte reportId, int length);
-    void Delay(int milliseconds);
-}
+internal interface IDpiLink : ReferenceBatteryProtocol.ILink { }

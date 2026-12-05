@@ -482,6 +482,7 @@ internal static partial class DpiProtocol
         DpiFamily.Atk or DpiFamily.Z7 or DpiFamily.Catalog=>ReadCompx(profile,link),
         DpiFamily.VkM3Lite=>ReadVkDpi(profile,link),
         DpiFamily.AulaSc580=>ReadSc580Dpi(profile,link),
+        DpiFamily.LogitechG304=>OriginalGpwProtocol.ReadG304Dpi(profile,link),
         DpiFamily.Scyrox=>ReadScyrox(profile,link),
         DpiFamily.Sora=>ReadSora(profile,link),
         DpiFamily.Rapoo=>ReadRapoo(profile,link),
@@ -503,6 +504,8 @@ internal static partial class DpiProtocol
         }
         DpiSnapshot Execute()
         {
+            if (profile.Family == DpiFamily.LogitechG304)
+                return OriginalGpwProtocol.ApplyG304Dpi(profile,link,before,target,() => { guard(); attempted=true; });
             var fresh=profile.Family==DpiFamily.Pulsar?PulsarSnapshot(profile,link):Read(profile,link);
             if(!before.SameSettings(fresh))throw Invalid("鼠标配置已变化，已取消写入；请重新读取");
             guard();
