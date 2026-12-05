@@ -13,6 +13,10 @@
 
 ## 2.4G
 
+| 设备 | VID:PID | 识别 | 电量 | 备注 |
+|---|---|---|---|---|
+| 兰族 LAMZU Paro Aurora | `37B0:000D`（1K）、`37B0:000E`（8K）、`37B0:0007`（USB） | 无线读取前后均须确认配对鼠标为 `37B0:0007` | 离线测试通过，待 Windows 实机验证 | 本实例必须有唯一匹配的 65 字节 Feature `00` 厂商集合。状态 `83` 读取充电及百分比，配对查询 `8B` 校验厂商和产品编号。电量 0 表示本轮无可靠读数。通用接收器 `0001`／`0003` 单独待核验。见 [Aurora 官方设备表](https://lamzu.net/Config/env-models.json)、[Aurora 官方驱动](https://lamzu.net/static/js/index-ByCqgqBi.js)和 [Paro 协议记录](https://github.com/OpenMouse-Project/mouse-protocol/pull/172)。 |
+
 2026-11-15：[SCYROX V6/V8 旧代 8K 接收器](SCYROX-V6-V8-LEGACY.md) `3554:F5F7` 的精确报告布局新增独立只读查询与脱敏回放，离线测试通过，待目标机器实测；不能与 V12 `395A` 协议或有线通道混用。
 
 2026-11-15：[G89 / V9 Pro / VT3 MAX](G89-V9PRO-VT3MAX.md) 的当前报告布局已完成离线验证，均待实机电量验证；VT3 MAX 仅新增 `24AE:1417`、V9 Pro 新增只读通知例外，不能据此宣称全固件支持。
