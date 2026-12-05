@@ -101,7 +101,7 @@ public sealed class DpiService
             guard();
             if (ReadOnlyRapoo(device) && device.DpiSettings is { CurrentY: int y } status)
                 return new DpiSnapshot(new(vid,pid,0,0,device.Name,DpiFamily.RapooStatus,WriteApproved:false),
-                    0,[new(status.Values[0],y)],"current-only",10,45000,1,false,
+                    0,[new(status.Values[0],y)],"current-only",1,45000,1,false,
                     "设备状态通知提供的当前 X/Y DPI",instanceId:instance,connectionKey:"scan-only",capturedAt:device.DpiCapturedAt);
             if(!ReadOnlyMchose(device,vid,pid))throw new InvalidOperationException("最近扫描未提供有效的只读 DPI");
             int value=device.Dpi;var capturedAt=device.DpiCapturedAt;

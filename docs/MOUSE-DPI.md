@@ -124,17 +124,19 @@ A7 Ultra 的官方 `main-DCRwBIvm.js` 解析器已用离线样本交叉检查，
 
 仅启用上述 F1 变体和已有 MOBA 路径。独立轴时显示 X 轴。4K 接收器、有线通道和改写单档数值待单独核对。当前离线覆盖每个 MID 和型号切换，MouseDock 实机待验证。 [VGN HUB](https://hub.vgnlab.com/)
 
-## 雷柏 VT7、VT3 MAX、VT3S V2
+## 雷柏 VT7、VT3 MAX、VT3S V2、VT2 RT V2、VT2 RT MASTER V2
 
-三款沿用现有电量读取器的状态通知。官方 A HUB 的 `hm` 解析器从 19 字节 Input `07` 中读取小端 X/Y，含报告 ID 的 Windows 偏移分别为 3、5。只接受设备自身 PID、连接方式和在线状态匹配的通知。主面板显示相同或独立的两轴值，DPI 窗口显示最近有效的采集时间。异常 DPI 不影响电量读数。
+沿用现有电量读取器的状态通知。官方 A HUB 的 `hm` 和 LM20RT 的 `parseUserCustomData` 从 Input `07` 中读取小端 X/Y，含报告 ID 的 Windows 偏移分别为 3、5。只接受设备自身 PID、连接方式和在线状态匹配的通知。主面板显示相同或独立的两轴值，DPI 窗口显示最近有效的采集时间。异常 DPI 不影响电量读数。
 
 | 型号 | 支持读取的连接 | 状态帧中的鼠标 PID | 证据 |
 | --- | --- | --- | --- |
 | VT7 | `24AE:1413` 2.4G、`24AE:4613` 有线 | `4613` | 官方驱动和合成报文 |
 | VT3 MAX | `24AE:1417` 2.4G | `4617` | 官方驱动和合成报文 |
 | VT3S V2 | `24AE:1464` 2.4G | `4664` | 公开实机帧解析为 X/Y 各 1200 DPI |
+| VT2 RT V2 | `24AE:1B20` 2.4G | `4B20` | 官方 LM20RT 通知和合成帧 |
+| VT2 RT MASTER V2 | `24AE:1B21` 2.4G | `4B21` | 官方 LM20RT 通知和合成帧 |
 
-当前只读。VT3 MAX 的电量快照补偿不提供 DPI。切档和编辑仍需核验各型号的配置通道、应答关联和写后回读。 [雷柏 A HUB](https://shop.rapoo.com/pages/software-download) · [VT3S V2 实机样本](https://github.com/ferloom/Wireless-Device-Battery-Monitor/issues/647)
+当前只读。VT3 MAX 的电量快照补偿不提供 DPI。VT2 两款按官方清单校验 1–40000，沿用两条新鲜电量通知的门槛，支持 19 字节及末尾零填充至 20 字节的状态帧。VT2 有线、其它配对接收器、切档和编辑待单独核验。 [雷柏 A HUB](https://shop.rapoo.com/pages/software-download) · [VT3S V2 实机样本](https://github.com/ferloom/Wireless-Device-Battery-Monitor/issues/647)
 
 ## Keychron M5 8K 有线
 

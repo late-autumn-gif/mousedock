@@ -181,7 +181,10 @@ internal static partial class VendorProtocol
             if(family=="delux-pro" && !MouseExpansionPid(raw.Length>1?(ushort)raw[1]:(ushort)0,
                 pid==0xFA65?new ushort[]{0x21,0x30,0x32,0x34,0x37,0x38,0x39,0x3A}:new ushort[]{0x10,0x91,0x29,0x2A,0x2B})) continue;
             var value=MouseExpansionDecode(family=="sc900"?"incott":family,raw);
-            if(value?.Level>=0) { if(++count>=2) return value; }
+            if (value?.Level >= 0)
+            {
+                if (++count >= 2) return family == "rapoo" ? RapooStatusDpi.AttachVt2(value, raw, pid) : value;
+            }
             else count=0;
         }
         return ReferenceBatteryProtocol.Reading.Failed("Mouse passive protocol did not produce two fresh reports");

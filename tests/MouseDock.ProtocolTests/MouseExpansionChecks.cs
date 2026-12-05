@@ -158,6 +158,36 @@ internal static class MouseExpansionChecks
                 "VT2 RT V2 rejects an unrelated report ID");
             channel.Input = 7;
             Check(!VendorProtocol.MouseExpansionLayout("rapoo", layout), "VT2 RT V2 rejects the legacy short layout");
+            byte[] report = new byte[20];
+            report[0] = 7;
+            report[3] = 1;
+            report[5] = 0x40;
+            report[6] = 0x9C;
+            report[7] = 1;
+            report[8] = 72;
+            report[13] = (byte)pid;
+            report[14] = 0x4B;
+            report[18] = 0x80;
+            var battery = VendorProtocol.MouseExpansionDecode("rapoo", report)!;
+            var dpi = RapooStatusDpi.AttachVt2(battery, report, pid);
+            Check(dpi.Level == 72 && dpi.DpiValue == 1 && dpi.Dpi is { CurrentY: 40000, Writable: false } &&
+                dpi.Model == (pid == 0x1B20 ? "雷柏 VT2 RT V2" : "雷柏 VT2 RT MASTER V2"),
+                "VT2 reads both axes from the matching live mouse");
+            Check(RapooStatusDpi.AttachVt2(battery, report[..19], pid).Dpi?.CurrentY == 40000,
+                "VT2 accepts the unpadded status frame");
+            Check(RapooStatusDpi.AttachVt2(battery, report, (ushort)(pid ^ 1)).Dpi == null &&
+                RapooStatusDpi.AttachVt2(battery, report, 0x1B0D).Dpi == null,
+                "VT2 cannot reuse a sibling mouse or a different receiver");
+            report[1] = 2;
+            Check(RapooStatusDpi.AttachVt2(battery, report, pid).Dpi == null, "VT2 rejects USB state from a receiver");
+            report[1] = report[18] = 0;
+            Check(RapooStatusDpi.AttachVt2(battery, report, pid).Dpi == null, "VT2 rejects offline state");
+            report[18] = 0x80;
+            report[5]++;
+            Check(RapooStatusDpi.AttachVt2(battery, report, pid).Dpi == null, "VT2 rejects values over 40000");
+            report[5]--;
+            report[19] = 1;
+            Check(RapooStatusDpi.AttachVt2(battery, report, pid).Dpi == null, "VT2 rejects unknown trailing data");
         }
         Check(VendorProtocol.ExtraMouseCandidate(0x5253, 0x1020, "MCHOSE L7 Pro"),
             "L7 notification route requires its product identity");
