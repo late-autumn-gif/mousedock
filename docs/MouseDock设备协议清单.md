@@ -334,7 +334,7 @@ Xlite V3、X2 V2、X2H 和 X2A 的 USB 直连身份分别为 `3710:1401` 至 `37
 | VGN Neon75 Air 0x391D:0x2A05 | 以记录中的接口为准 | 实机通过（82%） | 未开放 |
 | HECATE G3M Pro 0x320F:0x706E | 以记录中的接口为准 | 待核对 | 未开放 |
 | Keychron Ultra-Link 8K（接收器，型号待确认） 0x3434:0xD028 | 2.4G 接收器 | 理论实现 | 未开放 |
-| Keychron M5 0x3434:0xD048 | USB 有线 | 理论实现 | 未开放 |
+| Keychron M5 8K 0x3434:0xD048 | USB 有线 | 理论实现 | 当前 DPI 只读，离线通过，待实机。见 [DPI 记录](MOUSE-DPI.md#keychron-m5-8k-有线) |
 | NZXT Lift Elite Wireless 0x1E71:0x2101 | 2.4G 接收器 | 理论实现 | 未开放 |
 | NZXT Lift Elite（USB） 0x1E71:0x2129 | USB 有线 | 理论实现 | 未开放 |
 | 瓦尔基里 VK99 0x05AC:0x024F | 以记录中的接口为准 | 理论实现 | 未开放 |

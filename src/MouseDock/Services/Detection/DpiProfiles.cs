@@ -17,6 +17,7 @@ internal static class DpiProfiles
     {
         new DpiProfile(0x089D, 0x062F, 0xFF02, 0, AulaSc580Dpi.Model, DpiFamily.AulaSc580),
         new DpiProfile(0x046D, 0xC53F, 0xFF00, 2, "Logitech G304 / G305", DpiFamily.LogitechG304),
+        new DpiProfile(0x3434, 0xD048, 0xFF0A, 1, "Keychron M5 8K", DpiFamily.KeychronM5, Wired: true, WriteApproved: false),
         new DpiProfile(0x249A, 0x5C2F, 0xFFEF, 0, VendorProtocol.VkM3LiteName, DpiFamily.VkM3Lite),
         new DpiProfile(0x3554, 0xF517, 0xFF02, 2, "EWEADN Z7", DpiFamily.Z7),
         new DpiProfile(0x395A, 0x0006, 0xFF00, 2, "Scyrox V12M", DpiFamily.Scyrox),

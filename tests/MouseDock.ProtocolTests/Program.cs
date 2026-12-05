@@ -406,6 +406,7 @@ assertions += DpiProtocolRegression.Run();
 assertions += DpiSafetyRegression.Run();
 assertions += DpiDeviceRegression.Run();
 assertions += VkM3LiteDpiRegression.Run();
+assertions += KeychronDpiRegression.Run();
 assertions += DpiReviewRegression.Run();
 assertions += HidIoLeaseRegression.Run();
 assertions += InphicRegression.Run();

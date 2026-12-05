@@ -31,6 +31,8 @@ internal sealed record DpiSignature(ushort Page, ushort Usage, int Input, int Ou
             DpiFamily.AulaSc580 => Input == 33 && Output == 33 && InputIds.SetEquals([0]) && OutputIds.SetEquals([0]),
             DpiFamily.LogitechG304 => Input == 20 && Output == 20 && Feature == 0 &&
                 InputIds.SetEquals([0x11]) && OutputIds.SetEquals([0x11]),
+            DpiFamily.KeychronM5 => usbInterface == 4 && Input == 64 && Output == 64 &&
+                InputIds.IsSupersetOf([0xB4, 0xB6]) && OutputIds.IsSupersetOf([0xB3, 0xB5]),
             // 雷蛇：系统鼠标集合（UsagePage 1 / Usage 2）上 Feature 91 字节、Input 9 字节、无 Output。
             // 该集合不暴露 Feature 能力表，所以不核对 FeatureIds，靠报文结构校验。
             DpiFamily.Razer => Output == 0 && Feature == 91 &&
