@@ -13,7 +13,7 @@
 | VGN Neon75 Air，391D:2A05，2.4G | 实机通过，82% | 不适用 | [F7 实机记录](VGN-NEON75-AIR.md) |
 | ROG 夜魔 X，0B05:1ACE，配对型号 1C25 | 实机通过，50% | 不适用 | [设备记录](SUPPORTED-DEVICES.md) |
 | 罗技初代 GPW（C088 有线／C539 配对 4079）、G603（C539）、GPW2（C547） | 按各自身份进入 HID++ 读取 | 理论实现，按设备模式读取或修改当前 DPI | [电量](ORIGINAL-GPW.md) · [DPI](MOUSE-DPI.md) |
-| 罗技 G304X，046D:C547，2.4G | 理论实现，HID++ 直接百分比与状态，离线通过，待实机 | 待核对 | [电量与身份校验](ORIGINAL-GPW.md#g304x-24g) |
+| 罗技 G304 X／G305 X，046D:C547，2.4G | 理论实现，HID++ 直接百分比与状态，离线通过，待实机 | 实时 WPID 40BC，当前 X/Y 只读，离线通过，待实机 | [电量与身份校验](ORIGINAL-GPW.md#g304x-24g) |
 
 ### 前行者 S7／S9 系列
 
@@ -488,8 +488,8 @@ Xlite V3、X2 V2、X2H 和 X2A 的 USB 直连身份分别为 `3710:1401` 至 `37
 | RAWM SA-SL01 配对身份 SA-SL01 / 0x232D | 2.4G配对鼠标 | 理论实现 | 未开放 |
 | RAWM SA-MH01 配对身份 SA-MH01 / 0x232C | 2.4G配对鼠标 | 理论实现 | 未开放 |
 | RAWM SA-ML01 配对身份 SA-ML01 / 0x2329 | 2.4G配对鼠标 | 理论实现 | 未开放 |
-| Ninjutso Sora V3 接收器 0x093A:0xEB02 | 接收器 | 该行仅列 DPI | 待核对 |
-| Ninjutso Sora V3 0x093A:0xE010 | 鼠标直连 | 该行仅列 DPI | 待核对 |
+| Ninjutso Sora V3 0x093A:0xEB02 | 原装接收器，实时确认配对 E010 | 该行仅列 DPI | 读取当前 DPI 和档位表，离线通过，待实机 |
+| Ninjutso Sora V3 0x093A:0xE010 | 鼠标直连 | 该行仅列 DPI | 读取当前 DPI 和档位表，离线通过，待实机 |
 | Ninjutso NinjaForce 接收器 0x093A:0xEB01 | 接收器 | 该行仅列 DPI | 待核对 |
 | Ninjutso NinjaForce 鼠标 0x093A:0xE020 | 鼠标直连 | 该行仅列 DPI | 待核对 |
 | Ninjutso NinjaForce 接收器 0x093A:0xEB03 | 接收器 | 该行仅列 DPI | 待核对 |

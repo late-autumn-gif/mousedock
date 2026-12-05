@@ -23,6 +23,12 @@ internal sealed record DpiSignature(ushort Page, ushort Usage, int Input, int Ou
         if (profile.Family == DpiFamily.KeychronM5)
             return usbInterface == 4 && Page is 0xFF0A or 0xFFC1 && Usage == 1 && Input == 64 && Output == 64 &&
                 InputIds.IsSupersetOf([0xB4, 0xB6]) && OutputIds.IsSupersetOf([0xB3, 0xB5]);
+        if (profile.Family == DpiFamily.LogitechG304X)
+            return OriginalGpwProtocol.IsChannel(profile.Vid, profile.Pid, Page, Usage, Input, Output, Feature) &&
+                InputIds.SetEquals([0x11]) && OutputIds.SetEquals([0x11]);
+        if (profile.Family == DpiFamily.SoraV3)
+            return Page is 0xFF00 or 0xFF01 or 0xFF02 && Usage == 1 &&
+                Feature == SoraV3Dpi.ReportLength && FeatureIds.SetEquals([SoraV3Dpi.ReportId]);
         if(Page!=profile.Page||Usage!=profile.Usage)return false;
         return profile.Family switch
         {
@@ -156,7 +162,7 @@ internal sealed class DpiNativeLink : IDpiLink,IDisposable
                 // 雷蛇的系统鼠标集合只接受 dwDesiredAccess=0 的零权限句柄（读写权限会被 Win32=5 拒绝），
                 // 但 SetFeature/GetFeature 在该句柄上照常工作；打开时必须带 OVERLAPPED 才能稳定拿到句柄。
                 bool razer=connection.Profile.Family==DpiFamily.Razer;
-                bool featureOnly=razer||connection.Profile.Family==DpiFamily.Sora||channel==connection.Feature&&connection.Profile.Family==DpiFamily.Rapoo;
+                bool featureOnly=razer||connection.Profile.Family==DpiFamily.SoraV3||channel==connection.Feature&&connection.Profile.Family==DpiFamily.Rapoo;
                 uint access=razer?0u:connection.Profile.Family==DpiFamily.Rapoo&&channel==connection.Main?ReadAccess:ReadAccess|WriteAccess;
                 uint flags=razer?Overlapped:featureOnly?0:Overlapped;
                 IntPtr h=CreateFile(channel.Path,access,3,IntPtr.Zero,3,flags,IntPtr.Zero);
@@ -183,8 +189,8 @@ internal sealed class DpiNativeLink : IDpiLink,IDisposable
     public byte[] Read(int timeoutMs)
     {
         guard();
-        // 雷蛇只用 Feature 报文收发，输入集合不参与 DPI 读写。
-        if(connection.Profile.Family==DpiFamily.Razer)return null;
+        // 这两个协议只用 Feature 报文，输入集合不参与 DPI 查询。
+        if(connection.Profile.Family is DpiFamily.Razer or DpiFamily.SoraV3)return null;
         var channel=connection.Main;
         if(channel.Signature.Input<=0)return null;
         var target=handles[channel.Path];var b=new byte[channel.Signature.Input];
@@ -212,6 +218,8 @@ internal sealed class DpiNativeLink : IDpiLink,IDisposable
             if(packet==null||packet.Length!=channel.Signature.Feature)throw new IOException("DPI Feature 报文长度未获批准");
             return HidD_SetFeature(handles[channel.Path].Handle,packet,packet.Length);
         }
+        if (connection.Profile.Family == DpiFamily.SoraV3 && SoraV3Dpi.IsQuery(packet))
+            return HidD_SetFeature(handles[channel.Path].Handle, packet, packet.Length);
         throw new IOException("DPI Feature 写入尚未取得精确报告布局，未开放原生控制");
     }
     public byte[] GetFeature(byte reportId,int length)
@@ -225,9 +233,14 @@ internal sealed class DpiNativeLink : IDpiLink,IDisposable
             return HidD_GetFeature(handles[channel.Path].Handle,buffer,buffer.Length)?buffer:null;
         }
         bool rapoo=connection.Profile.Family==DpiFamily.Rapoo&&reportId==8&&length==33;
-        if(!rapoo)throw new IOException("此 DPI Feature 读取未开放");
+        bool sora=connection.Profile.Family==DpiFamily.SoraV3&&reportId==SoraV3Dpi.ReportId&&length==SoraV3Dpi.ReportLength;
+        if(!rapoo&&!sora)throw new IOException("此 DPI Feature 读取未开放");
         var b=new byte[channel.Signature.Feature];b[0]=reportId;
-        if(!HidD_GetFeature(handles[channel.Path].Handle,b,b.Length))throw new IOException("DPI Feature 读取失败 Win32="+Marshal.GetLastWin32Error());
+        if (!HidD_GetFeature(handles[channel.Path].Handle, b, b.Length))
+        {
+            if (sora) return null;
+            throw new IOException("DPI Feature 读取失败 Win32=" + Marshal.GetLastWin32Error());
+        }
         return b.AsSpan(0,Math.Min(length,b.Length)).ToArray();
     }
     public void Delay(int milliseconds)=>System.Threading.Thread.Sleep(milliseconds);

@@ -148,6 +148,18 @@ A7 Ultra 的官方 `main-DCRwBIvm.js` 解析器已用离线样本交叉检查，
 
 字节布局取自 Keychron Launcher 的 `main.feac53d244a9d2a4.js`，SHA-256 `B3C701C200F531249045FB75E0587490AEE555A8C80F6066854FF4549EC10BC8`。离线测试使用 InputScout 的状态帧前缀和合成身份及独立轴回包。有线 Windows HID 描述符及 `B5/02` 的实际应答仍待实机确认。Ultra-Link `3434:D028` 已有 Windows 同集合读取电量和 `B5/03` 配对槽的记录，仍需验证多槽状态下 `B3/06`、`B3/49` 对应的是哪一只鼠标。档位写入、1K 和蓝牙待单独验证。 [Keychron Launcher](https://launcher.keychron.com/) · [官方 M5 规格](https://www.keychron.com/products/keychron-m5-wireless-ergonomic-mouse) · [InputScout 样本](https://github.com/SPDG/inputscout/blob/main/internal/keychron/protocol_test.go) · [Windows 接收器记录](https://github.com/zerobeyondlogic/vgn-battery#验证范围)
 
+## Logitech G304 X／G305 X
+
+原装 `046D:C547` 接收器从现有电量识别取得实时型号后，可打开 DPI 窗口。查询限定同一物理实例内唯一的 `FF00`、Usage 1 或 2、20 字节双向 Report `11` 集合和槽 1。先用 `0x0003` 按传输位顺序确认无线型号 `40BC`，读取 `0x2202` 的单传感器能力和当前轴值，随后复核同一单元。当前值为零时视为未知，默认档值不用于显示实时 DPI。G PRO X SUPERLIGHT 在同一接收器 PID 下继续使用已有适配。
+
+本次开放读取。改档涉及主机和板载模式及不同配置格式，待分别验证。离线用例覆盖双轴、型号或单元变化、无效值、短帧和超时。公开研究已在 G304 X 上确认 `0x2202`，MouseDock 待实机。 [Logitech 官方规格](https://support.logi.com/hc/en-001/articles/36618872136983-What-does-the-DPI-switch-indicator-light-on-the-G304-X-G305-X-mean) · [Solaar 实机记录](https://github.com/pwr-Solaar/Solaar/pull/3345) · [OpenLogi 报文字段](https://openlogi.org/hidpp/features/x2202-extended-adjustable-dpi)
+
+## Ninjutso Sora V3
+
+`093A:E010` 有线及 `093A:EB02` 2.4G 使用同一物理实例内唯一的厂商集合，Usage 为 1，Usage Page 为 `FF00`、`FF01` 或 `FF02`，只声明 16 字节 Feature `06`。无线在读取前后通过 `0x13` 和 `0xA7` 确认在线及鼠标本体 PID `E010`。范围限于当前配置，按 `0x10`、`0x1E`、`0x1C`、`0x04` 读取配置、档数、选中档和档值。连续两档查询之间重新查询当前档，避免拿到同命令的旧应答。当前只显示设备报告的整数档值，固件上报小数值时保持未知。
+
+离线覆盖两种连接、配对变更、配置变更、错帧、无效档位和 DPI 上下限。写档、切档及真实 Windows 回包待实机核对。 [Ninjutso 官方驱动](https://ninjutso.com/pages/download) · [OpenMouse 的 NinjaForce 报文实现](https://github.com/OpenMouse-Project/mouse-protocol/blob/main/src/drivers/ninjutso/hid.ts)
+
 ## 其他电量适配路线
 
 | 当前已有电量支持的鼠标 | DPI 检查与缺口 |

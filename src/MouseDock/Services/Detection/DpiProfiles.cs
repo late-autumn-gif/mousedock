@@ -17,6 +17,7 @@ internal static class DpiProfiles
     {
         new DpiProfile(0x089D, 0x062F, 0xFF02, 0, AulaSc580Dpi.Model, DpiFamily.AulaSc580),
         new DpiProfile(0x046D, 0xC53F, 0xFF00, 2, "Logitech G304 / G305", DpiFamily.LogitechG304),
+        new DpiProfile(0x046D, 0xC547, 0xFF00, 2, "Logitech G304 X / G305 X", DpiFamily.LogitechG304X, WriteApproved: false),
         new DpiProfile(0x3434, 0xD048, 0xFF0A, 1, "Keychron M5 8K", DpiFamily.KeychronM5, Wired: true, WriteApproved: false),
         new DpiProfile(0x3554, 0xFB3D, 0xFF02, 2, "VGN F2 Pro Max", DpiFamily.VgnF2, Wired: true, WriteApproved: false),
         new DpiProfile(0x3554, 0xFB3E, 0xFF02, 2, "VGN F2 Pro Max", DpiFamily.VgnF2, WriteApproved: false),
@@ -27,6 +28,8 @@ internal static class DpiProfiles
         new DpiProfile(0x373B, 0x1278, 0xFF02, 2, "ATK F1 V3 Ultimate+", DpiFamily.Atk),
         new DpiProfile(0x24AE, 0x1453, 0xFF00, 2, "Rapoo VT9S V2", DpiFamily.Rapoo),
         new DpiProfile(0x1915, 0xAE8A, 0xFFA0, 1, "Ninjutso Sora V2", DpiFamily.Sora),
+        new DpiProfile(0x093A, 0xE010, 0xFF00, 1, "Ninjutso Sora V3", DpiFamily.SoraV3, Wired: true, WriteApproved: false),
+        new DpiProfile(0x093A, 0xEB02, 0xFF00, 1, "Ninjutso Sora V3", DpiFamily.SoraV3, WriteApproved: false),
         new DpiProfile(0x373B, 0x1031, 0xFF02, 2, "ATK F1 Ultimate", DpiFamily.Catalog, Cid: 2, Mid: 42, Codec: "ultra"),
         new DpiProfile(0x373B, 0x102E, 0xFF02, 2, "ATK F1 Ultimate", DpiFamily.Catalog, true, Cid: 2, Mid: 42, Codec: "ultra"),
         new DpiProfile(0x373B, 0x11D9, 0xFF02, 2, "ATK A9 Ultimate", DpiFamily.Catalog, Cid: 1, Mid: 3, Codec: "ultra"),
