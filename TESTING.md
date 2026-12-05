@@ -1,5 +1,7 @@
 # 测试
 
+2026-12-05 Logitech ASTRO A50 X USB 基座。Release 构建 0 警告、0 错误。40,168 条离线协议与集成断言通过，新增 11 条，覆盖两个 ASTRO 型号和基座实例的隔离、禁用查询、零值、充电、界面型号和回放交叉拒绝。反馈报告 43 项通过。桌面首跑 214/218，复跑 217/218，其中任务栏透明合成检查未通过，单项复跑仍读到 0 个绘制像素。本机未枚举到 `046D:0B0B`，实际收发、充电切换、休眠唤醒与重插待实机核对。[A50 X 接口清单](https://github.com/ferloom/Wireless-Device-Battery-Monitor/issues/105) · [公开协议实现](https://github.com/symNistaken/TaskbarVitals/blob/main/src/drivers/astro.cpp#L1116-L1184)
+
 2026-12-05 Logitech ASTRO A50 Gen 5 USB 基座。Release 构建 0 警告、0 错误。40,157 条离线协议与集成断言通过，新增 19 条，覆盖两种响应句柄、在座/充电标志、未在座时的零值、回显、跨基座隔离、超时、安全模式和脱敏回放。响应按公开的实机字段构造。反馈报告 43 项通过，桌面回归 218/218、0 跳过。本机未枚举到 `046D:0B1C`，实际收发、休眠唤醒、重插和充电切换待 MouseDock 实机核对。[公开硬件验证](https://github.com/ferloom/Wireless-Device-Battery-Monitor/pull/174)
 
 2026-12-05 MSI VERSA 300 ELITE WIRELESS 2.4G 接收器。Release 构建 0 警告、0 错误。协议/集成测试通过 40,138 条离线断言，新增 13 条，覆盖 VERSA 的专用描述符、GM31 与 VERSA 的交叉隔离、电量范围、未知充电位遮蔽、超时、安全模式及脱敏回放。原 GM31 读数和报告兼容回归通过。反馈报告 43 项通过，桌面回归 218/218 通过、0 跳过。最终 Release 版独立安全模式扫描退出码 0，生成 HID 与蓝牙报告。本机未枚举到本批六款目标接收器，MouseDock 实际收发、休眠唤醒与重插仍待实机。VERSA 的充电状态留待实机核验。[公开 MSI 协议](https://github.com/maoleng/Wireless-Device-Battery-Monitor/blob/main/src/drivers/msi.cpp#L448-L539)

@@ -13,10 +13,10 @@ internal static partial class ExtraDeviceRoutes
             { Query = SonyInzoneH9IiProtocol.ReadDevice, LiveSampleName = SonyInzoneH9IiProtocol.Model };
             return;
         }
-        if (LogitechAstroA50Protocol.IsBaseStation(vid, pid))
+        if (LogitechAstroA50Protocol.Find(vid, pid) is { } astro)
         {
-            route = new(DeviceKind.Headset, LogitechAstroA50Protocol.Family, "2.4G")
-            { Query = LogitechAstroA50Protocol.ReadDevice, LiveSampleName = LogitechAstroA50Protocol.Model };
+            route = new(DeviceKind.Headset, astro.Family, "2.4G")
+            { Query = LogitechAstroA50Protocol.ReadDevice, LiveSampleName = astro.Model };
             return;
         }
         if (!VendorProtocol.ExtraHeadsetCandidate(vid, pid, product)) return;

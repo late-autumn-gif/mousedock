@@ -69,6 +69,7 @@
 
 | 设备 | VID:PID | 识别 | 电量 | 备注 |
 |---|---|---|---|---|
+| Logitech ASTRO A50 X | `046D:0B0B` USB 基座 | MI_08 `FF32:0074`，64 字节双向 Report `02`，两次有效电量应答 | 离线验证，待 MouseDock 实机验证 | 与 A50 Gen 5 按基座编号区分。读取百分比和在座/充电标志，基座单独存在时等待实时耳机应答。[Logitech 官方型号](https://www.logitechg.com/en-us/shop/p/a50-x-astro-wireless-headset) · [实机接口清单](https://github.com/ferloom/Wireless-Device-Battery-Monitor/issues/105) · [协议实现](https://github.com/symNistaken/TaskbarVitals/blob/main/src/drivers/astro.cpp#L1116-L1184) |
 | Logitech ASTRO A50 Gen 5 | `046D:0B1C` USB 基座 | MI_08 `FF32:0074`，64 字节双向 Report `02`，两次有效电量应答 | 离线验证，待 MouseDock 实机验证 | 读取耳机百分比及在座/充电标志。未在基座上且报零时等待新数据。仅覆盖此基座在 Windows 上的 USB 通道，休眠、唤醒和重插待复测。[Logitech 官方规格](https://support.logi.com/hc/en-001/articles/23905995438231-Specification-Logitech-G-A50) · [公开实机验证](https://github.com/ferloom/Wireless-Device-Battery-Monitor/pull/174) |
 | Sony INZONE H9 II（WH-G910N） | `054C:0FA8` 原装 2.4G 接收器 | MI_05 `FF04:0001`，64 字节双向 Report `02`，两次序号匹配的在线回复 | 离线验证，待 MouseDock 实机验证 | 显示精确型号。接收器单独插入、无回复或回复电量字段 `FF` 时等待有效应答。充电、休眠唤醒与重插待实机核对。[Sony 官方型号](https://www.sony.com/electronics/support/headphones-gaming-headphones/wh-g910n) · [Windows 实机样本](https://github.com/ferloom/Wireless-Device-Battery-Monitor/issues/797) |
 | HyperX Cloud III S Wireless | 历史候选编号不单独确认型号 | 系统音频原名 | ❌ 按用户选择关闭 | 与Cloud III分开；NGENUITY的Cloud3S分支证据不能证明旧回复第7字节为百分比，猜测解析已停用 |

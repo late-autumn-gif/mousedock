@@ -124,7 +124,7 @@ internal static partial class BatteryReplay
                         KeyboardExpansionNotifications.RapooV700Reader or CompxPairedMouseProtocol.AtkReader or MsiWirelessMouseProtocol.Gm31Reader or
                         "ExtraMouse:vxe-r1se-plus" or "ExtraMouse:RapooVt3Max" or "ExtraMouse:mchose-g3a" or "ExtraMouse:rapoo-vt7" or
                         ScyroxLegacyProtocol.Reader or VendorProtocol.A7UltraRoute or VendorProtocol.MonsGeekRoute or
-                        LogitechAstroA50Protocol.Reader => true,
+                        LogitechAstroA50Protocol.Gen5Reader or LogitechAstroA50Protocol.XReader => true,
                     _ => false
                 }));
             return new(1, typeof(BatteryReplay).Assembly.GetName().Version.ToString(),
@@ -339,7 +339,7 @@ internal static partial class BatteryReplay
         if (query.Protocol == RapooVt3sV2Protocol.Reader) return ReplayRapooVt3sV2(query, collections);
         if (query.Protocol == RapooVt9Pro1kProtocol.Reader) return ReplayRapooVt9Pro1k(query, collections);
         if (query.Protocol == SonyInzoneH9IiProtocol.Reader) return ReplaySonyInzoneH9Ii(query, collections);
-        if (query.Protocol == LogitechAstroA50Protocol.Reader) return ReplayLogitechAstroA50(query, collections);
+        if (LogitechAstroA50Protocol.FindReader(query.Protocol) is { } astro) return ReplayLogitechAstroA50(query, collections, astro);
         if (query.Protocol == FnaticBoltProtocol.Reader) return ReplayFnaticBolt(query, collections);
         if (MsiWirelessMouseProtocol.FindReader(query.Protocol) is { } msi) return ReplayMsiWirelessMouse(query, collections, msi);
         if (query.Protocol == BeitongKp70Protocol.Reader) return ReplayBeitongKp70(query, collections);
