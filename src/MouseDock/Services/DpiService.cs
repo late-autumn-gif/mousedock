@@ -64,7 +64,13 @@ public sealed class DpiService
         return pair.Length==2&&pair[0].Length==4&&pair[1].Length==4&&
             ushort.TryParse(pair[0],NumberStyles.HexNumber,CultureInfo.InvariantCulture,out vid)&&
             ushort.TryParse(pair[1],NumberStyles.HexNumber,CultureInfo.InvariantCulture,out pid) &&
-            (!VendorProtocol.IsVkM3Receiver(vid,pid) || IsLiveVkM3Lite(device));
+            MatchesLiveModel(device,vid,pid);
+    }
+    private static bool MatchesLiveModel(DeviceInfo device,ushort vid,ushort pid)
+    {
+        if (VendorProtocol.IsVkM3Receiver(vid,pid)) return IsLiveVkM3Lite(device);
+        return vid != 0x089D || pid != 0x062F || device.PeripheralConfirmed && !device.IsStale &&
+            device.ConfirmedModel == AulaSc580Dpi.Model;
     }
     private static bool IsLiveVkM3Lite(DeviceInfo device) => device.PeripheralConfirmed && !device.IsStale &&
         device.ConfirmedModel == VendorProtocol.VkM3LiteName;
@@ -127,7 +133,7 @@ public sealed class DpiService
             lock(latest)if(generations.GetValueOrDefault(instance)!=generation)
                 throw new InvalidOperationException("DPI 操作已失效，请重新读取");
             if(safeMode()||!device.Connected||!device.RecognitionEnabled||device.Id!=instance||
-                (VendorProtocol.IsVkM3Receiver(vid,pid) && !IsLiveVkM3Lite(device)) ||
+                !MatchesLiveModel(device,vid,pid) ||
                 preferences()!=prefs||(prefs?.Generation??0)!=policyGeneration||!(prefs?.CanRead(keys)??true))
                 throw new InvalidOperationException("设备连接或识别设置已变化，DPI 操作已停止");
         }

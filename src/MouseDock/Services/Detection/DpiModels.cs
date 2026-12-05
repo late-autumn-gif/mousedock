@@ -4,7 +4,7 @@ using System.Linq;
 
 namespace MouseDock.Services.Detection;
 
-public enum DpiFamily { Atk, Z7, Scyrox, Rapoo, Sora, Catalog, Pulsar, MchoseReadOnly, Razer, VkM3Lite }
+public enum DpiFamily { Atk, Z7, Scyrox, Rapoo, Sora, Catalog, Pulsar, MchoseReadOnly, Razer, VkM3Lite, AulaSc580 }
 
 public readonly record struct DpiStage(int X, int Y)
 {

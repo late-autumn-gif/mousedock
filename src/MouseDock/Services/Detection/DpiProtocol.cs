@@ -173,6 +173,7 @@ internal static partial class DpiProtocol
     internal static void ValidateValue(DpiSnapshot state, int value)
     {
         if (state.Family == DpiFamily.VkM3Lite) EncodeVkDpi(Convert.FromHexString(state.Context)[2], value);
+        if (state.Family == DpiFamily.AulaSc580) AulaSc580Dpi.Encode(value);
         if (state.Family is DpiFamily.Atk or DpiFamily.Z7 or DpiFamily.Catalog or DpiFamily.Pulsar)
             EncodeStage(value, value, Codec(state));
     }
@@ -459,6 +460,7 @@ internal static partial class DpiProtocol
     {
         DpiFamily.Atk or DpiFamily.Z7 or DpiFamily.Catalog=>ReadCompx(profile,link),
         DpiFamily.VkM3Lite=>ReadVkDpi(profile,link),
+        DpiFamily.AulaSc580=>ReadSc580Dpi(profile,link),
         DpiFamily.Scyrox=>ReadScyrox(profile,link),
         DpiFamily.Sora=>ReadSora(profile,link),
         DpiFamily.Rapoo=>ReadRapoo(profile,link),
@@ -485,6 +487,8 @@ internal static partial class DpiProtocol
             guard();
             if (profile.Family == DpiFamily.VkM3Lite)
                 Write(BuildVkDpi(target));
+            else if (profile.Family == DpiFamily.AulaSc580)
+                Write(AulaSc580Dpi.BuildWrite(target));
             else if(profile.Family==DpiFamily.Pulsar)
             {
                 string sensor=Codec(before); int address=value.HasValue?(sensor=="3955"?6912+6*stage:12+4*stage):4;

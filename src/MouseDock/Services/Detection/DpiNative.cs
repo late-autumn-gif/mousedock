@@ -28,6 +28,7 @@ internal sealed record DpiSignature(ushort Page, ushort Usage, int Input, int Ou
             DpiFamily.Scyrox => Input==64&&Output==64&&InputIds.SetEquals(new byte[]{8})&&OutputIds.SetEquals(new byte[]{8}),
             DpiFamily.Sora => false,
             DpiFamily.Rapoo => Input is 19 or 20&&InputIds.Contains(7),
+            DpiFamily.AulaSc580 => Input == 33 && Output == 33 && InputIds.SetEquals([0]) && OutputIds.SetEquals([0]),
             // 雷蛇：系统鼠标集合（UsagePage 1 / Usage 2）上 Feature 91 字节、Input 9 字节、无 Output。
             // 该集合不暴露 Feature 能力表，所以不核对 FeatureIds，靠报文结构校验。
             DpiFamily.Razer => Input==9&&Output==0&&Feature==91,
@@ -113,7 +114,7 @@ public static partial class HidDiscovery
                     {
                         var attr=new HIDD_ATTRIBUTES{Size=Marshal.SizeOf<HIDD_ATTRIBUTES>()};
                         if(!HidD_GetAttributes(handle,ref attr)||attr.VendorID!=vid||attr.ProductID!=pid)continue;
-                        var signature=DpiNativeLink.ReadSignature(handle);
+                        var signature=DpiNativeLink.ReadSignature(handle,vid,pid);
                         int usbInterface=-1;
                         if(label.Length>=5)int.TryParse(label.AsSpan(3,2),System.Globalization.NumberStyles.HexNumber,null,out usbInterface);
                         result.Add(new(instance,path,vid,pid,usbInterface,signature));
@@ -157,7 +158,7 @@ internal sealed class DpiNativeLink : IDpiLink,IDisposable
                 {
                     var a=new Attributes{Size=Marshal.SizeOf<Attributes>()};
                     if(!HidD_GetAttributes(h,ref a)||a.Vid!=channel.Vid||a.Pid!=channel.Pid||
-                        ReadSignature(h).Key!=channel.Signature.Key)throw new IOException("打开后的 DPI 接口身份或报告能力变化");
+                        ReadSignature(h,a.Vid,a.Pid).Key!=channel.Signature.Key)throw new IOException("打开后的 DPI 接口身份或报告能力变化");
                     if(!featureOnly)
                     {
                         signal=CreateEvent(IntPtr.Zero,true,false,IntPtr.Zero);
@@ -226,7 +227,7 @@ internal sealed class DpiNativeLink : IDpiLink,IDisposable
         handles.Clear();
     }
 
-    internal static DpiSignature ReadSignature(IntPtr h)
+    internal static DpiSignature ReadSignature(IntPtr h,ushort vid,ushort pid)
     {
         if(!HidD_GetPreparsedData(h,out var prep))throw new IOException("无法读取 DPI 报告能力");
         try
@@ -235,6 +236,13 @@ internal sealed class DpiNativeLink : IDpiLink,IDisposable
             if(HidP_GetCaps(prep,ref c)!=0x110000)throw new IOException("DPI 报告能力无效");
             var input=VendorProtocol.ReadDescriptorReportIds(prep,0,c.InputValues,c.InputButtons);
             var output=VendorProtocol.ReadDescriptorReportIds(prep,1,c.OutputValues,c.OutputButtons);
+            // 这个已确认的集合可以只声明常量报告。若 HID 有能力项，仍按实际报告编号校验。
+            if (AulaBatteryProtocol.Match(vid,pid,null,c.Page,c.Usage,c.Input,c.Output,c.Feature) ==
+                AulaBatteryProtocol.Route.Sc580Receiver)
+            {
+                if (c.InputValues == 0 && c.InputButtons == 0) input.Add(0);
+                if (c.OutputValues == 0 && c.OutputButtons == 0) output.Add(0);
+            }
             var feature=VendorProtocol.ReadDescriptorReportIds(prep,2,c.FeatureValues,c.FeatureButtons);
             var lowerBounds=new Dictionary<byte,int>();
             if(c.FeatureValues>0)
