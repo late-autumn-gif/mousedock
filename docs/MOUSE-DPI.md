@@ -18,6 +18,20 @@
 
 附件记录报告无线接收器曾读到 81% 电量、1200 DPI 和 5 个档位，并验证了修改档位、切换和恢复原值。本次合并使用合成报文做回归，有线连接待实机复测。休眠无应答时，移动鼠标后可重新读取。
 
+## 雷蛇当前 DPI
+
+根据 OpenMouse 的逐型号实机记录，下列 USB 产品使用 `0x1F` 事务号和 7 字节参数。查询 `04/85` 读取存储区 1 的当前 X/Y，`04/05` 将两轴同时设为输入值。写入前重读当前值，写入后独立回读两轴。DPI 窗口显示当前值，并提供 50 DPI 步进的数值编辑。
+
+| 型号 | 有线 | 原装接收器 | 编辑范围 |
+| --- | --- | --- | --- |
+| Viper V2 Pro | `1532:00A5` | `1532:00A6` | 100–30000 |
+| Naga V2 Pro | `1532:00A7` | `1532:00A8` | 100–30000 |
+| DeathAdder V3 Pro | `1532:00B6` | `1532:00B7` | 100–30000 |
+| Viper V3 HyperSpeed | — | `1532:00B8` | 100–30000 |
+| Viper V3 Pro | `1532:00C0` | `1532:00C1` | 100–35000 |
+
+Windows 侧使用同一物理实例唯一的 `MI_00`、`0001/0002` 鼠标集合，Feature 91 报告 ID 0。安全模式下停用。通用 HyperPolling 接收器及 Mouse Dock Pro 底座的配对型号需单独确认。档位表写入和本应用的 Windows 实机测试待验证。 [OpenMouse 雷蛇硬件记录](https://github.com/OpenMouse-Project/mouse-protocol/blob/main/docs/razer-testing.md) · [逐产品协议参数](https://github.com/OpenMouse-Project/mouse-protocol/blob/main/src/razer/devices.ts)
+
 ## 瓦尔基里 VK M3 Lite 2.4G
 
 MouseDock 在确认 `249A:5C2F` 接收器背后的在线鼠标为 `M220` 后启用 DPI 设置。设置只使用同物理实例唯一的 MI_02、33 字节输入/输出、报告 ID 0 集合。打开窗口按需读取；写前再次核对身份和完整档位，写后重新读取。主面板「DPI 设置」和右键「DPI 调节」使用同一设置窗口。

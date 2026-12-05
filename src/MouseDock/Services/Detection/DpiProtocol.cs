@@ -299,9 +299,9 @@ internal static partial class DpiProtocol
     {
         byte x=0;for(int i=3;i<89;i++)x^=b[i];return x;
     }
-    internal static byte[] RazerRequest(byte command,Action<byte[]> fill)
+    internal static byte[] RazerRequest(byte command,Action<byte[]> fill,byte transaction=RazerTransaction,byte dataSize=2)
     {
-        var b=new byte[RazerReport];b[2]=RazerTransaction;b[6]=2;b[7]=RazerDpiClass;b[8]=command;
+        var b=new byte[RazerReport];b[2]=transaction;b[6]=dataSize;b[7]=RazerDpiClass;b[8]=command;
         if(fill!=null)fill(b);
         b[89]=RazerChecksum(b);return b;
     }
@@ -313,8 +313,8 @@ internal static partial class DpiProtocol
             link.Delay(60);
             var b=link.GetFeature(0,RazerReport);
             if(b==null||b.Length!=RazerReport)continue;
-            if(b[2]==RazerTransaction&&b[7]==RazerDpiClass&&b[8]==query[8]&&b[89]==RazerChecksum(b))status=b[1];
-            if(b[0]!=0||b[1]!=2||b[2]!=RazerTransaction||b[7]!=RazerDpiClass||b[8]!=query[8]||
+            if(b[2]==query[2]&&b[7]==RazerDpiClass&&b[8]==query[8]&&b[89]==RazerChecksum(b))status=b[1];
+            if(b[0]!=0||b[1]!=2||b[2]!=query[2]||b[7]!=RazerDpiClass||b[8]!=query[8]||
                 b[89]!=RazerChecksum(b)||b.AsSpan().SequenceEqual(query))continue;
             return b;
         }
@@ -346,6 +346,15 @@ internal static partial class DpiProtocol
     }
     private static DpiSnapshot ReadRazer(DpiProfile profile,IDpiLink link)
     {
+        if (profile.RazerCurrent is { } settings)
+        {
+            byte[] query = RazerCurrentRequest(settings);
+            if (!link.SetFeature(query)) throw new IOException("雷蛇 DPI 命令未完整发送");
+            var stage = DecodeRazerCurrent(RazerConfirm(link, query), settings)
+                ?? throw Invalid("雷蛇当前 DPI 读数无效");
+            return new(profile, 0, [stage], "current", RazerMin, settings.Maximum, 50,
+                note: "调整当前 DPI，X 与 Y 同时设为输入值");
+        }
         var table=RazerTable(link);
         int active=Array.IndexOf(table.Ids,table.Token);
         if(active<0)throw Invalid("雷蛇当前档位编号不在档位表中");
@@ -358,6 +367,18 @@ internal static partial class DpiProtocol
         return new(profile,active,table.Rows,context,RazerMin,RazerMax,1,note:synced?
             $"{RazerMin}–{RazerMax} DPI；{table.Rows.Length} 档，写入会保存到鼠标当前配置文件":
             "当前 DPI 与档位表不一致，已按设备实时值显示；写入后两边会重新对齐");
+    }
+
+    internal static byte[] RazerCurrentRequest(RazerCurrentDpi settings) =>
+        RazerRequest(0x85, b => b[9] = settings.ReadStore, settings.Transaction, 7);
+
+    internal static DpiStage? DecodeRazerCurrent(byte[] frame, RazerCurrentDpi settings)
+    {
+        if (frame is not { Length: RazerReport } || frame[0] != 0 || frame[1] != 2 ||
+            frame[2] != settings.Transaction || frame[6] != 7 || frame[7] != RazerDpiClass ||
+            frame[8] != 0x85 || frame[9] != settings.ReadStore || frame[89] != RazerChecksum(frame)) return null;
+        int x = Be(frame, 10), y = Be(frame, 12);
+        return x >= RazerMin && x <= settings.Maximum && y >= RazerMin && y <= settings.Maximum ? new(x, y) : null;
     }
 
     internal static byte[] RapooPacket(byte command, int address, int count, byte[] data = null)
@@ -547,6 +568,17 @@ internal static partial class DpiProtocol
                 if(!value.HasValue){Write(RapooPacket(165,baseAddress+664,1,new[]{(byte)stage}));RapooResponse(link,0);}
                 else foreach(int axis in new[]{648,712})
                 {var data=new byte[2];Put(data,0,value.Value);Write(RapooPacket(165,baseAddress+axis+stage*2,2,data));RapooResponse(link,0);}
+            }
+            else if (profile.RazerCurrent is { } settings)
+            {
+                var packet = RazerRequest(0x05, b =>
+                {
+                    b[9] = RazerStore;
+                    PutBe(b, 10, target.Current.X);
+                    PutBe(b, 12, target.Current.Y);
+                }, settings.Transaction, 7);
+                Write(packet, true);
+                RazerConfirm(link, packet);
             }
             else if(profile.Family==DpiFamily.Razer)
             {

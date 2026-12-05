@@ -61,6 +61,44 @@ internal static class RazerDpiRegression
         state = DpiProtocol.Read(profile, link);
         Check(state.Current.X == 1600 && state.Note.Contains("不一致"),
             "实时 DPI 与档位表不一致时按实时值显示并提示");
+
+        foreach (var (pid, maximum, wired) in new (ushort, int, bool)[]
+        {
+            (0x00A5, 30000, true), (0x00A6, 30000, false), (0x00A7, 30000, true), (0x00A8, 30000, false),
+            (0x00B6, 30000, true), (0x00B7, 30000, false), (0x00B8, 30000, false),
+            (0x00C0, 35000, true), (0x00C1, 35000, false)
+        })
+        {
+            var current = DpiProfiles.Native(0x1532, pid)!;
+            var ids = new HashSet<byte>();
+            var signature = new DpiSignature(1, 2, 9, 0, 91, ids, ids, ids, new Dictionary<byte, int>());
+            Check(current.Wired == wired && signature.Main(current, 0) && !signature.Main(current, 1) &&
+                !(signature with { Feature = 0 }).Main(current, 0), $"专用接口 {pid:X4}");
+            link = new Fake { CurrentOnly = true };
+            state = DpiProtocol.Read(current, link);
+            Check(state.CurrentOnly && state.Current.X == 1200 && state.Maximum == maximum, $"当前 DPI 与范围 {pid:X4}");
+            Check(Throws(() => DpiProtocol.Apply(current, link, state, 0, 801, () => { })) &&
+                Throws(() => DpiProtocol.Apply(current, link, state, 0, null, () => { })) &&
+                link.Writes == 0, $"禁止非法步进、切档 {pid:X4}");
+            applied = DpiProtocol.Apply(current, link, state, 0, 3200, () => { });
+            Check(applied.Current.X == 3200 && applied.Current.Y == 3200 &&
+                link.Query[2] == 0x1F && link.Query[6] == 7 && link.Query[8] == 0x05 &&
+                link.Query[9] == 1 && link.Writes == 1, $"只写当前 DPI 并分别回读两轴 {pid:X4}");
+        }
+        var v3 = DpiProfiles.Native(0x1532, 0x00C1)!;
+        Check(DpiProfiles.Native(0x1532, 0x00B3) == null && DpiProfiles.Native(0x1532, 0x00A4) == null &&
+            DpiProfiles.Native(0x1532, 0x00DF) == null, "公共 dongle、底座和未单独核验的 SE 保持关闭");
+        link = new Fake { CurrentOnly = true, KeepOldLive = true };
+        state = DpiProtocol.Read(v3, link);
+        Check(Throws(() => DpiProtocol.Apply(v3, link, state, 0, 3200, () => { })) &&
+            link.Writes == 1, "确认应答成功但实时 DPI 未改变时不重复写入");
+        link = new Fake { CurrentOnly = true };
+        state = DpiProtocol.Read(v3, link);
+        link.Live = 1600;
+        Check(Throws(() => DpiProtocol.Apply(v3, link, state, 0, 3200, () => { })) && link.Writes == 0,
+            "写入前读取发现 DPI 变化时拒绝旧请求");
+        link = new Fake { CurrentOnly = true, WrongTransaction = true };
+        Check(Throws(() => DpiProtocol.Read(v3, link)), "相同命令但不同事务号的应答无效");
         return checks;
     }
 
@@ -77,7 +115,7 @@ internal static class RazerDpiRegression
         internal byte[] Query = Array.Empty<byte>();
         internal int Writes;
         internal int Live = 1200;
-        internal bool IgnoreWrites, Corrupt;
+        internal bool IgnoreWrites, Corrupt, CurrentOnly, KeepOldLive, WrongTransaction;
         internal byte Active = 3;
         private readonly byte[] ids = { 1, 2, 3, 4, 5 };
         private readonly int[] values = { 400, 800, 1200, 2400, 3200 };
@@ -91,6 +129,8 @@ internal static class RazerDpiRegression
         public bool SetFeature(byte[] packet)
         {
             if (packet is not { Length: 91 } || packet[7] != 4 || packet[89] != Checksum(packet)) return false;
+            if (CurrentOnly && (packet[2] != 0x1F || packet[6] != 7 || packet[9] != 1 ||
+                packet[8] is not (0x05 or 0x85))) return false;
             if (IgnoreWrites && packet[8] is 0x05 or 0x06) return false;
             if (packet[8] is 0x05 or 0x06) { Writes++; Query = (byte[])packet.Clone(); }
             pending = (byte[])packet.Clone();
@@ -104,6 +144,7 @@ internal static class RazerDpiRegression
             if (Corrupt) { var bad = new byte[91]; bad[1] = 2; bad[8] = query[8]; bad[89] = 0x7F; return bad; }
             var reply = query.ToArray();
             reply[1] = 2;
+            if (WrongTransaction) reply[2] = 0x3F;
             switch (query[8])
             {
                 case 0x85:
@@ -111,7 +152,7 @@ internal static class RazerDpiRegression
                     Byte(reply, 10, Live); Byte(reply, 12, Live);
                     break;
                 case 0x05:
-                    Live = Read2(query, 10);
+                    if (!KeepOldLive) Live = Read2(query, 10);
                     break;
                 case 0x86:
                     reply[9] = 0; reply[10] = Active; reply[11] = (byte)values.Length;

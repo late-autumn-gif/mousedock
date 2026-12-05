@@ -566,7 +566,9 @@ internal static class MouseExpansionChecks
             Check(ExtraDeviceRoutes.Primary(0x1532, pid, "Razer Viper V3 Pro") is { Family: "razer", Transport: var actualTransport } &&
                 actualTransport == transport && DeviceRoutes.IsKnown(0x1532, pid, "Razer Viper V3 Pro"),
                 $"Viper V3 Pro 0x{pid:X4} routes to Razer with {transport} transport");
-            Check(DpiProfiles.Native(0x1532, pid) == null, $"Viper V3 Pro 0x{pid:X4} does not gain unverified DPI write permission");
+            var dpiProfile = DpiProfiles.Native(0x1532, pid);
+            Check(pid is 0x00C0 or 0x00C1 ? dpiProfile?.RazerCurrent != null : dpiProfile == null,
+                $"Viper V3 Pro 0x{pid:X4} DPI is limited to the independently checked cable/receiver");
             foreach (ushort inputLen in new ushort[] { 9, 17 })
             {
                 var channel = new HidDiscovery.VendorCollectionInfo

@@ -24,6 +24,7 @@ public sealed class DpiSnapshot
     public int Active { get; }
     public IReadOnlyList<DpiStage> Stages { get; }
     public DpiStage Current => Stages[Active];
+    internal bool CurrentOnly => Profile.RazerCurrent != null || Family == DpiFamily.MchoseReadOnly;
     public bool Writable { get; }
     public int Minimum { get; }
     public int Maximum { get; }
@@ -49,6 +50,7 @@ public sealed class DpiSnapshot
     internal DpiSnapshot Target(int stage, int? value)
     {
         if (!Writable) throw new InvalidOperationException(Note.Length > 0 ? Note : "此连接方式只支持 DPI 读取");
+        if (CurrentOnly && !value.HasValue) throw new InvalidOperationException("此设备只支持修改当前 DPI");
         if (stage < 0 || stage >= Stages.Count) throw new ArgumentOutOfRangeException(nameof(stage), "请选择有效档位");
         var rows = Stages.ToArray();
         if (value.HasValue)

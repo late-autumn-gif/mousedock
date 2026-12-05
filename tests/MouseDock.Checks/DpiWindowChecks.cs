@@ -86,6 +86,11 @@ internal static class DpiWindowChecks
                 0,new[]{new DpiStage(1200,1200)},"current-only",50,32000,1,false,"最近扫描只读").Bind(device.Id,"scan-only"));
             Require(window.CurrentText.Text=="1200 DPI"&&window.StageSelector.Items.Count==0&&!window.SaveButton.IsEnabled,
                 "MCHOSE current-only display invented hardware stages or enabled editing.");
+            var razer=DpiProfiles.Find(0x1532,0x00C1)!;
+            window.RenderSnapshot(new DpiSnapshot(razer,0,new[]{new DpiStage(800,800)},"current",100,35000,50));
+            Require(window.SaveButton.IsEnabled&&window.ValueEditor.Text=="800"&&window.StageSelector.Items.Count==0&&
+                window.SwitchButton.Visibility==Visibility.Collapsed&&!window.SwitchButton.IsEnabled,
+                "Razer current-DPI control must not present a fictitious hardware stage or block direct editing.");
             backend.Block=new ManualResetEventSlim(false);
             var read=window.RefreshAsync();
             Require(backend.Entered.Wait(1000),"Busy fixture did not begin.");

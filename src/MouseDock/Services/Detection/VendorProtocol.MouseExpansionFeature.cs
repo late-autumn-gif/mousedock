@@ -200,9 +200,19 @@ internal static partial class VendorProtocol
             "Razer device-reported 0..255 battery scale",charging);
         // 电量读完后顺带用同一条 Feature 通道读一次当前 DPI，好让卡片直接显示数值；
         // 读不到（休眠/型号不支持）就保持 -1，电量结果不受影响。
-        if (!viperUltimate || reading == null || l is not MouseExpansionLink real) return reading;
-        int dpi = RazerLiveDpi(real);
+        if (reading == null || l is not MouseExpansionLink real) return reading;
+        var settings = family == "razer" && real.Trace == null &&
+            real.Channel.UsagePage == 1 && real.Channel.Usage == 2 && real.Channel.Output == 0
+            ? DpiProfiles.Native(0x1532, pid)?.RazerCurrent : null;
+        int dpi = viperUltimate ? RazerLiveDpi(real) : settings == null ? -1 : RazerCurrentDpiValue(real, settings);
         return dpi > 0 ? reading with { DpiValue = dpi } : reading;
+    }
+
+    private static int RazerCurrentDpiValue(MouseExpansionLink link, RazerCurrentDpi settings)
+    {
+        var query = DpiProtocol.RazerCurrentRequest(settings);
+        var frame = link.FeatureExchange(query, b => DpiProtocol.DecodeRazerCurrent(b, settings).HasValue, 3, 60);
+        return DpiProtocol.DecodeRazerCurrent(frame, settings)?.X ?? -1;
     }
     private static byte[] RazerDpiFrame(MouseExpansionLink l,byte command,Action<byte[]> fill)
     {

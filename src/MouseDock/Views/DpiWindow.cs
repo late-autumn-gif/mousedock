@@ -21,7 +21,7 @@ public sealed class DpiWindow : Window
     private readonly DpiService service;
     private readonly DeviceInfo device;
     private readonly SolidColorBrush ink=new(),dim=new(),accent=new(),surface=new(),border=new(),selected=new(),background=new();
-    private readonly TextBlock subtitle,note;
+    private readonly TextBlock subtitle,note,stageTitle;
     private readonly Button refresh;
     private DpiSnapshot snapshot;
     private CancellationTokenSource operation;
@@ -55,7 +55,7 @@ public sealed class DpiWindow : Window
         current.Children.Add(Label("当前 DPI",12));CurrentText.Foreground=ink;current.Children.Add(CurrentText);
         subtitle=Label("",12);subtitle.Margin=new Thickness(0,6,0,0);current.Children.Add(subtitle);body.Children.Add(current);
         var rule=new Border{Height=1,Background=border,Margin=new Thickness(0,0,0,16)};body.Children.Add(rule);
-        body.Children.Add(Label("档位",13,true));body.Children.Add(StageSelector);
+        stageTitle=Label("档位",13,true);body.Children.Add(stageTitle);body.Children.Add(StageSelector);
         StageSelector.Background=background;StageSelector.Foreground=ink;
         var panelFactory=new FrameworkElementFactory(typeof(UniformGrid));panelFactory.SetValue(UniformGrid.ColumnsProperty,4);
         StageSelector.ItemsPanel=new ItemsPanelTemplate(panelFactory);
@@ -142,8 +142,14 @@ public sealed class DpiWindow : Window
         // 窗口里读/写成功后立刻把卡片上的数值同步过去，不必等下一次周期扫描。
         if(state!=null&&state.Current.X>0)device.Dpi=state.Current.X;
         CurrentText.Text=state?.Current.Label??"DPI 未确认";
-        bool currentOnly=state?.Family==DpiFamily.MchoseReadOnly;
-        subtitle.Text=state==null?"":currentOnly?$"扫描于 {state.CapturedAt.LocalDateTime:HH:mm:ss} · 只读":state.Context.StartsWith("live:")?state.Note:$"当前第 {state.Active+1} 档 · {state.Stages.Count} 档"+(state.Writable?"":" · 只读");
+        bool currentOnly=state?.CurrentOnly==true;
+        subtitle.Text=state==null?"":state.Family==DpiFamily.MchoseReadOnly?$"扫描于 {state.CapturedAt.LocalDateTime:HH:mm:ss} · 只读":
+            currentOnly?"":state.Context.StartsWith("live:")?state.Note:$"当前第 {state.Active+1} 档 · {state.Stages.Count} 档"+(state.Writable?"":" · 只读");
+        stageTitle.Visibility=StageSelector.Visibility=SwitchButton.Visibility=currentOnly?Visibility.Collapsed:Visibility.Visible;
+        string saveLabel=currentOnly?"保存 DPI":"保存此档数值";
+        ((TextBlock)((StackPanel)SaveButton.Content).Children[1]).Text=saveLabel;
+        SaveButton.ToolTip=saveLabel;
+        Grid.SetColumnSpan(SaveButton,currentOnly?2:1);
         note.Text=state?.Note??"";
         StageSelector.ItemsSource=currentOnly?null:state?.Stages.Select((row,index)=>new StageChoice(index,
             $"第 {index+1} 档{(index==state.Active?" · 使用中":"")}\n{(row.X==row.Y?row.X.ToString():row.X+"/"+row.Y)}")).ToArray();
@@ -152,21 +158,22 @@ public sealed class DpiWindow : Window
     }
     private void SelectStage()
     {
-        int index=StageSelector.SelectedIndex;
+        int index=snapshot?.CurrentOnly==true?0:StageSelector.SelectedIndex;
         ValueEditor.Text=snapshot!=null&&index>=0&&index<snapshot.Stages.Count?snapshot.Stages[index].X.ToString(CultureInfo.InvariantCulture):"";
     }
     private void UpdateEnabled()
     {
         refresh.IsEnabled=!busy&&device.Connected&&device.RecognitionEnabled;
         StageSelector.IsEnabled=!busy&&snapshot!=null;
-        ValueEditor.IsEnabled=SaveButton.IsEnabled=SwitchButton.IsEnabled=!busy&&snapshot?.Writable==true;
+        ValueEditor.IsEnabled=SaveButton.IsEnabled=!busy&&snapshot?.Writable==true;
+        SwitchButton.IsEnabled=SaveButton.IsEnabled&&snapshot?.CurrentOnly==false;
     }
     internal Task RefreshAsync()=>ExecuteAsync(false,false);
     internal Task SubmitAsync(bool switching)=>ExecuteAsync(true,switching);
     private async Task ExecuteAsync(bool writing,bool switching)
     {
         if(busy||closed||writing&&snapshot?.Writable!=true)return;
-        int stage=StageSelector.SelectedIndex;int? value=null;
+        int stage=snapshot?.CurrentOnly==true?0:StageSelector.SelectedIndex;int? value=null;
         if(writing)
         {
             if(!switching)

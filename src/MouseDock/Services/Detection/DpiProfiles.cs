@@ -6,7 +6,9 @@ namespace MouseDock.Services.Detection;
 
 internal sealed record DpiProfile(ushort Vid, ushort Pid, ushort Page, ushort Usage,
     string Model, DpiFamily Family, bool Wired = false, bool WriteApproved = true,
-    int Cid = -1, int Mid = -1, string Codec = "");
+    int Cid = -1, int Mid = -1, string Codec = "", RazerCurrentDpi RazerCurrent = null);
+
+internal sealed record RazerCurrentDpi(byte Transaction, byte ReadStore, int Maximum);
 
 /// <summary>Verified routes for DPI settings. Battery support never adds settings permission.</summary>
 internal static class DpiProfiles
@@ -34,8 +36,20 @@ internal static class DpiProfiles
         // 句柄必须零权限打开，详情见 DpiNativeLink。0x007B 为 Viper Ultimate 无线接收器，
         // 0x007A 为同款鼠标 USB 直连。
         new DpiProfile(0x1532, 0x007B, 0x0001, 0x0002, "Razer Viper Ultimate", DpiFamily.Razer),
-        new DpiProfile(0x1532, 0x007A, 0x0001, 0x0002, "Razer Viper Ultimate", DpiFamily.Razer, true)
+        new DpiProfile(0x1532, 0x007A, 0x0001, 0x0002, "Razer Viper Ultimate", DpiFamily.Razer, true),
+        RazerMouse(0x00A5, "Razer Viper V2 Pro", 30000, true),
+        RazerMouse(0x00A6, "Razer Viper V2 Pro", 30000, false),
+        RazerMouse(0x00A7, "Razer Naga V2 Pro", 30000, true),
+        RazerMouse(0x00A8, "Razer Naga V2 Pro", 30000, false),
+        RazerMouse(0x00B6, "Razer DeathAdder V3 Pro", 30000, true),
+        RazerMouse(0x00B7, "Razer DeathAdder V3 Pro", 30000, false),
+        RazerMouse(0x00B8, "Razer Viper V3 HyperSpeed", 30000, false),
+        RazerMouse(0x00C0, "Razer Viper V3 Pro", 35000, true),
+        RazerMouse(0x00C1, "Razer Viper V3 Pro", 35000, false)
     });
+
+    private static DpiProfile RazerMouse(ushort pid, string model, int maximum, bool wired) =>
+        new(0x1532, pid, 1, 2, model, DpiFamily.Razer, wired, RazerCurrent: new(0x1F, 1, maximum));
 
     // DB227 cMouse 1.3.13. The live CID/MID selects the sensor codec before writing.
     private static readonly HashSet<ushort> pulsarPids =
