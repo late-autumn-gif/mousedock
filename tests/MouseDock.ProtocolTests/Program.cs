@@ -401,6 +401,7 @@ Check(HidDiscovery.ExclusionReason(new[] { (@"HID\VID_045E&PID_0000", ""), (@"BT
 assertions += BluetoothRegression.Run();
 assertions += ControllerExpansionRegression.Run();
 assertions += RazerBlackSharkRegression.Run();
+assertions += CorsairHeadsetRegression.Run();
 assertions += HfpRegression.Run();
 assertions += DpiProtocolRegression.Run();
 assertions += DpiSafetyRegression.Run();
