@@ -31,7 +31,7 @@ internal static partial class VendorProtocol
         {
             "freq" or "freq-sc311" or "mloong" => vid == 0xA8A4 ? "USB" : "2.4G",
             "mchose-g3a" => "2.4G",
-            "vxe-r1se-plus" => "2.4G",
+            "vxe-r1se-plus" or SprimePm1Battery.Family => "2.4G",
             "rapoo-vt7" => pid == 0x1413 ? "2.4G" : "USB",
             "rapoo" when pid is 0x1B20 or 0x1B21 => "2.4G",
             "nzxt" => pid == 0x2129 ? "USB" : "2.4G",
@@ -137,6 +137,7 @@ internal static partial class VendorProtocol
             MouseExpansionReadOutput(family, vid, pid, link),
         "rapoo-vt7" => ReadRapooVt7Status(link, link.Trace),
         "vxe-r1se-plus" => ReadVxeR1SePlus(link.Exchange),
+        SprimePm1Battery.Family => SprimePm1Battery.Read(link, link.Feature, link.Trace),
         "rapoo" or "rapoo-short" or "incott" or "sc900" or "delux-pro" or "x23-pro" =>
             MouseExpansionReadPassive(family, pid, link),
         _ => MouseExpansionReadSession(family, vid, pid, product, link)
@@ -172,10 +173,13 @@ internal static partial class VendorProtocol
             // 雷蛇的 91 字节控制报文挂在 MI_00 的系统鼠标顶层集合上（用法页 1/2）。
             // 该集合对任何带读写权限的句柄都返回 Win32=5，只有零权限句柄能打开；
             // Feature 报文收发不需要读写权限，所以这条路径只用 Feature。
-            bool featureOnly = IsRazerMouseFeatureOnlyChannel(family, channel);
+            bool razerFeatureOnly = IsRazerMouseFeatureOnlyChannel(family, channel);
+            bool sprimeFeatureOnly = family == SprimePm1Battery.Family;
+            bool featureOnly = razerFeatureOnly || sprimeFeatureOnly;
             handle = CreateFile(channel.Path,
                 featureOnly ? 0u : GENERIC_READ | (passive ? 0u : GENERIC_WRITE),
-                FILE_SHARE_READ | FILE_SHARE_WRITE, IntPtr.Zero, OPEN_EXISTING, FILE_FLAG_OVERLAPPED, IntPtr.Zero);
+                FILE_SHARE_READ | FILE_SHARE_WRITE, IntPtr.Zero, OPEN_EXISTING,
+                sprimeFeatureOnly ? 0u : FILE_FLAG_OVERLAPPED, IntPtr.Zero);
             if (handle == IntPtr.Zero || handle == new IntPtr(-1))
             {
                 handle = IntPtr.Zero;
@@ -209,7 +213,7 @@ internal static partial class VendorProtocol
                     // 雷蛇这 90 字节厂商 Feature 报文在 Windows 侧不给任何能力表
                     // （NumberFeatureValueCaps/ButtonCaps 都是 0），但报文编号就是 0。
                     // 不补上的话 SetFeature/GetFeature 的编号白名单会把这条通道判死。
-                    if (featureOnly && Features.Count == 0) Features.Add(0);
+                    if (razerFeatureOnly && Features.Count == 0) Features.Add(0);
                 }
                 finally { HidD_FreePreparsedData(prep); }
                 if (!featureOnly)
