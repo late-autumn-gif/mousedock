@@ -154,7 +154,7 @@ internal static class DeviceQuickActionsChecks
 
         var track = (FluidSelectionGrid)output.Parent;
         Require(ReferenceEquals(track, input.Parent) && track.Columns == 2, "The choices need one shared slider.");
-        Require(track.Parent is Border { Parent: StackPanel { Parent: StackPanel audioSection } } &&
+        Require(track.Parent is Grid { Parent: Border { Parent: StackPanel audioSection } } &&
             audioSection.Parent is StackPanel deviceSection &&
             deviceSection.Children[0] is Border { Name: "Row" } row &&
             audioSection.TranslatePoint(new Point(), row).Y - row.ActualHeight is >= 0 and <= 6 &&
@@ -191,11 +191,29 @@ internal static class DeviceQuickActionsChecks
 
         var outputMenuButton = FindButtons(dock).Single(button => button.Name == "OutputDevicesButton" && button.DataContext == headset);
         var inputMenuButton = FindButtons(dock).Single(button => button.Name == "InputDevicesButton" && button.DataContext == headset);
-        Require(Equals(outputMenuButton.Content, "输出设备") && Equals(inputMenuButton.Content, "输入设备") &&
-            outputMenuButton.IsVisible && inputMenuButton.IsVisible &&
-            outputMenuButton.TranslatePoint(new Point(), output).X < 0 &&
-            inputMenuButton.TranslatePoint(new Point(), input).X > 0,
-            "The directional menu buttons must flank the unchanged playback slider.");
+        CheckSplitButton(output, outputMenuButton, "输出设备");
+        CheckSplitButton(input, inputMenuButton, "输入设备");
+
+        void CheckSplitButton(Button action, Button menu, string label)
+        {
+            var content = (StackPanel)action.Content;
+            var text = content.Children.OfType<TextBlock>().Single();
+            var divider = (Border)menu.ContentTemplate.FindName("Divider", FindPresenter(menu));
+            var arrow = (System.Windows.Shapes.Path)menu.ContentTemplate.FindName("Arrow", FindPresenter(menu));
+            Require(text.Text == label && Equals(menu.Content, label) && menu.IsVisible &&
+                content.Children[0] is System.Windows.Shapes.Path &&
+                divider.TranslatePoint(new Point(), text).X > text.ActualWidth &&
+                arrow.TranslatePoint(new Point(), divider).X > divider.ActualWidth &&
+                menu.TranslatePoint(new Point(menu.ActualWidth, 0), action).X <= action.ActualWidth,
+                $"{label} needs an icon and a trailing arrow separated by a vertical line inside its segment.");
+            Require(Hit(text) is DependencyObject textHit && action.IsAncestorOf(textHit) &&
+                Hit(arrow) is DependencyObject arrowHit && menu.IsAncestorOf(arrowHit),
+                $"{label} must accept pointer input on both the label and the arrow.");
+        }
+
+        IInputElement Hit(FrameworkElement element) => dock.InputHitTest(
+            element.TranslatePoint(new Point(element.ActualWidth / 2, element.ActualHeight / 2), dock));
+
         double ArrowAngle(Button button)
         {
             var arrow = button.ContentTemplate.FindName("Arrow", FindPresenter(button)) as System.Windows.Shapes.Path;
