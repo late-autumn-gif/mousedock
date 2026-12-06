@@ -433,6 +433,7 @@ assertions += G7V9Regression.Run();
 assertions += HeadsetExpansionRegression.Run();
 assertions += HeadsetExpansionSerialRegression.Run();
 assertions += HeadsetExpansionTransactions.Run();
+assertions += SteelSeriesHeadsetRegression.Run();
 assertions += ZeroRainyRegression.Run();
 assertions += AtkZeroDpiRegression.Run();
 assertions += ScyroxV12DpiRegression.Run();

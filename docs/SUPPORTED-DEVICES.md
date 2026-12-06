@@ -64,6 +64,13 @@ Sprime PM1 先接入 `1915:AC1C` 接收器。只读取本实例唯一匹配的 `
 | HyperX Cloud III Wireless（飓风3无线） | Windows实际音频端点 | 系统音频原名 | ❌ 按用户选择关闭 | 保留III与III S名称区别；支持扬声器形式的完整端点名，不复用S型号电量协议 |
 | HyperX Cloud II / Alpha / Flight等 | Windows实际音频端点 | 按Windows耳机类型与名称 | ❌ 按用户选择关闭 | 不宣称所有型号/所有端点形式均经实机验证 |
 | 竹林鸟玄武及共享USB音频设备 | `4C4A:4155` 不确认品牌 | 系统音频原名 | ❌ 按用户选择关闭 | 删除公共编号的无条件品牌命名，不把其他人的耳机改名为竹林鸟 |
+| 赛睿 Arctis 7+ | `1038:220E` 2.4G | 专用接收器 | 五档换算，待实机验证 | 以约 0%、25%、50%、75%、100% 显示。 |
+| 赛睿 Arctis Nova 3P Wireless | `1038:2269` 2.4G | 专用接收器 | 百分比，待实机验证 | 须有在线状态和有效百分比。 |
+| 赛睿 Arctis Nova 7 | `1038:2202`／`1038:22A1` 2.4G | 分固件编号 | 五档／百分比，待实机验证 | `2202` 显示档位换算，`22A1` 显示设备百分比。充电码 `02` 暂保留为未知。 |
+| 赛睿 Arctis Nova Pro Omni | `1038:2290` GameHub | 专用基站 | 百分比，待实机验证 | 读取无线在线耳机的主电池。 |
+| 赛睿 Arctis GameBuds | `1038:230A` 2.4G | 专用接收器 | 百分比，待实机验证 | 显示在线耳塞中的较低读数。充电盒电量与耳塞充电状态待核验。 |
+
+赛睿五款使用接收器同一 USB 实例的唯一 MI_03、`FFC0/0001` 集合，每轮仅发一条 `B0` 状态查询。Omni 用报告 `01`，其余用无编号报告 `00`。离线或报文无效时本轮电量未知。协议依据 [HeadsetControl 设备实现](https://github.com/Sapd/HeadsetControl/tree/4303f5744de9cbeaee87c5ba85e8f37968865b5a/lib/devices)、[Nova 7 的 USB 抓包](https://aarol.dev/posts/arctis-hid/)、[Omni 的 Windows 实机记录](https://github.com/Sapd/HeadsetControl/pull/584)和 [Arctis Sound Manager 设备描述](https://github.com/loteran/Arctis-Sound-Manager/tree/main/src/arctis_sound_manager/devices)。
 
 耳机当前功能为名称、播放音量与对应麦克风静音/恢复。仅在所选实际端点操作，关联证据不足时手动选择麦克风。早期报告中的某个03F0:06BE接口集合现象不能推广到全部HyperX型号。历史私有HID电量说明不代表当前启用范围。
 
