@@ -9,6 +9,7 @@ internal static partial class VendorProtocol
     private static ReferenceBatteryProtocol.Reading MouseExpansionReadFeature(string family, ushort vid,
         ushort pid, MouseExpansionLink l)
     {
+        if (family == LamzuParoBattery.Family) return LamzuParoBattery.Read(pid, l.FeatureExchange);
         if(family is "razer" or "razer-carbon") return MouseExpansionReadRazer(family,pid,l);
         if(family=="sora-v3")
         {

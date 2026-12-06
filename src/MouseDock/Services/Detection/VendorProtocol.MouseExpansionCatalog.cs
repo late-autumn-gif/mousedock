@@ -48,6 +48,7 @@ internal static partial class VendorProtocol
         if (vid == 0x373E && MouseExpansionPid(pid,0x6A,0x6B)) return "ko83";
         if (vid == 0x373E && MouseExpansionPid(pid,0x32,0x33,0x54,0x84)) return "luna83";
         if (vid == 0x373E && MouseExpansionPid(pid,0x47,0x22,0x3B)) return "feature83";
+        if (LamzuParoBattery.IsCandidate(vid, pid)) return LamzuParoBattery.Family;
         if (vid == 0x37B0 && MouseExpansionPid(pid,0x15,0x48,9,0xF,0x10,0x23,0x2E,0x32) ||
             vid == 0x373E && MouseExpansionPid(pid,0x1C,0x1D,0x1E)) return "lamzu83";
         if (vid == 0x372E && pid == 0x1014) return "ipi";
@@ -140,6 +141,8 @@ internal static partial class VendorProtocol
             "dareu" => At(1,12,1), "logitech-x3" => At(2,0xFF43,0x302),
             "cube" or "akko" => At(-1,0xFF1C,0x92),
             "lamzu83" => At(1,0xFFA0,1) || At(1,0xFFFF,1) || At(2,0xFFFF,0),
+            LamzuParoBattery.Family => LamzuParoBattery.IsCandidate(c.Vid, c.Pid) && c.Feature == 65 &&
+                (At(1, 0xFFA0, 1) || At(1, 0xFFFF, 1) || At(2, 0xFFFF, 0)),
             "gwolves-old" => At(2,0xFFFF,0),
             "nk" => MouseExpansionMi(c.Path,1) && c.Usage == 2 && c.UsagePage is 0xFF02 or 0xFF04,
             "nordic54" or "vaxee" => At(-1,0xFF05,1),
@@ -211,7 +214,7 @@ internal static partial class VendorProtocol
             "sora-v2" => F(32,5), "dareu" => F(65,10),
             SprimePm1Battery.Family => F(32, 5) || l.Feature == 704 && l.Features.SetEquals(new byte[] { 4, 5 }),
             "feature83" or "lamzu83" or "luna83" or "ko83" or "wl83" or "gwolves" or "gwolves-old" or
-            "sonix" or "mchose-a5" => F(65,0),
+            "sonix" or "mchose-a5" or LamzuParoBattery.Family => F(65,0),
             "ipi" or "s9" or "vk-m2" => F(64,3),
             "compx" or "hts" or "hitscan" or "pulsar" or "pulsar-nordic" or "x23-compx" or "vgn-master" => Io(17,8),
             "vxe-r1se-plus" => Io(17, 8) && l.Feature == 0 && l.Features.Count == 0,
