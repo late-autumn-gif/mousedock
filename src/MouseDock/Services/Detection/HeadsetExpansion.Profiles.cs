@@ -33,7 +33,8 @@ internal static class HeadsetExpansionProfiles
         (0x38A6, 0x0030) => "AulaG9",
         (0x0ECB, 0x2088) => "Jbl",
         (0x1395, 0x0303) => "Epos",
-        (0x38B1, 0x3412 or 0x3411 or 0x3418 or 0x3419) => "Ikf",
+        (HeadsetExpansionIkf.V11ProVid, HeadsetExpansionIkf.OriginalPid or HeadsetExpansionIkf.ProPlusPid) => HeadsetExpansionIkf.V11ProFamily,
+        (0x38B1, 0x3412 or 0x3418) => "Ikf",
         (0x1532, 0x0528) => "Razer2020",
         (0x1532, 0x0557) => "RazerControl",
         (0x1532, 0x0555 or 0x0556) => "BlacksharkPa",
@@ -80,7 +81,7 @@ internal static class HeadsetExpansionProfiles
             "Jbl" => c.UsagePage == 0xFF13 && c.Usage == 1 && c.Input is >= 2 and <= 64,
             "Epos" => Mi(c, 3) && c.UsagePage == 0xFFFF && c.Usage == 1 &&
                 c.Input is >= 19 and <= 1024 && c.Output is >= 17 and <= 1024,
-            "Ikf" => c.UsagePage == 0xFF00 && c.Usage == 1 && c.Input == 64 &&
+            "Ikf" or HeadsetExpansionIkf.V11ProFamily => c.UsagePage == 0xFF00 && c.Usage == 1 && c.Input == 64 &&
                 (c.Pid == 0x3412 ? c.Feature == 64 : c.Output == 64) && c.Feature is 0 or 64,
             "Razer2020" => Mi(c, 3) && c.UsagePage == 0xFF00 && c.Usage == 1 && io64 && c.Feature == 64,
             "RazerControl" => c.UsagePage == 0xFF00 && c.Feature == 91,
@@ -150,7 +151,7 @@ internal static class HeadsetExpansionProfiles
             case "Jbl": Require(m.HasInput(8, c.Input), "JBL Input8 missing"); break;
             case "AulaG9": Require(m.InputIds.Count == 1 && m.InputIds.Contains(0xAB), "AULA input AB missing"); break;
             case "Epos": Pair(1, c.Input, c.Output); break;
-            case "Ikf":
+            case "Ikf": case HeadsetExpansionIkf.V11ProFamily:
                 Require(m.HasInput(3, 64) && (c.Pid == 0x3412 ? m.HasFeature(3, 64) : m.HasOutput(2, 64)) &&
                     (c.Feature == 0 || m.HasFeature(3, 64)), "iKF report transport mismatch"); break;
             case "Razer2020": Require(m.Revision == 0x100 && m.HasFeature(255, 64), "BlackShark 2020 Feature FF mismatch"); break;
