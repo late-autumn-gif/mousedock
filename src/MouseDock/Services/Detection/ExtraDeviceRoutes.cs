@@ -35,6 +35,7 @@ internal static partial class ExtraDeviceRoutes
             VendorProtocol.IsNeon75Air(vid, pid) ||
             (vid != 0 && pid != 0 && VendorProtocol.IsAulaSc630(product)))
             return null;
+        if (HeadsetExpansionCorsair.FindRoute(vid, pid) is { } corsair) return corsair;
         Route route = null;
         FindMouse(vid, pid, product, ref route);
         FindKeyboard(vid, pid, product, ref route);
