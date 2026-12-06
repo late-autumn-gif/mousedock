@@ -60,12 +60,13 @@ Sprime PM1 先接入 `1915:AC1C` 接收器。只读取本实例唯一匹配的 `
 
 | 设备 | VID:PID | 识别 | 电量 | 备注 |
 |---|---|---|---|---|
+| iKF V11 Pro 自研驱动版／V11 Pro 2.0（Pro⁺） | `38B1:3411`／`38B1:3419` | 2.4G，无线连接状态与实时型号分别校验 | 离线测试通过，待实机验证 | 同一 USB 接收器的唯一 `FF00/0001` 集合，64 字节 Output `02`、Input `03`。读取 LinkCodec 电量属性 `0C`，拒绝 0 占位及错误身份。充电状态未知。见 [iKF 自研驱动](https://www.ikeepfun.com/h-col-126.html)、[官方型号表](https://app.ikeepfun.com/app/pcGameProduct/list)及 [Pro⁺ 接收器实测描述符](https://github.com/wushuai0802/myfinder-device-battery/issues/1219)。 |
 | HyperX Cloud III S Wireless | 历史候选编号不单独确认型号 | 系统音频原名 | ❌ 按用户选择关闭 | 与Cloud III分开；NGENUITY的Cloud3S分支证据不能证明旧回复第7字节为百分比，猜测解析已停用 |
 | HyperX Cloud III Wireless（飓风3无线） | Windows实际音频端点 | 系统音频原名 | ❌ 按用户选择关闭 | 保留III与III S名称区别；支持扬声器形式的完整端点名，不复用S型号电量协议 |
 | HyperX Cloud II / Alpha / Flight等 | Windows实际音频端点 | 按Windows耳机类型与名称 | ❌ 按用户选择关闭 | 不宣称所有型号/所有端点形式均经实机验证 |
 | 竹林鸟玄武及共享USB音频设备 | `4C4A:4155` 不确认品牌 | 系统音频原名 | ❌ 按用户选择关闭 | 删除公共编号的无条件品牌命名，不把其他人的耳机改名为竹林鸟 |
 
-耳机当前功能为名称、播放音量与对应麦克风静音/恢复。仅在所选实际端点操作，关联证据不足时手动选择麦克风。早期报告中的某个03F0:06BE接口集合现象不能推广到全部HyperX型号。历史私有HID电量说明不代表当前启用范围。
+耳机音频功能为名称、播放音量与对应麦克风静音/恢复。仅在所选实际端点操作，关联证据不足时手动选择麦克风。V11 Pro 的 2.4G 电量通过上表的专用 HID 通道读取。早期报告中的某个03F0:06BE接口集合现象不能推广到全部HyperX型号。历史私有HID电量说明不代表当前启用范围。
 
 ## 蓝牙
 | 设备 | 识别 | 电量 | 备注 |

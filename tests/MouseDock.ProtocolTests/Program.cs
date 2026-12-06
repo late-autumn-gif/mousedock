@@ -423,6 +423,7 @@ assertions += XboxWirelessRegression.Run();
 assertions += ScyroxLegacyRegression.Run();
 assertions += MchoseFeedbackRegression.Run();
 assertions += ReportedTrioRegression.Run();
+assertions += IkfV11ProRegression.Run();
 assertions += RapooAhubRegression.Run();
 assertions += OfficialIntegrationRegression.Run();
 assertions += LogitechGpwRegression.Run();
