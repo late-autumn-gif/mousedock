@@ -14,6 +14,7 @@ using MouseDock.Controls;
 using MouseDock.Models;
 using MouseDock.Services;
 using MouseDock.Services.Detection;
+using NAudio.CoreAudioApi;
 
 namespace MouseDock.Views
 {
@@ -49,11 +50,13 @@ namespace MouseDock.Views
 
         internal DockWindow(Func<WallpaperMonitor, CancellationToken, Task<WallpaperContent>> readWallpaper,
             Func<WindowsAudioRouting.AudioInventory> readAudioInventory = null,
-            Func<WindowsAudioRouting.EndpointPair, AudioActionResult> applyAudioPair = null)
+            Func<WindowsAudioRouting.EndpointPair, AudioActionResult> applyAudioPair = null,
+            Func<DataFlow, WindowsAudioRouting.Endpoint, AudioActionResult> applyAudioEndpoint = null)
         {
             _watchAudioEndpoints = readAudioInventory == null;
             _readAudioInventory = readAudioInventory ?? ReadAudioInventory;
             _applyAudioPair = applyAudioPair;
+            _applyAudioEndpoint = applyAudioEndpoint ?? WindowsAudioRouting.SwitchEndpoint;
             InitializeComponent();
             _themeBackground = Root.Background;
             ApplyReadability(App.Theme);
@@ -63,18 +66,23 @@ namespace MouseDock.Views
             App.Battery.Refreshed += (_, __) => RefreshDevices();
             App.Battery.SourceChanged += (_, __) => RefreshDevices();
             App.Battery.ScanSettled += (_, _) => SetRefreshBusy(false);
-            IsVisibleChanged += (_, _) => UpdateRefreshSpinner();
+            IsVisibleChanged += (_, _) =>
+            {
+                UpdateRefreshSpinner();
+                if (!IsVisible) CloseAudioDeviceMenu();
+            };
             RefreshDevices();
             Loaded += OnLoaded;
             Activated += (_, _) =>
             {
-                if (_watchAudioEndpoints && _audioEndpointListener == null && !_switchingAudioOutput)
+                if (_watchAudioEndpoints && _audioEndpointListener == null && !_switchingAudio)
                     InvalidateAudioInventory();
                 QueueAudioSelectionRefresh();
             };
             Closed += (_, _) =>
             {
                 _audioClosed = true;
+                CloseAudioDeviceMenu();
                 _audioEndpointListener?.Dispose();
             };
             UpdateLayout();
@@ -406,7 +414,7 @@ namespace MouseDock.Views
             App.ShowSettings(this);
         }
 
-        private bool _switchingAudioOutput;
+        private bool _switchingAudio;
         private bool _audioClosed;
         private IDisposable _audioEndpointListener;
         private Task<WindowsAudioRouting.AudioInventory> _audioInventory;
@@ -419,6 +427,7 @@ namespace MouseDock.Views
         {
             if (sender is not FluidSelectionGrid grid) return;
             _audioSwitches.Add(grid);
+            grid.IsEnabled = !_switchingAudio;
             QueueAudioSelectionRefresh();
         }
 
@@ -466,13 +475,13 @@ namespace MouseDock.Views
 
         private void QueueAudioSelectionRefresh()
         {
-            if (_audioClosed || _audioRefreshQueued || _switchingAudioOutput || _audioSwitches.Count == 0) return;
+            if (_audioClosed || _audioRefreshQueued || _switchingAudio || _audioSwitches.Count == 0) return;
             _audioRefreshQueued = true;
             // 等模板完成绑定。Core Audio 的回调只向 Dispatcher 投递，不进行 COM 调用。
             Dispatcher.BeginInvoke(DispatcherPriority.Background, new Action(async () =>
             {
                 _audioRefreshQueued = false;
-                if (_audioClosed || _switchingAudioOutput || !_audioSwitches.Any(grid => grid.IsVisible)) return;
+                if (_audioClosed || _switchingAudio || !_audioSwitches.Any(grid => grid.IsVisible)) return;
                 if (_watchAudioEndpoints)
                 {
                     _audioEndpointListener ??= WindowsAudioRouting.WatchEndpoints(
@@ -495,12 +504,11 @@ namespace MouseDock.Views
             }));
         }
 
-        internal static TextBlock AudioStatusFor(FluidSelectionGrid grid) =>
-            grid.Parent is Border { Parent: StackPanel card } ? card.Children.OfType<Border>().Select(border => border.Child).OfType<TextBlock>().FirstOrDefault() : null;
+        internal static TextBlock AudioStatusFor(FluidSelectionGrid grid) => grid.Tag as TextBlock;
 
         private static WindowsAudioRouting.AudioInventory ReadAudioInventory() => new(
-            WindowsAudioRouting.List(NAudio.CoreAudioApi.DataFlow.Render),
-            WindowsAudioRouting.List(NAudio.CoreAudioApi.DataFlow.Capture));
+            WindowsAudioRouting.List(DataFlow.Render),
+            WindowsAudioRouting.List(DataFlow.Capture));
 
         internal static void ShowAudioSelection(FluidSelectionGrid grid, WindowsAudioRouting.Snapshot output, string feedback = null)
         {
@@ -525,15 +533,10 @@ namespace MouseDock.Views
 
         private async void OnAudioOutputClick(object sender, RoutedEventArgs e)
         {
-            if (_switchingAudioOutput || sender is not Button { DataContext: DeviceInfo device } button) return;
-            _switchingAudioOutput = true;
-            _audioSelectionRevision++;
+            if (_switchingAudio || sender is not Button { DataContext: DeviceInfo device, Parent: FluidSelectionGrid source } button) return;
+            BeginAudioSwitch(source, "正在切换播放设备…");
             bool useSpeaker = Equals(button.Tag, "speaker");
             string[] names = [device.ConfirmedModel, device.Name, device.RawName];
-            foreach (var grid in _audioSwitches) grid.IsEnabled = false;
-            if (button.Parent is FluidSelectionGrid source && AudioStatusFor(source) is TextBlock status)
-                status.Text = "正在切换播放设备…";
-
             var inventory = await GetAudioInventoryAsync();
             if (inventory == null) return;
             var update = await Task.Run(() => WindowsAudioRouting.SwitchCardPair(useSpeaker, names, inventory, _applyAudioPair));
@@ -545,15 +548,9 @@ namespace MouseDock.Views
                     DefaultId = update.Selected?.Id ?? (_audioDefault.Updated ? _audioDefault.Id : inventory.Output.DefaultId)
                 };
                 if (update.Selected != null) _audioDefault = (update.Selected.Id, true);
-                _switchingAudioOutput = false;
-                foreach (var grid in _audioSwitches)
-                {
-                    grid.IsEnabled = true;
-                    var feedback = ReferenceEquals(grid, button.Parent) &&
-                        (!update.Result.Success || update.Result.Message == WindowsAudioRouting.UnpairedInputMessage)
-                        ? update.Result.Message : null;
-                    ShowAudioSelection(grid, output, feedback);
-                }
+                string feedback = !update.Result.Success || update.Result.Message == WindowsAudioRouting.UnpairedInputMessage
+                    ? update.Result.Message : null;
+                CompleteAudioSwitch(source, output, feedback);
                 if (_audioInventory == null) QueueAudioSelectionRefresh();
                 else if (inventory.Output.Error != null) _audioInventory = null;
             });

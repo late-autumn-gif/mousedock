@@ -114,15 +114,23 @@ internal static class DeviceQuickActionsChecks
         };
         var headset = new DeviceInfo { Name = "耳机测试设备", Kind = DeviceKind.Headset, Level = 86, ConfirmedModel = "Air Plus Pro3" };
         int enumerations = 0;
+        string currentOutput = "headset", currentInput = "headset-mic";
         var applied = new System.Collections.Concurrent.ConcurrentQueue<string>();
+        var endpointsApplied = new System.Collections.Concurrent.ConcurrentQueue<(DataFlow Flow, string Id)>();
         var dock = new DockWindow(new WallpaperEngineSource().ReadAsync, () =>
         {
             Interlocked.Increment(ref enumerations);
-            return new(new(outputs, "headset"), new(inputs, "headset-mic"));
+            return new(new(outputs, Volatile.Read(ref currentOutput)), new(inputs, Volatile.Read(ref currentInput)));
         }, pair =>
         {
             applied.Enqueue(pair.Output.Id);
             return new(true, "ok");
+        }, (flow, endpoint) =>
+        {
+            endpointsApplied.Enqueue((flow, endpoint.Id));
+            if (flow == DataFlow.Render) Volatile.Write(ref currentOutput, endpoint.Id);
+            else Volatile.Write(ref currentInput, endpoint.Id);
+            return new(true, "已切换");
         }) { ShowActivated = false, ShowInTaskbar = false };
         fixture.Set("Dock", dock);
         dock.Show();
@@ -146,7 +154,7 @@ internal static class DeviceQuickActionsChecks
 
         var track = (FluidSelectionGrid)output.Parent;
         Require(ReferenceEquals(track, input.Parent) && track.Columns == 2, "The choices need one shared slider.");
-        Require(track.Parent is Border { Parent: StackPanel audioSection } &&
+        Require(track.Parent is Border { Parent: StackPanel { Parent: StackPanel audioSection } } &&
             audioSection.Parent is StackPanel deviceSection &&
             deviceSection.Children[0] is Border { Name: "Row" } row &&
             audioSection.TranslatePoint(new Point(), row).Y - row.ActualHeight is >= 0 and <= 6 &&
@@ -180,6 +188,51 @@ internal static class DeviceQuickActionsChecks
             status.Text.Contains("当前播放 · 耳机") && status.Text.Contains("已保留原输入") &&
             status.IsVisible, "The headset and playback-only result must both be visible on the card.");
         SaveVisual((FrameworkElement)dock.Content, "dock-headset-audio-buttons");
+
+        var outputMenuButton = FindButtons(dock).Single(button => button.Name == "OutputDevicesButton" && button.DataContext == headset);
+        var inputMenuButton = FindButtons(dock).Single(button => button.Name == "InputDevicesButton" && button.DataContext == headset);
+        Require(Equals(outputMenuButton.Content, "输出设备") && Equals(inputMenuButton.Content, "输入设备") &&
+            outputMenuButton.IsVisible && inputMenuButton.IsVisible &&
+            outputMenuButton.TranslatePoint(new Point(), output).X < 0 &&
+            inputMenuButton.TranslatePoint(new Point(), input).X > 0,
+            "The directional menu buttons must flank the unchanged playback slider.");
+        double ArrowAngle(Button button)
+        {
+            var arrow = button.ContentTemplate.FindName("Arrow", FindPresenter(button)) as System.Windows.Shapes.Path;
+            return (arrow?.RenderTransform as RotateTransform)?.Angle ?? double.NaN;
+        }
+        ContextMenu OpenMenu(Button button)
+        {
+            button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            PumpUntil(() => button.ContextMenu is { IsOpen: true } menu && menu.Items.OfType<MenuItem>().Any(item => item.IsChecked));
+            return button.ContextMenu!;
+        }
+
+        Require(ArrowAngle(outputMenuButton) == 0 && ArrowAngle(inputMenuButton) == 0, "Closed arrows must point right.");
+        var outputMenu = OpenMenu(outputMenuButton);
+        Require(ArrowAngle(outputMenuButton) == 90 && ArrowAngle(inputMenuButton) == 0 &&
+            outputMenu.Items.OfType<MenuItem>().Where(item => item.IsEnabled).Select(item => item.Header).SequenceEqual(outputs.Select(endpoint => (object)endpoint.Name)),
+            "The output menu must point down and list the active playback endpoints.");
+        outputMenuButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        PumpUntil(() => !outputMenu.IsOpen && ArrowAngle(outputMenuButton) == 0);
+
+        var inputMenu = OpenMenu(inputMenuButton);
+        Require(ArrowAngle(inputMenuButton) == 90 &&
+            inputMenu.Items.OfType<MenuItem>().Where(item => item.IsEnabled).Select(item => item.Header).SequenceEqual(inputs.Select(endpoint => (object)endpoint.Name)),
+            "The input menu must point down and list the active recording endpoints.");
+        Find(inputMenu.Items, "USB Microphone").RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+        PumpUntil(() => inputMenuButton.IsEnabled && endpointsApplied.Count == 1 && ArrowAngle(inputMenuButton) == 0);
+        Require(endpointsApplied.Single() == (DataFlow.Capture, "usb-mic") && currentOutput == "headset",
+            "Choosing an input closes its menu and changes recording only.");
+        inputMenu = OpenMenu(inputMenuButton);
+        Require(Find(inputMenu.Items, "USB Microphone").IsChecked, "Reopening reads the new Windows microphone default.");
+        outputMenu = OpenMenu(outputMenuButton);
+        Require(!inputMenu.IsOpen && ArrowAngle(inputMenuButton) == 0, "Opening the other menu closes the first.");
+        Find(outputMenu.Items, "显示器 (HDMI)").RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+        PumpUntil(() => outputMenuButton.IsEnabled && endpointsApplied.Count == 2 && ArrowAngle(outputMenuButton) == 0);
+        Require(endpointsApplied.Last() == (DataFlow.Render, "monitor") && currentInput == "usb-mic" &&
+            DockWindow.AudioStatusFor(track) is { Text: "当前播放 · 显示器 (HDMI)" },
+            "Choosing an output changes playback only and refreshes the card's current output.");
 
         var calls = new List<(string Output, string? Input)>();
         AudioActionResult Run(bool speaker, WindowsAudioRouting.Endpoint[] playback, WindowsAudioRouting.Endpoint[] capture,
@@ -235,7 +288,17 @@ internal static class DeviceQuickActionsChecks
             });
         Require(result.Success && roles.All(entry => entry.Value == (entry.Key.flow == DataFlow.Render ? "speaker" : "headset-mic")),
             "Playback-only changes must preserve the microphone for every role.");
+        result = WindowsAudioRouting.ApplyPairDefaults(null!, "usb-mic", (flow, role) => roles[(flow, role)],
+            (flow, role, id) =>
+            {
+                Require(flow == DataFlow.Capture, "Input-only changes must never write a playback role.");
+                roles[(flow, role)] = id;
+            });
+        Require(result.Success && roles.All(entry => entry.Value == (entry.Key.flow == DataFlow.Render ? "speaker" : "usb-mic")),
+            "Input-only changes must preserve playback for every role.");
 
+        static ContentPresenter FindPresenter(Button button) => (ContentPresenter)
+            ((Border)VisualTreeHelper.GetChild(button, 0)).Child;
         static IEnumerable<Button> FindButtons(DependencyObject root)
         {
             if (root is Button button) yield return button;
