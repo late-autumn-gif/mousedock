@@ -104,6 +104,14 @@ internal static partial class WindowsAudioRouting
 
     internal sealed record AudioInventory(Snapshot Output, Snapshot Input);
 
+    internal static AudioActionResult SwitchEndpoint(DataFlow flow, Endpoint endpoint)
+    {
+        if (endpoint == null || flow is not (DataFlow.Render or DataFlow.Capture))
+            return new(false, "请选择可用的音频设备。");
+        lock (SwitchGate)
+            return ApplyCardPair(flow == DataFlow.Render ? new(endpoint, null) : new(null, endpoint));
+    }
+
     internal static (AudioActionResult Result, Endpoint Selected) SwitchCardPair(bool useSpeaker, string[] headsetNames,
         AudioInventory inventory, Func<EndpointPair, AudioActionResult> apply = null)
     {
@@ -167,17 +175,17 @@ internal static partial class WindowsAudioRouting
         try
         {
             using var enumerator = new MMDeviceEnumerator();
-            using var output = enumerator.GetDevice(pair.Output.Id);
+            using var output = pair.Output == null ? null : enumerator.GetDevice(pair.Output.Id);
             using var input = pair.Input == null ? null : enumerator.GetDevice(pair.Input.Id);
-            if (output.DataFlow != DataFlow.Render || output.State != DeviceState.Active ||
+            if ((output != null && (output.DataFlow != DataFlow.Render || output.State != DeviceState.Active)) ||
                 (input != null && (input.DataFlow != DataFlow.Capture || input.State != DeviceState.Active)))
-                return new(false, "播放设备或麦克风已断开。");
+                return new(false, "所选音频设备已断开。");
 
             object client = new PolicyConfigClient();
             try
             {
                 var policy = (IPolicyConfig)client;
-                return ApplyPairDefaults(output.ID, input?.ID, (flow, role) => ReadDefault(enumerator, flow, role),
+                return ApplyPairDefaults(output?.ID, input?.ID, (flow, role) => ReadDefault(enumerator, flow, role),
                     (_, role, id) => Marshal.ThrowExceptionForHR(policy.SetDefaultEndpoint(id, role)));
             }
             finally { Marshal.ReleaseComObject(client); }
@@ -188,11 +196,14 @@ internal static partial class WindowsAudioRouting
     internal static AudioActionResult ApplyPairDefaults(string output, string input,
         Func<DataFlow, Role, string> read, Action<DataFlow, Role, string> write)
     {
-        var flows = input == null ? PairFlows.Where(flow => flow == DataFlow.Render) : PairFlows;
-        var desired = flows.SelectMany(flow => PairRoles.Select(role =>
-            (Key: (Flow: flow, Role: role), Id: flow == DataFlow.Render ? output : input))).ToArray();
+        var desired = PairFlows.Select(flow => (Flow: flow, Id: flow == DataFlow.Render ? output : input))
+            .Where(change => change.Id != null)
+            .SelectMany(change => PairRoles.Select(role => (Key: (change.Flow, Role: role), change.Id))).ToArray();
+        if (desired.Length == 0) return new(false, "请选择可用的音频设备。");
+        string message = output == null ? "已切换默认输入设备" :
+            input == null ? "已切换默认播放设备" : "已切换默认播放设备和麦克风";
         return ApplyDefaultChanges(desired, key => read(key.Flow, key.Role),
-            (key, id) => write(key.Flow, key.Role, id), input == null ? "已切换默认播放设备" : "已切换默认播放设备和麦克风");
+            (key, id) => write(key.Flow, key.Role, id), message);
     }
 
     private static AudioActionResult ApplyDefaultChanges<TKey>((TKey Key, string Id)[] desired,
