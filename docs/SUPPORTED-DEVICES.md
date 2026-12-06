@@ -13,6 +13,8 @@
 
 ## 2.4G
 
+Sprime PM1 先接入 `1915:AC1C` 接收器。只读取本实例唯一匹配的 `FFA0/0001` 集合，使用 HID Feature Report `05`。命令 `22` 在电量查询前后确认同一配对型号（`AC11`、`AC12` 或 `AC13`），命令 `15` 的 Windows 报文第 9–12 字节分别给出百分比、充电、充满和在线状态，索引含报告 ID，从 0 开始。离线或应答无效时本轮电量未知。其他接收器和有线通道待核验。依据 [Sprime 官方设备列表](https://sprime.pro/assets/index-1cf1415d.js)、[官方状态查询](https://sprime.pro/assets/customization-e7cb74d8.js)、[官方宏报文布局](https://sprime.pro/assets/macro-48bacb48.js)及 [BatteryHub 的 2.4G 实机记录](https://github.com/maoleng/Wireless-Device-Battery-Monitor/blob/22e3e8528f8415e656d4ef7830213a7c4ec0b594/README.md)。MouseDock 已通过 29 条离线断言，待 Windows 实机复测。
+
 2026-11-15：[SCYROX V6/V8 旧代 8K 接收器](SCYROX-V6-V8-LEGACY.md) `3554:F5F7` 的精确报告布局新增独立只读查询与脱敏回放，离线测试通过，待目标机器实测；不能与 V12 `395A` 协议或有线通道混用。
 
 2026-11-15：[G89 / V9 Pro / VT3 MAX](G89-V9PRO-VT3MAX.md) 的当前报告布局已完成离线验证，均待实机电量验证；VT3 MAX 仅新增 `24AE:1417`、V9 Pro 新增只读通知例外，不能据此宣称全固件支持。

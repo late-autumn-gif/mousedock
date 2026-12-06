@@ -38,6 +38,7 @@ internal static partial class VendorProtocol
         if (vid == 0x3886 && MouseExpansionPid(pid, 0xCA02,0xCA03,0xCA04,0xCBFE,0xCBFF)) return "zynoo";
         if (vid == 0x1915 && pid == 0x0728) return "waizowl";
         if (vid == 0x1915 && RawmReceivers.ContainsKey(pid)) return "rawm";
+        if (vid == 0x1915 && pid == 0xAC1C) return SprimePm1Battery.Family;
         if (vid == 0x1915 && MouseExpansionPid(pid,0xAE8C,0xAE1C,0xAE11,0xAE12,0xAE13,0xAE14,0xAE15,0xAE16)) return "sora-v2";
         if (vid == 0x093A && MouseExpansionPid(pid,0xEB02,0xE010)) return "sora-v3";
         if (vid == 0x093A && MouseExpansionPid(pid,0x522C,0x622C)) return "incott";
@@ -135,6 +136,8 @@ internal static partial class VendorProtocol
             "scyrox" => At(2,0xFF00,2), "zynoo" => At(-1,0xFF80,1), "waizowl" => At(3,0xFF0A,1),
             "sora-v3" => c.Usage == 1 && c.UsagePage is 0xFF00 or 0xFF01 or 0xFF02,
             "sora-v2" => At(c.Pid == 0xAE8C ? 1 : -1,0xFFA0,1),
+            SprimePm1Battery.Family => c.Vid == 0x1915 && c.Pid == 0xAC1C && At(-1, 0xFFA0, 1) &&
+                c.Feature is 32 or 704,
             "dareu" => At(1,12,1), "logitech-x3" => At(2,0xFF43,0x302),
             "cube" or "akko" => At(-1,0xFF1C,0x92),
             "lamzu83" => At(1,0xFFA0,1) || At(1,0xFFFF,1) || At(2,0xFFFF,0),
@@ -209,6 +212,7 @@ internal static partial class VendorProtocol
                 l.Inputs.SetEquals(new byte[]{8})&&l.Outputs.SetEquals(new byte[]{8}),
             "waizowl" => l.Revision == 0x206 && Io(65,0), "sora-v3" => F(16,6),
             "sora-v2" => F(32,5), "dareu" => F(65,10),
+            SprimePm1Battery.Family => F(32, 5) || l.Feature == 704 && l.Features.SetEquals(new byte[] { 4, 5 }),
             "feature83" or "lamzu83" or "luna83" or "ko83" or "wl83" or "gwolves" or "gwolves-old" or
             "sonix" or "mchose-a5" or LamzuParoBattery.Family => F(65,0),
             "ipi" or "s9" or "vk-m2" => F(64,3),
