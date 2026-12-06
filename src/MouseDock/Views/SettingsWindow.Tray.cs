@@ -27,7 +27,7 @@ public partial class SettingsWindow
                 string id = device.Id;
                 var row = new CheckBox
                 {
-                    Content = new TextBlock { Text = device.Name, TextWrapping = TextWrapping.Wrap, MaxWidth = 270 },
+                    Content = new TextBlock { Text = device.DisplayName, TextWrapping = TextWrapping.Wrap, MaxWidth = 270 },
                     IsChecked = selected.Contains(id),
                     IsEnabled = device.RecognitionEnabled && !device.Hidden,
                     ToolTip = device.StatusText

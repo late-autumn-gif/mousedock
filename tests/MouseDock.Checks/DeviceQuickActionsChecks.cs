@@ -50,6 +50,27 @@ internal static class DeviceQuickActionsChecks
             menu.IsOpen = true;
             try { TaskbarEmbeddingChecks.Pump(100); SaveVisual(menu, "floating-device-menu"); }
             finally { menu.IsOpen = false; }
+
+            var rapoo = fixture.Battery.VisibleDevices.Single(d => d.Id == "rapoo-live-fixture");
+            void Poll()
+            {
+                var work = fixture.Battery.PollAsync();
+                PumpUntil(() => work.IsCompleted);
+                work.GetAwaiter().GetResult();
+            }
+
+            source.ReportRapoo = false;
+            Poll();
+            Require(rapoo is { Level: 37, Connected: true, IsStale: true } &&
+                fixture.Battery.VisibleDevices.Contains(rapoo), "A missed report must mark the last reading stale during debounce.");
+            source.ReportRapoo = true;
+            Poll();
+            Require(rapoo is { Level: 37, Connected: true, IsStale: false }, "A fresh report clears the stale marker.");
+            source.ReportRapoo = false;
+            Poll();
+            Poll();
+            Poll();
+            Require(!fixture.Battery.Devices.Contains(rapoo), "A silent receiver cannot hold a permanent device card.");
         }
         finally { SynchronizationContext.SetSynchronizationContext(oldContext); }
     }
@@ -330,6 +351,7 @@ internal static class DeviceQuickActionsChecks
         public string Label => "discovery";
         internal int Scans;
         internal bool Bluetooth;
+        internal bool ReportRapoo = true;
         public IEnumerable<DeviceInfo> Read()
         {
             Scans++;
@@ -337,6 +359,8 @@ internal static class DeviceQuickActionsChecks
             yield return new() { Id = "hidden-fixture", Name = "Hidden fixture", Kind = DeviceKind.Mouse, Connected = true, Level = -1 };
             if (Bluetooth)
                 yield return new() { Id = "ble-fixture", Name = "Bluetooth fixture", Kind = DeviceKind.Headset, Connected = true, Level = -1 };
+            if (ReportRapoo)
+                yield return new() { Id = "rapoo-live-fixture", Name = "雷柏 VT9 PRO", Kind = DeviceKind.Mouse, Connected = true, Level = 37 };
         }
     }
 }

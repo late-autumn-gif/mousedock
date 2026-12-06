@@ -9,7 +9,14 @@ internal static partial class ExtraDeviceRoutes
 {
     static partial void FindController(ushort vid, ushort pid, string product, ref Route route)
     {
-        if (route != null || !VendorProtocol.ExtraControllerCandidate(vid, pid, product)) return;
+        if (route != null) return;
+        if (BeitongKp70Protocol.IsReceiver(vid, pid))
+        {
+            route = new(DeviceKind.Controller, BeitongKp70Protocol.Family, "2.4G")
+            { Query = BeitongKp70Protocol.ReadDevice, LiveSampleName = BeitongKp70Protocol.Model };
+            return;
+        }
+        if (!VendorProtocol.ExtraControllerCandidate(vid, pid, product)) return;
         route = new(DeviceKind.Controller, VendorProtocol.ExtraControllerFamily(vid, pid, product))
         { Query = VendorProtocol.ReadExtraController };
     }

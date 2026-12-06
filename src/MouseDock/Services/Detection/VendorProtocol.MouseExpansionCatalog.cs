@@ -89,7 +89,7 @@ internal static partial class VendorProtocol
         if (IsRapooVt7(vid, pid)) return "rapoo-vt7";
         if (vid == 0x24AE && pid == 0x1423) return "rapoo-short";
         if (vid == 0x24AE && pid == 0x14A5) return "rapoo-active";
-        if (vid == 0x24AE && MouseExpansionPid(pid,0x1470,0x1412,0x14A2,0x14A7,0x1B0D,0x14A1,0x185A,0x1B20,0x1B21)) return "rapoo";
+        if (vid == 0x24AE && MouseExpansionPid(pid,0x1470,0x1412,0x14A2,0x14A7,0x1B0D,0x14A1,0x1B20,0x1B21)) return "rapoo";
         if (vid == 0x3434 && MouseExpansionPid(pid,0xD028,0xD048)) return "keychron";
         if (vid == 0x1E71 && MouseExpansionPid(pid,0x2101,0x2129)) return "nzxt";
         if (vid == 0x320F && pid == 0x706E) return "hecate";

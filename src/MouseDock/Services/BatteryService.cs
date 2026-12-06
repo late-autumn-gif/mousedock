@@ -586,7 +586,11 @@ namespace MouseDock.Services
                 _absent.TryGetValue(Devices[i].Id, out missTimes);
                 missTimes++;
                 _absent[Devices[i].Id] = missTimes;
-                if (missTimes < 3) continue;
+                if (missTimes < 3)
+                {
+                    if (Devices[i].HasLevel) Devices[i].IsStale = true;
+                    continue;
+                }
                 Devices[i].Connected = false;
                 Devices[i].Dpi = -1;
                 Devices[i].DpiCapturedAt = default;
@@ -634,6 +638,15 @@ namespace MouseDock.Services
         public void SetSelected(DeviceInfo device, bool selected)
         {
             device.Selected = selected;
+        }
+
+        internal string SetDisplayName(DeviceInfo device, string name)
+        {
+            if (string.IsNullOrWhiteSpace(device?.Id) || !Devices.Contains(device))
+                return "此设备已断开，请在重新连接后修改名称。";
+            string error = _preferences.SetDisplayName(device, name);
+            if (error == null) RefreshVisible();
+            return error;
         }
 
         public void HideDevice(DeviceInfo device)

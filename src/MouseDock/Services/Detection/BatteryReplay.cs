@@ -77,6 +77,7 @@ internal static partial class BatteryReplay
         internal List<DetectedDevice> Detected = new();
 
         private string Receiver(string instance) => Alias(receivers, instance);
+        internal void BindPeripheral(string peripheral, string receiver) => receivers[peripheral] = Receiver(receiver);
 
         internal void AddCollection(string instance, string path, ushort vid, ushort pid, string product,
             ushort page, ushort usage, int input, int output, int feature, bool excluded, ushort? usbRevision = null, string exclusion = null,
@@ -85,7 +86,9 @@ internal static partial class BatteryReplay
             HidInventory.ParsePath(path, out _, out _, out string interfaceLabel);
             int number = collections.Count + 1;
             interfaces[path] = number;
-            collections.Add(new(Receiver(instance), number, vid, pid, SafeLabel(product), page, usage, input, output, feature, excluded, path.Contains("&mi_02", StringComparison.OrdinalIgnoreCase),
+            // 这款接收器可能把序列号放在 HID 产品字符串里。
+            string displayProduct = MsiWirelessMouseProtocol.Gm31.MatchesDevice(vid, pid) ? MsiWirelessMouseProtocol.Gm31ReceiverLabel : SafeLabel(product);
+            collections.Add(new(Receiver(instance), number, vid, pid, displayProduct, page, usage, input, output, feature, excluded, path.Contains("&mi_02", StringComparison.OrdinalIgnoreCase),
                 VendorProtocol.IsRogOmni(vid, pid)
                     ? VendorProtocol.IsRogOmniChannel(path, product, page, usage, input, output, feature, 1) ? 1 :
                         VendorProtocol.IsRogOmniChannel(path, product, page, usage, input, output, feature, 2) ? 2 :
@@ -112,18 +115,29 @@ internal static partial class BatteryReplay
         internal Capture Finish(IEnumerable<string> selectedIds)
         {
             var selected = selectedIds?.Where(receivers.ContainsKey).Select(id => receivers[id]).ToHashSet();
+            var includedCollections = collections.Where(c => selected == null || selected.Contains(c.Receiver)).ToArray();
+            bool HasConfirmedNotCharging(string receiver) => queries.Any(query =>
+                query.Receiver == receiver && query.ObservedPercent.HasValue && (query.Protocol switch
+                {
+                    HyperXPulsefireSagaProProtocol.Reader or IoAuroraProtocol.ReceiverReader or IoAuroraProtocol.WiredReader =>
+                        Replay(query, includedCollections).Charging == false,
+                    "Sc580Receiver" or "Neon75Feature" or "Zg4" or "ExtraKeyboard:MchoseBy" or KeyboardExpansionK87By.Reader or
+                        KeyboardExpansionNotifications.RapooV700Reader or CompxPairedMouseProtocol.AtkReader or MsiWirelessMouseProtocol.Gm31Reader or
+                        "ExtraMouse:vxe-r1se-plus" or SprimePm1Battery.Reader or "ExtraMouse:RapooVt3Max" or "ExtraMouse:mchose-g3a" or "ExtraMouse:rapoo-vt7" or
+                        ScyroxLegacyProtocol.Reader or VendorProtocol.A7UltraRoute or VendorProtocol.MonsGeekRoute or
+                        LogitechAstroA50Protocol.Gen5Reader or LogitechAstroA50Protocol.XReader => true,
+                    _ => false
+                }));
             return new(1, typeof(BatteryReplay).Assembly.GetName().Version.ToString(),
                 typeof(BatteryReplay).Module.ModuleVersionId, Environment.OSVersion.Version.ToString(), ScanError,
                 started, DateTimeOffset.UtcNow,
-                collections.Where(c => selected == null || selected.Contains(c.Receiver)).ToArray(),
+                includedCollections,
                 queries.Where(q => selected == null || selected.Contains(q.Receiver)).ToArray(),
                 Detected.Where(device => receivers.TryGetValue(device.Id, out string label) &&
                         (selected == null || selected.Contains(label)))
                     .Select(device => new Observation(receivers[device.Id], SafeLabel(device.ConfirmedModel), device.Transport,
                         device.Level is >= 0 and <= 100 ? device.Level : null, device.IsStale,
-                        device.Connected, device.IsStale || (!device.Charging &&
-                            !queries.Any(q => q.Receiver == receivers[device.Id] &&
-                                (q.Protocol is "Sc580Receiver" or "Neon75Feature" or "Zg4" or "ExtraKeyboard:MchoseBy" or KeyboardExpansionK87By.Reader or "ExtraMouse:vxe-r1se-plus" or SprimePm1Battery.Reader or "ExtraMouse:RapooVt3Max" or "ExtraMouse:mchose-g3a" or "ExtraMouse:rapoo-vt7" or ScyroxLegacyProtocol.Reader or VendorProtocol.A7UltraRoute or VendorProtocol.MonsGeekRoute) && q.ObservedPercent.HasValue))
+                        device.Connected, device.IsStale || (!device.Charging && !HasConfirmedNotCharging(receivers[device.Id]))
                             ? null : device.Charging, device.ChargeFull && !device.IsStale ? true : null,
                         device.HandledBy.ToString(), device.ReceiverDiscovered, device.PeripheralConfirmed, SafeLabel(device.RawName),
                         SafeLabel(device.Name), device.Level >= 0 ? (device.IsStale ? "cached" : device.IsBatteryEstimated ? "estimated" : "reader") :
@@ -150,7 +164,12 @@ internal static partial class BatteryReplay
     internal static string Alias(Dictionary<string, string> aliases, string instance)
     {
         if (!aliases.TryGetValue(instance, out string label))
-            aliases[instance] = label = "receiver-" + (aliases.Count + 1);
+        {
+            // 显示快照先于 HID 查询生成，两处必须为同一配对接收器分配同一个报告编号。
+            label = CompxPairedMouseProtocol.TryIdentifyChild(instance, out string receiver, out _)
+                ? Alias(aliases, receiver) : "receiver-" + (aliases.Count + 1);
+            aliases[instance] = label;
+        }
         return label;
     }
 
@@ -316,6 +335,19 @@ internal static partial class BatteryReplay
         if (query.Protocol == "WindowsGameController") return ReplaySystemController(query);
         if (query.Protocol == "XInputBatteryDiagnostics") return ReplayXInputBattery(query);
         if (query.Protocol == KeyboardExpansionK87By.Reader) return ReplayK87By(query, collections);
+        if (query.Protocol == KeyboardExpansionNotifications.RapooV700Reader) return ReplayRapooV700(query, collections);
+        if (query.Protocol == RapooVt3SeProtocol.Reader) return ReplayRapooVt3Se(query, collections);
+        if (query.Protocol == RapooVt3sV2Protocol.Reader) return ReplayRapooVt3sV2(query, collections);
+        if (query.Protocol == RapooVt9Pro1kProtocol.Reader) return ReplayRapooVt9Pro1k(query, collections);
+        if (query.Protocol == SonyInzoneH9IiProtocol.Reader) return ReplaySonyInzoneH9Ii(query, collections);
+        if (LogitechAstroA50Protocol.FindReader(query.Protocol) is { } astro) return ReplayLogitechAstroA50(query, collections, astro);
+        if (query.Protocol == FnaticBoltProtocol.Reader) return ReplayFnaticBolt(query, collections);
+        if (MsiWirelessMouseProtocol.FindReader(query.Protocol) is { } msi) return ReplayMsiWirelessMouse(query, collections, msi);
+        if (query.Protocol == BeitongKp70Protocol.Reader) return ReplayBeitongKp70(query, collections);
+        if (query.Protocol == HyperXPulsefireSagaProProtocol.Reader) return ReplayHyperXPulsefireSagaPro(query, collections);
+        if (query.Protocol is IoAuroraProtocol.ReceiverReader or IoAuroraProtocol.WiredReader)
+            return ReplayIoAurora(query, collections);
+        if (CompxPairedMouseProtocol.FindReader(query.Protocol) is { } paired) return ReplayCompxPairedMouse(query, collections, paired);
         if (query.Protocol == ScyroxLegacyProtocol.Reader) return ReplayScyroxLegacy(query,collections);
         if (query.Protocol is "ExtraMouse:mchose-g3a" or "ExtraMouse:rapoo-vt7")
             return ReplayG3AVt7(query, collections);

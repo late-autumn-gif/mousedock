@@ -219,7 +219,7 @@ public sealed class TaskbarBatteryStrip : Border
         foreach (var property in new[] { ToolTipProperty, AutomationProperties.NameProperty })
         {
             var description = new MultiBinding { Converter = new DescriptionConverter() };
-            foreach (string name in new[] { nameof(DeviceInfo.Name), nameof(DeviceInfo.LevelText),
+            foreach (string name in new[] { nameof(DeviceInfo.DisplayName), nameof(DeviceInfo.LevelText),
                 nameof(DeviceInfo.StatusText), nameof(DeviceInfo.IsStale) })
                 description.Bindings.Add(new Binding(name));
             card.SetBinding(property, description);
@@ -372,7 +372,7 @@ public sealed class TaskbarBatteryStrip : Border
         foreach (var property in new[] { ToolTipProperty, AutomationProperties.NameProperty })
         {
             var description = new MultiBinding { Converter = new DescriptionConverter() };
-            foreach (string name in new[] { nameof(DeviceInfo.Name), nameof(DeviceInfo.LevelText),
+            foreach (string name in new[] { nameof(DeviceInfo.DisplayName), nameof(DeviceInfo.LevelText),
                 nameof(DeviceInfo.StatusText), nameof(DeviceInfo.IsStale) })
                 description.Bindings.Add(new Binding(name));
             badge.SetBinding(property, description);

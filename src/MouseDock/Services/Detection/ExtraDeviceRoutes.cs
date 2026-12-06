@@ -8,12 +8,43 @@ internal static partial class ExtraDeviceRoutes
     internal sealed record Route(DeviceKind Kind, string Family, string Transport = null, bool SharedReceiver = false)
     {
         internal string Reader => "Extra" + Kind + ":" + Family;
+        internal CompxPairedMouseProtocol.Profile PairedCompx { get; init; }
+        internal bool RequiresPairedIdentity => PairedCompx != null;
+        internal string LiveSampleName { get; init; }
+        internal DeviceKind DiscoveredKind => RequiresPairedIdentity || LiveSampleName != null ? DeviceKind.Other : Kind;
         internal System.Func<ushort, ushort, string, IReadOnlyList<HidDiscovery.VendorCollectionInfo>,
             BatteryReplay.Trace, ReferenceBatteryProtocol.Reading> Query { get; init; }
     }
 
     internal static Route Find(ushort vid, ushort pid, string product)
     {
+        if (CompxPairedMouseProtocol.Find(vid, pid) is { } paired)
+            return new(DeviceKind.Mouse, paired.Family, "2.4G", SharedReceiver: true)
+            { Query = CompxPairedMouseProtocol.ReadDevice, PairedCompx = paired };
+        if (RapooVt9Pro1kProtocol.IsReceiver(vid, pid))
+            return new(DeviceKind.Mouse, RapooVt9Pro1kProtocol.Family, "2.4G")
+            { Query = RapooVt9Pro1kProtocol.ReadDevice, LiveSampleName = RapooVt9Pro1kProtocol.Model };
+
+        if (FnaticBoltProtocol.IsReceiver(vid, pid))
+            return new(DeviceKind.Mouse, FnaticBoltProtocol.Family, "2.4G")
+            { Query = FnaticBoltProtocol.ReadDevice, LiveSampleName = FnaticBoltProtocol.Model };
+
+        if (MsiWirelessMouseProtocol.Find(vid, pid) is { } msi)
+            return new(DeviceKind.Mouse, msi.Family, "2.4G")
+            { Query = MsiWirelessMouseProtocol.ReadDevice, LiveSampleName = msi.Model };
+
+        if (HyperXPulsefireSagaProProtocol.IsReceiver(vid, pid))
+            return new(DeviceKind.Mouse, HyperXPulsefireSagaProProtocol.Family, "2.4G")
+            { Query = HyperXPulsefireSagaProProtocol.ReadDevice, LiveSampleName = HyperXPulsefireSagaProProtocol.Model };
+
+        if (IoAuroraProtocol.IsDevice(vid, pid, product))
+        {
+            bool wired = pid == IoAuroraProtocol.WiredPid;
+            return new(DeviceKind.Mouse, wired ? IoAuroraProtocol.WiredFamily : IoAuroraProtocol.ReceiverFamily,
+                wired ? "USB" : "2.4G")
+            { Query = IoAuroraProtocol.ReadDevice, LiveSampleName = IoAuroraProtocol.Model };
+        }
+
         // Existing validated instance readers keep ownership of their devices.
         if (VendorProtocol.ReportedReceiverRoute(vid, pid, product) != null ||
             VgnF1Protocol.IsCandidate(vid, pid, product) || F75Protocol.IsCandidate(vid, pid, product) ||
@@ -44,7 +75,7 @@ internal static partial class ExtraDeviceRoutes
     }
 
     internal static Route Primary(ushort vid, ushort pid, string product) =>
-        Find(vid, pid, product) is { SharedReceiver: false } route ? route : null;
+        Find(vid, pid, product) is { } route && (!route.SharedReceiver || route.RequiresPairedIdentity) ? route : null;
 
     internal static ReferenceBatteryProtocol.Reading Read(Route route, ushort vid, ushort pid, string product,
         IReadOnlyList<HidDiscovery.VendorCollectionInfo> channels, BatteryReplay.Trace trace) =>

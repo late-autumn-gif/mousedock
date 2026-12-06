@@ -20,6 +20,15 @@ internal sealed record DpiSignature(ushort Page, ushort Usage, int Input, int Ou
         if (profile.Family == DpiFamily.VkM3Lite)
             return usbInterface == 2 && (Page >= 0xFF00 || (Page == 1 && Usage == 0)) &&
                 Input == 33 && Output == 33 && InputIds.SetEquals([0]) && OutputIds.SetEquals([0]);
+        if (profile.Family == DpiFamily.KeychronM5)
+            return usbInterface == 4 && Page is 0xFF0A or 0xFFC1 && Usage == 1 && Input == 64 && Output == 64 &&
+                InputIds.IsSupersetOf([0xB4, 0xB6]) && OutputIds.IsSupersetOf([0xB3, 0xB5]);
+        if (profile.Family == DpiFamily.LogitechG304X)
+            return OriginalGpwProtocol.IsChannel(profile.Vid, profile.Pid, Page, Usage, Input, Output, Feature) &&
+                InputIds.SetEquals([0x11]) && OutputIds.SetEquals([0x11]);
+        if (profile.Family == DpiFamily.SoraV3)
+            return Page is 0xFF00 or 0xFF01 or 0xFF02 && Usage == 1 &&
+                Feature == SoraV3Dpi.ReportLength && FeatureIds.SetEquals([SoraV3Dpi.ReportId]);
         if(Page!=profile.Page||Usage!=profile.Usage)return false;
         return profile.Family switch
         {
@@ -28,9 +37,18 @@ internal sealed record DpiSignature(ushort Page, ushort Usage, int Input, int Ou
             DpiFamily.Scyrox => Input==64&&Output==64&&InputIds.SetEquals(new byte[]{8})&&OutputIds.SetEquals(new byte[]{8}),
             DpiFamily.Sora => false,
             DpiFamily.Rapoo => Input is 19 or 20&&InputIds.Contains(7),
+            DpiFamily.AulaSc580 => Input == 33 && Output == 33 && InputIds.SetEquals([0]) && OutputIds.SetEquals([0]),
+            DpiFamily.LogitechG304 => Input == 20 && Output == 20 && Feature == 0 &&
+                InputIds.SetEquals([0x11]) && OutputIds.SetEquals([0x11]),
+            DpiFamily.VgnF2 => Input == 17 && Output == 17 && Feature == 0 &&
+                InputIds.SetEquals([8]) && OutputIds.SetEquals([8]),
             // 雷蛇：系统鼠标集合（UsagePage 1 / Usage 2）上 Feature 91 字节、Input 9 字节、无 Output。
             // 该集合不暴露 Feature 能力表，所以不核对 FeatureIds，靠报文结构校验。
-            DpiFamily.Razer => Input==9&&Output==0&&Feature==91,
+            DpiFamily.Razer => Output == 0 && Feature == 91 &&
+                (profile.RazerCurrent == null ? Input == 9 : usbInterface == 0 && Input > 0 &&
+                    (profile.RazerCurrent.InputLength == 0 || Input == profile.RazerCurrent.InputLength)),
+            DpiFamily.RazerV4Stages => usbInterface == 3 && Input == 0 && Output == 0 && Feature == 91 &&
+                FeatureIds.SetEquals([0]),
             _=>false
         };
     }
@@ -113,7 +131,7 @@ public static partial class HidDiscovery
                     {
                         var attr=new HIDD_ATTRIBUTES{Size=Marshal.SizeOf<HIDD_ATTRIBUTES>()};
                         if(!HidD_GetAttributes(handle,ref attr)||attr.VendorID!=vid||attr.ProductID!=pid)continue;
-                        var signature=DpiNativeLink.ReadSignature(handle);
+                        var signature=DpiNativeLink.ReadSignature(handle,vid,pid);
                         int usbInterface=-1;
                         if(label.Length>=5)int.TryParse(label.AsSpan(3,2),System.Globalization.NumberStyles.HexNumber,null,out usbInterface);
                         result.Add(new(instance,path,vid,pid,usbInterface,signature));
@@ -146,8 +164,8 @@ internal sealed class DpiNativeLink : IDpiLink,IDisposable
             {
                 // 雷蛇的系统鼠标集合只接受 dwDesiredAccess=0 的零权限句柄（读写权限会被 Win32=5 拒绝），
                 // 但 SetFeature/GetFeature 在该句柄上照常工作；打开时必须带 OVERLAPPED 才能稳定拿到句柄。
-                bool razer=connection.Profile.Family==DpiFamily.Razer;
-                bool featureOnly=razer||connection.Profile.Family==DpiFamily.Sora||channel==connection.Feature&&connection.Profile.Family==DpiFamily.Rapoo;
+                bool razer=connection.Profile.Family is DpiFamily.Razer or DpiFamily.RazerV4Stages;
+                bool featureOnly=razer||connection.Profile.Family==DpiFamily.SoraV3||channel==connection.Feature&&connection.Profile.Family==DpiFamily.Rapoo;
                 uint access=razer?0u:connection.Profile.Family==DpiFamily.Rapoo&&channel==connection.Main?ReadAccess:ReadAccess|WriteAccess;
                 uint flags=razer?Overlapped:featureOnly?0:Overlapped;
                 IntPtr h=CreateFile(channel.Path,access,3,IntPtr.Zero,3,flags,IntPtr.Zero);
@@ -157,7 +175,7 @@ internal sealed class DpiNativeLink : IDpiLink,IDisposable
                 {
                     var a=new Attributes{Size=Marshal.SizeOf<Attributes>()};
                     if(!HidD_GetAttributes(h,ref a)||a.Vid!=channel.Vid||a.Pid!=channel.Pid||
-                        ReadSignature(h).Key!=channel.Signature.Key)throw new IOException("打开后的 DPI 接口身份或报告能力变化");
+                        ReadSignature(h,a.Vid,a.Pid).Key!=channel.Signature.Key)throw new IOException("打开后的 DPI 接口身份或报告能力变化");
                     if(!featureOnly)
                     {
                         signal=CreateEvent(IntPtr.Zero,true,false,IntPtr.Zero);
@@ -174,8 +192,8 @@ internal sealed class DpiNativeLink : IDpiLink,IDisposable
     public byte[] Read(int timeoutMs)
     {
         guard();
-        // 雷蛇只用 Feature 报文收发，输入集合不参与 DPI 读写。
-        if(connection.Profile.Family==DpiFamily.Razer)return null;
+        // 只用 Feature 报文的设备不从输入集合读取 DPI。
+        if(connection.Profile.Family is DpiFamily.Razer or DpiFamily.RazerV4Stages or DpiFamily.SoraV3)return null;
         var channel=connection.Main;
         if(channel.Signature.Input<=0)return null;
         var target=handles[channel.Path];var b=new byte[channel.Signature.Input];
@@ -187,7 +205,9 @@ internal sealed class DpiNativeLink : IDpiLink,IDisposable
             packet[0]==8&&packet[1]==3&&packet[6]==0;
         if(!release)guard();
         var channel=connection.Output??throw new IOException("没有独立的 DPI 输出接口");
-        if(packet==null||packet.Length!=channel.Signature.Output||!channel.Signature.OutputIds.Contains(packet[0]))
+        int length = connection.Profile.Family == DpiFamily.KeychronM5 && packet is { Length: > 0 } && packet[0] == 0xB5
+            ? 21 : channel.Signature.Output;
+        if(packet==null||packet.Length!=length||!channel.Signature.OutputIds.Contains(packet[0]))
             throw new IOException("DPI 输出报告编号或长度未获批准");
         var target=handles[channel.Path];
         return VendorProtocol.Transfer(target.Handle,target.Event,packet,true,timeoutMs,out int got)&&got==packet.Length;
@@ -196,27 +216,34 @@ internal sealed class DpiNativeLink : IDpiLink,IDisposable
     {
         guard();
         var channel=connection.Feature??throw new IOException("没有独立的 DPI Feature 接口");
-        if(connection.Profile.Family==DpiFamily.Razer)
+        if(connection.Profile.Family is DpiFamily.Razer or DpiFamily.RazerV4Stages)
         {
             if(packet==null||packet.Length!=channel.Signature.Feature)throw new IOException("DPI Feature 报文长度未获批准");
             return HidD_SetFeature(handles[channel.Path].Handle,packet,packet.Length);
         }
+        if (connection.Profile.Family == DpiFamily.SoraV3 && SoraV3Dpi.IsQuery(packet))
+            return HidD_SetFeature(handles[channel.Path].Handle, packet, packet.Length);
         throw new IOException("DPI Feature 写入尚未取得精确报告布局，未开放原生控制");
     }
     public byte[] GetFeature(byte reportId,int length)
     {
         guard();
         var channel=connection.Feature??throw new IOException("没有独立的 DPI Feature 接口");
-        if(connection.Profile.Family==DpiFamily.Razer)
+        if(connection.Profile.Family is DpiFamily.Razer or DpiFamily.RazerV4Stages)
         {
             if(reportId!=0||length!=channel.Signature.Feature)throw new IOException("此 DPI Feature 读取未开放");
             var buffer=new byte[channel.Signature.Feature];
             return HidD_GetFeature(handles[channel.Path].Handle,buffer,buffer.Length)?buffer:null;
         }
         bool rapoo=connection.Profile.Family==DpiFamily.Rapoo&&reportId==8&&length==33;
-        if(!rapoo)throw new IOException("此 DPI Feature 读取未开放");
+        bool sora=connection.Profile.Family==DpiFamily.SoraV3&&reportId==SoraV3Dpi.ReportId&&length==SoraV3Dpi.ReportLength;
+        if(!rapoo&&!sora)throw new IOException("此 DPI Feature 读取未开放");
         var b=new byte[channel.Signature.Feature];b[0]=reportId;
-        if(!HidD_GetFeature(handles[channel.Path].Handle,b,b.Length))throw new IOException("DPI Feature 读取失败 Win32="+Marshal.GetLastWin32Error());
+        if (!HidD_GetFeature(handles[channel.Path].Handle, b, b.Length))
+        {
+            if (sora) return null;
+            throw new IOException("DPI Feature 读取失败 Win32=" + Marshal.GetLastWin32Error());
+        }
         return b.AsSpan(0,Math.Min(length,b.Length)).ToArray();
     }
     public void Delay(int milliseconds)=>System.Threading.Thread.Sleep(milliseconds);
@@ -226,7 +253,7 @@ internal sealed class DpiNativeLink : IDpiLink,IDisposable
         handles.Clear();
     }
 
-    internal static DpiSignature ReadSignature(IntPtr h)
+    internal static DpiSignature ReadSignature(IntPtr h,ushort vid,ushort pid)
     {
         if(!HidD_GetPreparsedData(h,out var prep))throw new IOException("无法读取 DPI 报告能力");
         try
@@ -235,6 +262,13 @@ internal sealed class DpiNativeLink : IDpiLink,IDisposable
             if(HidP_GetCaps(prep,ref c)!=0x110000)throw new IOException("DPI 报告能力无效");
             var input=VendorProtocol.ReadDescriptorReportIds(prep,0,c.InputValues,c.InputButtons);
             var output=VendorProtocol.ReadDescriptorReportIds(prep,1,c.OutputValues,c.OutputButtons);
+            // 这个已确认的集合可以只声明常量报告。若 HID 有能力项，仍按实际报告编号校验。
+            if (AulaBatteryProtocol.Match(vid,pid,null,c.Page,c.Usage,c.Input,c.Output,c.Feature) ==
+                AulaBatteryProtocol.Route.Sc580Receiver)
+            {
+                if (c.InputValues == 0 && c.InputButtons == 0) input.Add(0);
+                if (c.OutputValues == 0 && c.OutputButtons == 0) output.Add(0);
+            }
             var feature=VendorProtocol.ReadDescriptorReportIds(prep,2,c.FeatureValues,c.FeatureButtons);
             var lowerBounds=new Dictionary<byte,int>();
             if(c.FeatureValues>0)

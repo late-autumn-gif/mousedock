@@ -19,15 +19,17 @@ internal static class CompxMouseBattery
         var report = new byte[ReportLength];
         report[0] = ReportId;
         report[1] = command;
-        report[^1] = unchecked((byte)(ChecksumTarget - ReportId - command));
+        report[^1] = ChecksumFor(report.AsSpan(0, ReportLength - 1));
         return report;
     }
 
-    internal static bool HasChecksum(ReadOnlySpan<byte> report)
+    internal static bool HasChecksum(ReadOnlySpan<byte> report) => ChecksumFor(report) == 0;
+
+    internal static byte ChecksumFor(ReadOnlySpan<byte> bytes)
     {
         int sum = 0;
-        foreach (byte value in report) sum += value;
-        return (sum & 0xff) == ChecksumTarget;
+        foreach (byte value in bytes) sum += value;
+        return unchecked((byte)(ChecksumTarget - sum));
     }
 
     internal static bool TryReadIdentity(ReadOnlySpan<byte> report, out byte cid, out byte mid)

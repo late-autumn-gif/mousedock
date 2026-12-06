@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using static MouseDock.Services.Detection.KeyboardExpansionProtocol;
+using static MouseDock.Services.Detection.KeyboardExpansionNotifications;
 
 namespace MouseDock.Services.Detection;
 
@@ -23,6 +24,11 @@ internal static class KeyboardExpansionProfiles
         internal bool Matches(HidDiscovery.VendorCollectionInfo c)
         {
             if (c.Vid != Vid || c.Pid != Pid || Name(c.Product) != Name(Product)) return false;
+            if (Family == RapooV700Family)
+            {
+                HidInventory.ParsePath(c.Path ?? "", out _, out _, out string label);
+                return IsRapooV700Collection(label, c.UsagePage, c.Usage, c.Input);
+            }
             bool Mi(int number) => c.Path?.Contains("&mi_" + number.ToString("X2"), StringComparison.OrdinalIgnoreCase) == true;
             bool Page(ushort page, ushort usage) => c.UsagePage == page && c.Usage == usage;
             bool Io(int low, int high) => c.Input >= low && c.Input <= high && c.Output >= low && c.Output <= high;
@@ -121,10 +127,13 @@ internal static class KeyboardExpansionProfiles
                         "ROYUAN has unexpected numbered reports");
                 return;
             }
-            if (Family == "RapooEvent")
+            if (Family is "RapooEvent" or RapooV700Family)
             {
                 Require(input.Count == 1 && (input.Contains(0) || input.Contains(0xBD)), "Rapoo report ID mismatch");
-                inputId = input.Single(); return;
+                inputId = input.Single();
+                if (Family == RapooV700Family)
+                    Require(c.Input == RapooV700Length + (inputId == 0 ? 1 : 0), "Rapoo V700DIY-75 input length mismatch");
+                return;
             }
             byte expected = Family switch { "Cherry" or "Vgn" or "AtkV75" or "Lofree" => 4,
                 "Fa09" or "VgnV3" => 19, "Qhw" => 77, "Ipi" => 9, "Titan" => 6,
@@ -187,6 +196,7 @@ internal static class KeyboardExpansionProfiles
             (0x1532,0x025C) => "Razer",
             (0x1A2C,0x8FFF) => "Langtu",
             (0x24AE,0x1924) => "RapooEvent",
+            (0x24AE,0x1907) when Named(product, RapooV700Product) => RapooV700Family,
             (0x3554,0xFA09) => "Fa09",
             (0x36B0,0x3002) => "Pmo",
             (0x372E,0x106C) => "Ipi",
@@ -216,6 +226,7 @@ internal static class KeyboardExpansionProfiles
         "Razer" => KeyboardExpansionRazer.Read(wire),
         "Langtu" => KeyboardExpansionLangtu.Read(wire),
         "RapooEvent" => KeyboardExpansionNotifications.Read(wire,true),
+        RapooV700Family => ReadRapooV700(wire),
         "Fa09" => KeyboardExpansionFa09.Read(wire),
         "Pmo" => KeyboardExpansionPmo.Read(wire),
         "Ipi" => KeyboardExpansionIpi.Read(wire),

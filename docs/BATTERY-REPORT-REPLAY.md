@@ -30,6 +30,38 @@ ZIP 保存在用户所选位置。实例编号仅在报告内有效。报告保�
 
 ## 离线重放
 
+IO Aurora 的 `3554:FB08` 和 `3554:FB09` 回放分别校验产品名、专用 HID 集合、同一设备上的两次 `08 04` 查询及 800 毫秒应答期限。导出保留响应头、百分比、电源状态和脱敏后的校验和。当前使用实时 Input，应答来自 Feature 的固件需要另行验证其读数是否随本次查询更新。[实机记录](https://github.com/HeyOkay/HaloBattery/issues/493) · [公开协议](https://github.com/HeyOkay/HaloBattery/blob/main/providers/io_aurora.py)
+
+Logitech ASTRO A50 X 的 `046D:0B0B` 沿用 `06` 电量命令。回放需要 A50 X 对应的物理基座、HID 描述符及该型号的两个查询阶段，避免将另一款基座的报告复算成 A50 X。[实机接口记录](https://github.com/ferloom/Wireless-Device-Battery-Monitor/issues/105) · [协议实现](https://github.com/symNistaken/TaskbarVitals/blob/main/src/drivers/astro.cpp#L1116-L1184)
+
+Logitech ASTRO A50 Gen 5 的 `046D:0B1C` 报告保留同一基座的 MI_08 `FF32:0074` 描述符与两次 `02 0C 03 00 06 0C` 电量查询。回放验证请求、响应长度及 1 秒期限，取第二份回复中的百分比与在座/充电标志。导出遮蔽其他响应字段。[协议字段](https://github.com/Sapd/HeadsetControl/blob/master/lib/devices/logitech_astro_a50.hpp) · [公开硬件验证](https://github.com/ferloom/Wireless-Device-Battery-Monitor/pull/174)
+
+MSI VERSA 300 ELITE WIRELESS 的 `0DB0:9E22` 使用同样的 `0F 20` 查询，单独核对 MI_01 `FF0D:00B0` 集合。回放从第二份应答复算 1–100% 的电量。未实测的充电位在导出时归零。[公开协议](https://github.com/maoleng/Wireless-Device-Battery-Monitor/blob/main/src/drivers/msi.cpp#L511-L539)
+
+HyperX Pulsefire Saga Pro 的 `03F0:06BF` 诊断保留同一接收器上的两次 `50 02` 请求及 `51 02` 应答。脱敏应答保留命令、百分比与充电状态，温度、电压和其他字段归零。回放要求唯一有效的 HID 集合以及完整的两轮记录。[Windows 实机验证](https://github.com/ferloom/Wireless-Device-Battery-Monitor/pull/553)
+
+北通鲲鹏70 的 `20BC:5130` 诊断保留同一接收器的 MI_01/COL_01 报告布局、两次 `02 15` 查询和 800 毫秒内的应答。导出只保留报文头和真实百分比字段，回放从第二份有效应答复算百分比。零值和充电位需要更多实机样本。[Windows 实机记录](https://github.com/ferloom/Wireless-Device-Battery-Monitor/issues/212)
+
+MSI CLUTCH GM31 LIGHTWEIGHT WIRELESS 的 `0DB0:0D3C` 回放核对同一接收器上的两次 `0F 20` 请求及各自 1 秒内的应答。导出只保留应答帧头和电池状态字节。接收器的 HID 产品字符串可能是序列号，报告以机型接收器名称代替。[公开协议与实机样本](https://github.com/maoleng/Wireless-Device-Battery-Monitor/blob/main/src/drivers/msi.cpp#L448-L473)
+
+FNATIC BOLT 的 `2F0E:0203` 回放核对同一接收器的 MI_01 `00FF:0001` 无编号双向报告、两次 `00 0C` 电量请求及 1.2 秒内的对应应答。导出保留响应命令和百分比，其他字节归零。回放取第二份 1–100% 的有效百分比，充电状态留空。[公开协议证据](https://github.com/ferloom/Wireless-Device-Battery-Monitor/pull/48/files)
+
+Sony INZONE H9 II 的 `054C:0FA8` 报告保留同一接收器上两次只读 Power Status 请求及对应回复。回放核对唯一的 MI_05 集合、双向 Report `02`、请求字节、回复校验和、事务序号与 1.5 秒单次期限，从第二份有效回复复算百分比。充电字段及帧尾填充在导出前归零，并重算校验和。空接收器、休眠或仅有一次回复时，回放电量留空。[公开 Windows 报文](https://github.com/ferloom/Wireless-Device-Battery-Monitor/issues/797) · [命令与字段](https://github.com/marcinjakubowski/zoneout/blob/49ebedb178f10c84c7e42e0e946c0ac971d08376/SPECS.md#request-3-power-status)
+
+雷柏 VT3SE 的报告保留同一接收器的两个接口、两次电量请求及配对的脱敏应答。回放核对接口与报告编号、请求字节、应答顺序、时间窗以及百分比范围，从第二份应答复算电量。充电状态留空。协议依据见 [设备贡献者的 Windows 实机记录](https://github.com/ferloom/Wireless-Device-Battery-Monitor/pull/804)。
+
+雷柏 V700DIY-75 的报告保留监听起始时间，以及同一接收器的 `BD 01` 帧头、电源状态和电量，其他字节归零。回放在 5.5 秒监听窗内复算百分比和充电状态。
+
+雷柏 VT3S V2 的报告保留 3.5 秒内收到的 Input `07`，仅导出鼠标 PID、连接方式、在线位、状态值和电量所需字段。回放先核对物理接收器和 HID 接口，再复算百分比。充电状态留空。[报文布局](https://github.com/pedro3z0/rapoo-software-linux/blob/main/docs/PROTOCOL.md#live-status-report-input-report-id-7-experimental)
+
+雷柏 VT9 PRO 的 1K 接收器 `24AE:185A` 报告保留监听时间、帧头 `BB B0` 和末字节百分比。回放核对同一物理接收器的唯一匹配集合、Input `BB` 描述符及 3.5 秒监听窗，再复算电量。型号来自已核对的 GameDev 映射，充电状态留空。[型号与报文证据](RAPOO-VT9-PRO-1K.md)
+
+ATK CompX 8K `373B:111A` 回放要求同一物理接收器及其唯一的 MI_01 电量接口，以及 `03 → 10 → 04 → 10 → 03` 的完整请求与响应。报告保留在线位、CID/MID、百分比和充电位，并重算脱敏响应的校验和。运行时会对比回包提供的无线标识，导出时将其清除。只插接收器或身份读取失败时，接口和失败原因仍可在诊断中查看。[公开电量实机报文](https://github.com/ferloom/Wireless-Device-Battery-Monitor/issues/1040) · [ATK HUB 设备与命令清单](https://bpcdn.atkgear.com/hub-v3/production/3.2.29/static/filter-BRWy5Cag.js)
+
+Dark Project ME5 Pro 的 `3554:F5BC` 沿用上述事务结构，并独立核对接收器和 `6B:02` 配对身份。脱敏回放保留在线位、型号代码和百分比，电压、充电字段及无线标识清除。公开 Windows 报文用于验证 `03/04`，完整 `10` 应答使用按公开型号与布局构造的离线夹具。[Windows 实机报文](https://github.com/ferloom/Wireless-Device-Battery-Monitor/pull/703/files) · [CompX 布局和实测型号](https://github.com/a-simeshin/compx-pair/blob/master/docs/protocol.md)
+
+Attack Shark R11 Ultra 的 `3554:FB44` 以实机验证过的 `01` 握手替代 CompX `10` 身份请求。回放比对两次 `7C:03` 无线身份及在线状态。报告保留有效百分比字段和必要的布局位，其余握手数据、电压及充电字段归零并重算校验和。[实机协议](https://github.com/imAmachine/attackshark-linux-driver/blob/master/docs/PROTOCOL.md) · [Windows 帧结构](https://github.com/pixelinterest/AS-R11Ultra-Battery-Tray/blob/master/protocol.md)
+
 [SCYROX 旧代 8K 接收器](SCYROX-V6-V8-LEGACY.md) 新报告支持完整在线/电量事务回放。地址遮蔽后生成的副本标为 `captured-redacted`；可复核导出字段，不代表能独立复核原始地址及原始校验。
 
 迈从新反馈版本进一步支持 V9 Pro 精确布局的两次官方固定电量查询回放，并为 MchoseBy 校验包长及尾字节、解析充电状态。旧版被动 V9 报告没有输入时继续保持 unavailable，不由新实现反推成功。

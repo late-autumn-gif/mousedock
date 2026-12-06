@@ -224,8 +224,8 @@ public sealed class ReferenceBatteryIcon : FrameworkElement
     private string RowDeviceName(int slot, DeviceKind kind)
     {
         var device = _models != null && slot < _models.Count ? _models[slot] : null;
-        return !string.IsNullOrWhiteSpace(device?.Name)
-            ? device.Name.Trim()
+        return !string.IsNullOrWhiteSpace(device?.DisplayName)
+            ? device.DisplayName.Trim()
             : DeviceInfo.LabelForKind(kind);
     }
 

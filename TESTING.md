@@ -1,5 +1,62 @@
 # 测试
 
+## 1.3.0 整合测试（2026-12-06）
+
+在 Windows Build 26300.9974 和 .NET SDK 10.0.404 上验证。以 v1.2.9 为基线，合并 GitHub PR #62、#63 及本地设备适配分支。
+
+- `dotnet build MouseDock.sln -c Release` 通过，0 警告、0 错误。
+- `dotnet run --project tests/MouseDock.ProtocolTests -c Release` 通过 40,497 条离线协议及集成断言。测试项目仍有既有编译告警。
+- 同一协议测试程序运行 `--verify-feedback-report`，通过 43 项报告结构、作用域与隐私检查。
+- `dotnet run --project tests/MouseDock.Checks -c Release` 通过 218/218 项，0 跳过。覆盖更新公告、设备改名、DPI、设置、数据源及任务栏。
+- `dotnet publish` 成功生成 win-x64 自包含单文件，PE 文件版本为 1.3.0.0。新增协议的真实读数、充电进出、休眠唤醒和 DPI 写入仍待目标设备验证。
+
+
+2026-12-05 IO Aurora 双通道。Release 构建 0 警告、0 错误。40,183 条离线协议与集成断言通过，新增 15 条，覆盖产品串与通道交叉拒绝、跨实例隔离、充电/满充/未知状态、边界电量、查询回显、校验、超时、安全模式和脱敏回放。反馈报告 43 项通过。全量桌面检查通过 211/218。单项复跑时，耳机卡片加载与音频切换、任务栏玻璃层检查通过，五项菜单/设置指针与任务栏透明合成检查仍未通过。Release 安全模式扫描退出码 0，生成 HID 和蓝牙报告。本机未枚举到 IO Aurora 和两款 ASTRO 目标设备，实际收发和休眠唤醒仍待实机核对。IO Aurora 的 Feature 快照需另行验证查询与响应对应关系。[IO Aurora 公开硬件记录](https://github.com/HeyOkay/HaloBattery/issues/493)
+
+2026-12-05 Logitech ASTRO A50 X USB 基座。Release 构建 0 警告、0 错误。40,168 条离线协议与集成断言通过，新增 11 条，覆盖两个 ASTRO 型号和基座实例的隔离、禁用查询、零值、充电、界面型号和回放交叉拒绝。反馈报告 43 项通过。桌面首跑 214/218，复跑 217/218，其中任务栏透明合成检查未通过，单项复跑仍读到 0 个绘制像素。本机未枚举到 `046D:0B0B`，实际收发、充电切换、休眠唤醒与重插待实机核对。[A50 X 接口清单](https://github.com/ferloom/Wireless-Device-Battery-Monitor/issues/105) · [公开协议实现](https://github.com/symNistaken/TaskbarVitals/blob/main/src/drivers/astro.cpp#L1116-L1184)
+
+2026-12-05 Logitech ASTRO A50 Gen 5 USB 基座。Release 构建 0 警告、0 错误。40,157 条离线协议与集成断言通过，新增 19 条，覆盖两种响应句柄、在座/充电标志、未在座时的零值、回显、跨基座隔离、超时、安全模式和脱敏回放。响应按公开的实机字段构造。反馈报告 43 项通过，桌面回归 218/218、0 跳过。本机未枚举到 `046D:0B1C`，实际收发、休眠唤醒、重插和充电切换待 MouseDock 实机核对。[公开硬件验证](https://github.com/ferloom/Wireless-Device-Battery-Monitor/pull/174)
+
+2026-12-05 MSI VERSA 300 ELITE WIRELESS 2.4G 接收器。Release 构建 0 警告、0 错误。协议/集成测试通过 40,138 条离线断言，新增 13 条，覆盖 VERSA 的专用描述符、GM31 与 VERSA 的交叉隔离、电量范围、未知充电位遮蔽、超时、安全模式及脱敏回放。原 GM31 读数和报告兼容回归通过。反馈报告 43 项通过，桌面回归 218/218 通过、0 跳过。最终 Release 版独立安全模式扫描退出码 0，生成 HID 与蓝牙报告。本机未枚举到本批六款目标接收器，MouseDock 实际收发、休眠唤醒与重插仍待实机。VERSA 的充电状态留待实机核验。[公开 MSI 协议](https://github.com/maoleng/Wireless-Device-Battery-Monitor/blob/main/src/drivers/msi.cpp#L448-L539)
+
+2026-12-05 HyperX Pulsefire Saga Pro 2.4G 接收器。Release 构建 0 警告、0 错误。协议及集成测试通过 40,125 条离线断言，新增 22 条，覆盖按公开 7% 充电实测构造的应答、满充与状态未知、报告编号、命令边界、实例隔离、超时、安全模式及脱敏回放。反馈报告 43 项通过。桌面回归 218/218 通过、0 跳过。协议套件和反馈测试在共享 XAML 文件的构建占用消失后顺序重跑通过。本机未枚举到 `03F0:06BF`，真实收发、休眠唤醒和重插仍待 MouseDock 实机核对。[Windows 实机记录](https://github.com/ferloom/Wireless-Device-Battery-Monitor/pull/553)
+
+2026-12-05 北通鲲鹏70 2.4G 接收器。Release 构建 0 警告、0 错误。协议与集成测试通过 40,103 条离线断言，新增 24 条，涵盖公开的 90%、95% 实机字段、回显、相邻机型、实例隔离、超时、安全模式、Windows 手柄枚举去重和脱敏回放。FNATIC、MSI 的固定请求回放也运行全量回归。反馈报告 43 项通过。桌面初跑 217/218，选择动画时序检查未通过。同一构建复跑 218/218、0 跳过。独立安全模式的 `MouseDock.exe --detect` 退出码 0，本机未枚举到本批四款目标接收器。真实收发、休眠唤醒、重插和充电待 MouseDock 实机核对。[公开 Windows 实机记录](https://github.com/ferloom/Wireless-Device-Battery-Monitor/issues/212)
+
+2026-12-05 MSI CLUTCH GM31 LIGHTWEIGHT WIRELESS 2.4G 接收器。Release 构建 0 警告、0 错误。全量协议/集成测试通过 40,079 条离线断言，新增 22 条，涵盖公开的 86% 响应、充电位、睡眠零值、回显、两次查询超时、物理实例隔离、安全模式、产品字符串脱敏和报告回放。反馈报告 43 项通过，桌面回归 218/218 通过、0 跳过。本机未枚举到 `0DB0:0D3C`，充电切换、休眠唤醒、拔插与真实收发待 MouseDock 实机核对。[公开实机记录](https://github.com/maoleng/Wireless-Device-Battery-Monitor/blob/main/src/drivers/msi.cpp#L448-L473)
+
+2026-12-05 Attack Shark R11 Ultra 2.4G 8K 接收器。Release 构建 0 警告、0 错误。协议/集成测试通过 40,057 条离线断言，新增 17 条，覆盖 `7C:03` 身份和无线模式、错误型号和有线身份、两种电量布局、边界值、超时、安全模式及脱敏回放。握手请求来自公开实测实现，响应按实测字段构造。反馈报告 43 项通过。桌面回归首次 217/218，同一构建复跑 218/218、0 跳过。本机未枚举到 `3554:FB44`，MouseDock 实际收发、休眠唤醒、重插与充电待实机核对。[公开身份证据](https://github.com/imAmachine/attackshark-linux-driver/blob/master/docs/PROTOCOL.md) · [Windows 电量布局](https://github.com/pixelinterest/AS-R11Ultra-Battery-Tray/blob/master/protocol.md)
+
+2026-12-05 FNATIC BOLT 2.4G 接收器。Windows 11 Build 26300、.NET SDK 10.0.404。Release 构建 0 警告、0 错误。全量协议/集成测试通过 40,040 条离线断言，新增 32 条，覆盖上游记录的 44%、63%、65%、100% 字段，回显与不支持的 0%、描述符与实例隔离、两次查询与超时、安全模式及脱敏回放。测试项目原有警告仍存在。反馈报告 43 项通过，桌面回归 218/218 通过、0 跳过。本机未枚举到 `2F0E:0203`，休眠、唤醒、接收器重插和充电待 MouseDock 实机验证。[公开抓包与测试记录](https://github.com/ferloom/Wireless-Device-Battery-Monitor/pull/48/files)
+
+2026-12-04 Sony INZONE H9 II 2.4G 接收器。Windows 11 Build 26300、.NET SDK 10.0.404。运行 `dotnet build MouseDock.sln -c Release`，0 警告、0 错误。`dotnet run --project tests/MouseDock.ProtocolTests -c Release` 通过 40,008 条离线协议与集成断言，增加 35 条，测试项目原有警告仍存在。新增覆盖公开 Windows 的 36% 双回复、错误事务序号、通知帧、校验和、0% 和 100% 边界、离线字段、两次查询中途超时、双接收器隔离、安全模式及脱敏回放。
+
+`dotnet run --no-build --project tests/MouseDock.ProtocolTests -c Release -- --verify-feedback-report` 通过 43 项报告格式和隐私检查。`dotnet run --project tests/MouseDock.Checks -c Release` 通过 218/218 项桌面回归，0 跳过。Release 版 `MouseDock.exe --detect` 在独立安全模式配置中生成 HID 与蓝牙报告，退出码为 0。本机未枚举到 `054C:0FA8`，MouseDock 的实际收发、休眠唤醒、接收器重插与充电状态待实机核对。[公开 Windows 记录](https://github.com/ferloom/Wireless-Device-Battery-Monitor/issues/797)
+
+2026-12-04 Dark Project ME5 Pro 8K 接收器。Windows 11 Build 26300、.NET SDK 10.0.404。运行 `dotnet build MouseDock.sln -c Release`，0 警告、0 错误。`dotnet run --project tests/MouseDock.ProtocolTests -c Release` 通过 39,973 条离线协议与集成断言，增加 20 条。复用 ATK CompX 的只读事务并运行原有 ATK 检查。新用例覆盖公开在线、离线和 30% 报文，模拟 `6B:02` 身份复核、相邻型号和不同接收器隔离、无线标识切换、描述符歧义、超时、边界值、安全模式和脱敏回放。`--verify-feedback-report` 43 项通过，`dotnet run --project tests/MouseDock.Checks -c Release` 218/218 项通过、0 跳过。
+
+Release 版 `MouseDock.exe --detect` 在独立安全模式配置中生成 HID 与蓝牙报告。本机未枚举到 `3554:F5BC`。完整身份应答和充电、休眠唤醒待 MouseDock 实机确认。本轮只覆盖 8K 无线接收器。[Windows 公开报文](https://github.com/ferloom/Wireless-Device-Battery-Monitor/pull/703/files) · [配对身份记录](https://github.com/a-simeshin/compx-pair/blob/master/docs/protocol.md#verified-on-hardware)
+
+2026-12-04 雷柏 VT9 PRO 1K 接收器。Windows 11 Build 26300、.NET SDK 10.0.404。运行 `dotnet build MouseDock.sln -c Release`，0 警告、0 错误。`dotnet run --project tests/MouseDock.ProtocolTests -c Release` 通过 39,953 条离线协议与集成断言。本轮新增 32 条，覆盖 21%、37%、100% 实机报文，错型号、错接口、双接收器隔离、超时、边界值、安全模式、无首帧时不生成设备及脱敏回放。`--verify-feedback-report` 43 项通过。
+
+`dotnet run --project tests/MouseDock.Checks -c Release -- --filter "Device quick actions rescan"` 通过，验证缺席时旧读数标过期、恢复上报后清除过期状态，以及静默超过消抖期限时移除。全量 WPF 复测通过 218/218、0 跳过。Release 版 `MouseDock.exe --detect` 在独立安全模式配置中生成 HID 与蓝牙报告。本机未枚举到 `24AE:185A`。型号映射取自 GameDev 文件静态反汇编，MouseDock 的在线唤醒、描述符与厂商软件共存待实机核对。见[型号与报文证据](docs/RAPOO-VT9-PRO-1K.md)。
+
+2026-12-04 ATK CompX 8K 接收器与设备自定义名称。Windows 11 Build 26300、.NET SDK 10.0.404。运行 `dotnet build MouseDock.sln -c Release`，0 警告、0 错误。运行 `dotnet run --project tests/MouseDock.ProtocolTests -c Release`，39,921 条离线协议与集成断言通过。覆盖公开的 30% 放电、50% 充电报文，及使用模拟响应检查配对身份、切换与休眠、描述符、物理实例、安全模式、超时、0% 与 100%、接收器误识别和脱敏回放。`--verify-feedback-report` 43 项通过。
+
+运行 `dotnet run --project tests/MouseDock.Checks -c Release`，初次有一项桌宠眨眼时序检查失败。桌宠专项重跑通过，全量复跑 218/218、0 跳过。以两个同型号模拟设备打开「我的设备」，点击各自的「自定义名称」按钮，检查即时刷新、保存后重新加载、恢复、关闭放弃修改、写入失败回滚及各自名称隔离。以桌面 150% 缩放实绘核对设备页与深浅两种改名窗口。
+
+Release 版 `MouseDock.exe --detect` 在隔离配置的安全模式下成功生成 HID 与蓝牙探测报告。本机未枚举到 `373B:111A`。ATK HUB 的 CID/MID 身份请求已用于实现，仍需用目标接收器核对完整在线、唤醒和配对事务。
+
+2026-12-04 雷柏 VT3S V2 2.4G。Windows 11 Build 26300、.NET SDK 10.0.404。运行 `dotnet build MouseDock.sln -c Release`，0 警告、0 错误。运行 `dotnet run --project tests/MouseDock.ProtocolTests -c Release`，39,877 条离线协议与集成断言通过，增加 28 条。覆盖公开实机的 80% 与 10% 报文字段、相邻型号与有线帧拒绝、物理实例隔离、3.5 秒监听超时、安全模式和脱敏回放。`--verify-feedback-report` 43 项通过。本机未枚举到 `24AE:1464`，待目标硬件核对休眠与唤醒，有线模式和充电状态等待实机证据。
+
+同轮运行 `dotnet run --project tests/MouseDock.Checks -c Release`，217/217 项通过、0 跳过。Release 版 `MouseDock.exe --detect` 在隔离配置下成功生成识别报告。
+
+2026-12-04 雷柏 V700DIY-75 2.4G。Windows 11 Build 26300、.NET SDK 10.0.404。运行 `dotnet build MouseDock.sln -c Release`，0 警告、0 错误。运行 `dotnet run --project tests/MouseDock.ProtocolTests -c Release`，39,849 条离线协议与集成断言通过，较 VT3SE 基线增加 34 条。覆盖公开的 70% 未充电与 72% 充电帧、描述符与物理实例匹配、5 秒广播间隔、5.5 秒超时、安全模式和脱敏回放。`--verify-feedback-report` 43 项通过。公开样本中曾出现报文 70%、键盘屏幕 69% 的差异，MouseDock 使用报文值。当前本机没有枚举到 `24AE:1907`，待目标键盘核对显示、充电、休眠与唤醒。
+
+同轮执行 `dotnet run --project tests/MouseDock.Checks -c Release`，首轮 214/217。两项托盘悬停、一项滑块拖动分别用 `--filter` 重跑均通过，完整复跑 217/217、0 跳过。Release 构建的 `MouseDock.exe --detect` 在隔离配置下成功生成识别报告。
+
+2026-12-04 雷柏 VT3SE 2.4G。Windows 11 Build 26300、.NET SDK 10.0.404。运行 `dotnet build MouseDock.sln -c Release`，0 警告、0 错误。运行 `dotnet run --project tests/MouseDock.ProtocolTests -c Release`，39,815 条离线协议与集成断言通过，较基线增加 36 条。覆盖公开的 97% 样本、0% 和 100% 边界、同型号多接收器隔离、安全模式、第二次查询超时及脱敏回放。该测试工程仍有基线警告。`--verify-feedback-report` 43 项通过，`dotnet run --project tests/MouseDock.Checks -c Release` 217/217 项通过。本机枚举不到 `24AE:189F`，待目标硬件核对电量、休眠与唤醒。
+
 2026-12-03 MouseDock 1.2.9 壁纸可读性修正。217 项 WPF 检查通过。明暗主题使用混合黑白和彩色背景实绘，逐项确认文字描边与选中滑块反差，并将标题、设备行和底栏的空白取样与同一壁纸单独绘制的像素比较。GlyphOutlineEffect.hlsl 由 Windows SDK fxc /T ps_2_0 /E main 编译为内置资源。
 
 2026-12-03 MouseDock 1.2.9 音频快速切换。通过只读调用实际系统，旧流程枚举一次播放约 0.80–0.86 秒、枚举一次录音约 0.53–0.54 秒，六次默认角色查询约 6–15 毫秒。新版的 WPF 点击测试连续切换两次，端点清单只在加载时读取一次，保留提交失败回滚。单 EXE ZIP 实机解压启动，预加载并显示 Air Plus Pro3。全量 WPF 复测 217/217 通过。本机 Core Audio 实际监听注册和注销通过。实际出声延迟未测量。

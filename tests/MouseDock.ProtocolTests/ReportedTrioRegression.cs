@@ -61,6 +61,18 @@ internal static class ReportedTrioRegression
         Check(RapooVt3MaxProtocol.Read(new(passive, 19, 19, trace: trace)).Level == 45 && passive.Writes == 0, "VT3 two fresh passive notifications");
         Check(trace.Snapshot().Where(s => s.Stage == "expansion-input").Select(s => Convert.FromHexString(s.Hex!))
             .All(b => b[2] == 0 && b[13] == 0), "VT3 diagnostic omits DPI and config fields");
+        var dpiReport = Rapoo(43);
+        dpiReport[3] = 0x40; dpiReport[4] = 6; dpiReport[5] = 0x60; dpiReport[6] = 9;
+        dpiReport[13] = 0x17; dpiReport[14] = 0x46;
+        passive = new Link(Rapoo(42), dpiReport);
+        Check(RapooVt3MaxProtocol.Read(new(passive, 19, 19)) is
+            { DpiValue: 1600, Dpi: { CurrentY: 2400, Writable: false } } && passive.Writes == 0,
+            "VT3 MAX uses the fresh paired DPI notification");
+        Check(RapooVt3MaxProtocol.ReadWithSnapshot(new(new Link(), 19, 19),
+            () => dpiReport).DpiValue == -1, "input snapshot fallback does not expose potentially stale DPI");
+        dpiReport[5] = 0; dpiReport[6] = 0;
+        Check(RapooVt3MaxProtocol.Read(new(new Link(Rapoo(42), dpiReport), 19, 19)) is { Level: 43, DpiValue: -1 },
+            "undefined Y does not invalidate the valid battery frame");
         var single = new Link(Rapoo(80)); Check(Reject(() => RapooVt3MaxProtocol.Read(new(single, 19, 19))) && single.Now <= 3100, "single report times out bounded");
         var empty = new Link(); Check(Reject(() => RapooVt3MaxProtocol.Read(new(empty, 19, 19))) && empty.Writes == 0, "no notifications is unknown");
         var flood = new Link() { Flood = true }; Check(Reject(() => RapooVt3MaxProtocol.Read(new(flood, 19, 19))) && flood.Writes == 0, "undrainable old queue no writes");

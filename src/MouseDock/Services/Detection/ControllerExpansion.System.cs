@@ -94,7 +94,7 @@ internal static class ControllerExpansionSystem
         foreach (var c in RawGameController.RawGameControllers.Take(16).ToArray())
         {
             if (Gamepad.FromGameController(c) == null || string.IsNullOrEmpty(c.NonRoamableId)) continue;
-            if (VendorProtocol.ExtraControllerFamily(c.HardwareVendorId, c.HardwareProductId, null) != null) continue;
+            if (HasVendorRoute(c.HardwareVendorId, c.HardwareProductId)) continue;
             if (bindings.Resolve(c.NonRoamableId, c.HardwareVendorId, c.HardwareProductId) == null) continue;
             if (!InScope(c.NonRoamableId,c.HardwareVendorId,c.HardwareProductId,bindings,scope)) continue;
             var status = "Unknown";
@@ -132,8 +132,7 @@ internal static class ControllerExpansionSystem
         {
             if (group.Count() != 1) continue;
             var s = group.Single();
-            string family = VendorProtocol.ExtraControllerFamily(s.Vid, s.Pid, null);
-            if (family != null) continue;
+            if (HasVendorRoute(s.Vid, s.Pid)) continue;
             int level = -1;
             bool coarse = false;
             bool known = s.Status is "Charging" or "Discharging" or "Idle" &&
@@ -174,6 +173,9 @@ internal static class ControllerExpansionSystem
         }
         return result;
     }
+    private static bool HasVendorRoute(ushort vid, ushort pid) =>
+        BeitongKp70Protocol.IsReceiver(vid, pid) || VendorProtocol.ExtraControllerFamily(vid, pid, null) != null;
+
     internal static string StableId(string identity) =>
         "system-controller-" + Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(identity)))[..24].ToLowerInvariant();
 

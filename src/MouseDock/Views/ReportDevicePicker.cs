@@ -102,7 +102,7 @@ namespace MouseDock.Views
                 var target = new Target
                 {
                     Device = device,
-                    Title = device.Name,
+                    Title = device.DisplayName,
                     Subtitle = $"{device.KindLabel} · {device.Transport} · {(device.Level < 0 ? "电量未知" : device.LevelText)}",
                     Detail = $"{device.Detail} · {device.Id}"
                 };

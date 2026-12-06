@@ -6,7 +6,7 @@ namespace MouseDock.Services.Detection;
 internal static partial class VendorProtocol
 {
     /// <summary>
-    /// VGN 蜻蜓 F1 MOBA（3554:F503）的电量与 DPI。集合必须是唯一的 FF02/0002 17/17，
+    /// VGN 蜻蜓 F1 系列（3554:F503）的电量与 DPI。集合必须是唯一的 FF02/0002 17/17，
     /// 否则不发送任何帧。
     /// </summary>
     internal static ReferenceBatteryProtocol.Reading ReadVgnF1(string path, bool readDpi = false, MouseDpiChange change = null)

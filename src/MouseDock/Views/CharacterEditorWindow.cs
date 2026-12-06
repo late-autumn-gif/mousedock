@@ -65,7 +65,7 @@ public sealed class CharacterEditorWindow : Window
             Background = new SolidColorBrush(theme.Surface), CornerRadius = new CornerRadius(8) });
         _deviceChoices = new ComboBox
         {
-            Name = "CharacterDeviceChoices", ItemsSource = devices, DisplayMemberPath = nameof(DeviceInfo.Name),
+            Name = "CharacterDeviceChoices", ItemsSource = devices, DisplayMemberPath = nameof(DeviceInfo.DisplayName),
             Margin = new Thickness(0, 12, 0, 0), ToolTip = "设备", SelectedIndex = devices?.Count > 0 ? 0 : -1
         };
         panel.Children.Add(_deviceChoices);

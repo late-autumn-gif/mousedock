@@ -44,7 +44,7 @@ internal static class VgnF1Dpi
     }
 
     internal static MouseDpiState ReadOrChange(MouseDpiChange change, string identity,
-        Func<byte[], byte[]> exchange, Func<bool> stillPaired)
+        Func<byte[], byte[]> exchange, Func<bool> stillPaired, int maximum = 52000)
     {
         byte[] Read(byte command, byte address = 0, byte length = 0)
         {
@@ -63,6 +63,7 @@ internal static class VgnF1Dpi
             var x = new int[count];
             var raw = new byte[count * 4];
             bool separate = false;
+            int currentY = 0;
             for (int slot = 0; slot < count; slot += 2)
             {
                 byte length = (byte)(slot + 1 < count ? 8 : 4);
@@ -76,7 +77,8 @@ internal static class VgnF1Dpi
                     int axes = record[2];
                     x[slot + i] = Decode(record[0], axes & 15);
                     int y = Decode(record[1], axes >> 4);
-                    if (x[slot + i] > 52000 || y > 52000) return null;
+                    if (x[slot + i] > maximum || y > maximum) return null;
+                    if (slot + i == index) currentY = y;
                     separate |= x[slot + i] != y;
                 }
             }
@@ -85,7 +87,7 @@ internal static class VgnF1Dpi
             if (confirmedSettings == null || confirmedProfile == null || confirmedProfile[6] != profile[6] ||
                 !settings.AsSpan(6, 4).SequenceEqual(confirmedSettings.AsSpan(6, 4))) return null;
             return new(new(profile[6], index, count, separate, x, MouseDpiProtocol.VgnF1Moba,
-                identity, Writable: !separate), raw);
+                identity, Writable: !separate, CurrentY: currentY), raw);
         }
 
         var before = ReadTable();
@@ -96,6 +98,7 @@ internal static class VgnF1Dpi
             !change.Expected.Values.SequenceEqual(before.State.Values) || change.Index < 0 || change.Index >= before.State.Count)
             return null;
         if (change.Index == before.State.Index) return before.State;
+        if (change.Expected.Index != before.State.Index) return null;
         exchange(Request(WriteSetting, CurrentStage, 2, (byte)change.Index));
         var after = ReadTable();
         return after != null && after.State.Index == change.Index && after.State.Profile == before.State.Profile &&

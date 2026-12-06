@@ -88,6 +88,7 @@ internal static class Program
             ("Update notes open and reopen from the adjacent settings button", UpdateNotesChecks.SettingsEntry),
             ("Device quick menu uses compact themed rows and one active mode", QuickMenuChecks.Run),
             ("Device quick actions rescan discovery without overriding preferences", DeviceQuickActionsChecks.Discovery),
+            ("Device display name can be edited, persisted and restored per device", DeviceNameChecks.Run),
             ("Device quick actions choose and draw both battery ring variants", DeviceQuickActionsChecks.Rings),
             ("Dock audio slider shows playback and switches available audio endpoints", DeviceQuickActionsChecks.DockAudioButtons),
             ("Device quick actions list audio endpoints and verify default routing", DeviceQuickActionsChecks.Audio),

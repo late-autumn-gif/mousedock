@@ -64,7 +64,16 @@ public sealed class DpiService
         return pair.Length==2&&pair[0].Length==4&&pair[1].Length==4&&
             ushort.TryParse(pair[0],NumberStyles.HexNumber,CultureInfo.InvariantCulture,out vid)&&
             ushort.TryParse(pair[1],NumberStyles.HexNumber,CultureInfo.InvariantCulture,out pid) &&
-            (!VendorProtocol.IsVkM3Receiver(vid,pid) || IsLiveVkM3Lite(device));
+            MatchesLiveModel(device,vid,pid);
+    }
+    private static bool MatchesLiveModel(DeviceInfo device,ushort vid,ushort pid)
+    {
+        if (VendorProtocol.IsVkM3Receiver(vid,pid)) return IsLiveVkM3Lite(device);
+        if (vid == 0x046D && pid == 0xC53F) return !device.IsStale && OriginalGpwProtocol.IsG304DpiName(device.Name);
+        if (vid == 0x046D && pid == 0xC547)
+            return device.PeripheralConfirmed && !device.IsStale && OriginalGpwProtocol.IsG304XDpiName(device.ConfirmedModel);
+        return vid != 0x089D || pid != 0x062F || device.PeripheralConfirmed && !device.IsStale &&
+            device.ConfirmedModel == AulaSc580Dpi.Model;
     }
     private static bool IsLiveVkM3Lite(DeviceInfo device) => device.PeripheralConfirmed && !device.IsStale &&
         device.ConfirmedModel == VendorProtocol.VkM3LiteName;
@@ -74,8 +83,10 @@ public sealed class DpiService
         !VendorProtocol.IsMchoseA7V2Wired(vid,pid)&&
         device.Dpi is >=50 and <=32000&&FreshScan(device.DpiCapturedAt)&&
         (VendorProtocol.IsMchoseA7V2(vid,pid)||VendorProtocol.IsMchoseG7(vid,pid,device.RawName));
+    private static bool ReadOnlyRapoo(DeviceInfo device) => device.Dpi > 0 && FreshScan(device.DpiCapturedAt) &&
+        !device.IsStale && device.DpiSettings is { Protocol: MouseDpiProtocol.RapooStatus, Writable: false };
     public bool Supports(DeviceInfo device) => Identity(device,out _,out ushort vid,out ushort pid)&&
-        (DpiProfiles.Native(vid,pid)!=null||ReadOnlyMchose(device,vid,pid));
+        (DpiProfiles.Native(vid,pid)!=null||ReadOnlyMchose(device,vid,pid)||ReadOnlyRapoo(device));
     public void Invalidate(string instanceId)
     {
         instanceId??="";
@@ -85,11 +96,15 @@ public sealed class DpiService
     public Task<DpiSnapshot> ReadAsync(DeviceInfo device,CancellationToken cancellationToken=default)
     {
         if(!Identity(device,out string instance,out ushort vid,out ushort pid)||
-            DpiProfiles.Native(vid,pid)==null&&!ReadOnlyMchose(device,vid,pid))
+            DpiProfiles.Native(vid,pid)==null&&!ReadOnlyMchose(device,vid,pid)&&!ReadOnlyRapoo(device))
             throw new InvalidOperationException("此设备或连接方式尚未适配 DPI");
         if(DpiProfiles.Native(vid,pid)==null)return Run(device,instance,vid,pid,guard=>
         {
             guard();
+            if (ReadOnlyRapoo(device) && device.DpiSettings is { CurrentY: int y } status)
+                return new DpiSnapshot(new(vid,pid,0,0,device.Name,DpiFamily.RapooStatus,WriteApproved:false),
+                    0,[new(status.Values[0],y)],"current-only",1,45000,1,false,
+                    "设备状态通知提供的当前 X/Y DPI",instanceId:instance,connectionKey:"scan-only",capturedAt:device.DpiCapturedAt);
             if(!ReadOnlyMchose(device,vid,pid))throw new InvalidOperationException("最近扫描未提供有效的只读 DPI");
             int value=device.Dpi;var capturedAt=device.DpiCapturedAt;
             if(!FreshScan(capturedAt)||value is <50 or >32000)throw new InvalidOperationException("扫描 DPI 已失效，请等待新的电量扫描");
@@ -127,7 +142,7 @@ public sealed class DpiService
             lock(latest)if(generations.GetValueOrDefault(instance)!=generation)
                 throw new InvalidOperationException("DPI 操作已失效，请重新读取");
             if(safeMode()||!device.Connected||!device.RecognitionEnabled||device.Id!=instance||
-                (VendorProtocol.IsVkM3Receiver(vid,pid) && !IsLiveVkM3Lite(device)) ||
+                !MatchesLiveModel(device,vid,pid) ||
                 preferences()!=prefs||(prefs?.Generation??0)!=policyGeneration||!(prefs?.CanRead(keys)??true))
                 throw new InvalidOperationException("设备连接或识别设置已变化，DPI 操作已停止");
         }

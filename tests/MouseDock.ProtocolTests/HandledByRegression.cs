@@ -91,13 +91,15 @@ internal static class HandledByRegression
             "G7 route falls back to the product name when the model is unknown");
 
         // ZeroRainy：373B:1155 共享接收器，鼠标型
-        var zero = new HidDiscovery.Bucket
+        var zeroReceiver = new HidDiscovery.Bucket
         {
             Vid = 0x373B, Pid = 0x1155, Product = "8K Wireless Receiver",
             Kind = DeviceKind.Mouse, HandledBy = HandledBy.ZeroRainy
-        }.ToDevice();
-        Check(zero != null && zero.Kind == DeviceKind.Mouse,
-            "ZeroRainy route keeps the mouse kind on a shared receiver PID");
+        };
+        Check(zeroReceiver.ToDevice() == null, "ZeroRainy shared 8K receiver alone is not a mouse");
+        zeroReceiver.ZeroRainyModel = "ATK ZERO";
+        Check(zeroReceiver.ToDevice() is { Kind: DeviceKind.Mouse, Name: "ATK ZERO" },
+            "ZeroRainy route keeps a positively identified mouse on a shared 8K receiver");
 
         // GPW 一代：读到型号但外设未确认时，PeripheralConfirmed 必须为 false
         var gpw = new HidDiscovery.Bucket

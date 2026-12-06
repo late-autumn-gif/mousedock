@@ -172,8 +172,8 @@
                             <Border x:Name="Row" CornerRadius="10" Padding="8,10,8,10" BorderThickness="1" BorderBrush="{Binding TrackBrush, RelativeSource={RelativeSource AncestorType=Window}}"
                                     c:DeviceActions.Enabled="True"
                                     Background="Transparent" SnapsToDevicePixels="True"
-                                    ToolTip="{Binding Name}"
-                                    AutomationProperties.Name="{Binding Name}">
+                                    ToolTip="{Binding DisplayName}"
+                                    AutomationProperties.Name="{Binding DisplayName}">
                                 <Grid><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="*" />
@@ -187,7 +187,7 @@
                                                        GlyphBrush="{Binding GlyphBrush, RelativeSource={RelativeSource AncestorType=Window}}" />
                                         <StackPanel VerticalAlignment="Center">
                                             <TextBlock Style="{StaticResource DockReadableText}" Text="{Binding MetaLabel}" FontSize="12" Margin="0,0,0,2" />
-                                            <TextBlock Style="{StaticResource DockReadableText}" Text="{Binding Name}" FontSize="14" FontWeight="Medium"
+                                            <TextBlock Style="{StaticResource DockReadableText}" Text="{Binding DisplayName}" FontSize="14" FontWeight="Medium"
                                                        TextTrimming="CharacterEllipsis" MaxWidth="150" />
                                             <TextBlock Style="{StaticResource DockReadableText}" Text="{Binding StatusText}" FontSize="12" Margin="0,3,0,0"/>
 

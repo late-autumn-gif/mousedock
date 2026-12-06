@@ -448,7 +448,7 @@ namespace MouseDock
         private static WinForms.ContextMenuStrip CreateTrayMenu(DeviceInfo device = null)
         {
             var menu = new WinForms.ContextMenuStrip { Tag = device };
-            var title = new WinForms.ToolStripLabel(device?.Name ?? "MouseDock · " + typeof(App).Assembly.GetName().Version?.ToString(3)) { TextAlign = System.Drawing.ContentAlignment.MiddleLeft };
+            var title = new WinForms.ToolStripLabel(device?.DisplayName ?? "MouseDock · " + typeof(App).Assembly.GetName().Version?.ToString(3)) { TextAlign = System.Drawing.ContentAlignment.MiddleLeft };
             menu.Items.Add(title);
             menu.Items.Add("显示电量窗", null, (_, _) => ShowCurrentSurface());
             menu.Items.Add("收起电量窗", null, (_, _) => HideCurrentSurface());
@@ -468,6 +468,8 @@ namespace MouseDock
             menu.Items.Add("刷新设备", null, (_, _) => RescanDevices());
             menu.Items.Add(new WinForms.ToolStripSeparator());
             menu.Items.Add("管理设备…", null, (_, _) => { ShowSettings(Dock); SettingsView.SelectSection("devices"); });
+            if (device != null) menu.Items.Add("修改名称…", null, (_, _) =>
+                Current.Dispatcher.InvokeAsync(() => ShowDeviceName(device, Battery)));
             AddDpiMenu(menu, device);
             menu.Items.Add("检查更新…", null, (_, _) => CheckUpdatesFromSettings());
             menu.Items.Add("设置…", null, (_, _) => ShowSettings(Dock));
@@ -537,7 +539,7 @@ namespace MouseDock
             Battery.ChargeCompleted += device =>
             {
                 if (_tray == null || !Settings.NotifyChargeCompleted) return;
-                _tray.BalloonTipTitle = $"{device.Name} 已充满";
+                _tray.BalloonTipTitle = $"{device.DisplayName} 已充满";
                 _tray.BalloonTipText = "设备已确认充电完成。";
                 _tray.BalloonTipIcon = WinForms.ToolTipIcon.Info;
                 _tray.ShowBalloonTip(4000);
@@ -592,8 +594,8 @@ namespace MouseDock
                 catch { replacement.Dispose(); throw; }
                 previous?.Dispose();
                 string trayText = level >= 0
-                    ? $"MouseDock · {dev.Name} {level}%" + (charging ? "（充电中）" : "")
-                    : charging ? $"MouseDock · {dev.Name}（充电中，电量未知）" : "MouseDock · 电量，一起看见（双击唤起）";
+                    ? $"MouseDock · {dev.DisplayName} {level}%" + (charging ? "（充电中）" : "")
+                    : charging ? $"MouseDock · {dev.DisplayName}（充电中，电量未知）" : "MouseDock · 电量，一起看见（双击唤起）";
                 _tray.Text = Settings.MultiTray ? "MouseDock · 设置与设备" :
                     trayText.Length <= 63 ? trayText : trayText.Substring(0, 60) + "…";
             }
@@ -1269,7 +1271,7 @@ namespace MouseDock
                     {
                         if (_lowWarned.Add(d.Id) && _tray != null)
                         {
-                            _tray.BalloonTipTitle = $"{d.Name} 电量低";
+                            _tray.BalloonTipTitle = $"{d.DisplayName} 电量低";
                             _tray.BalloonTipText = $"只剩 {d.LevelText}，低于 {threshold}% 提醒线。";
                             _tray.BalloonTipIcon = WinForms.ToolTipIcon.Warning;
                             _tray.ShowBalloonTip(5000);

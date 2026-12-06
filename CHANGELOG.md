@@ -1,11 +1,51 @@
 # MouseDock 更新日志
 
-## 未发布
+## MouseDock 1.3.0（2026-12-06，Windows x64）
+
+### 新功能
+
+- 「设置 → 我的设备」每行新增「自定义名称」按钮，设备右键菜单也可打开改名窗口。窗口跟随 MouseDock 浅色和深色主题。名称按设备实例保存在本机，可恢复为自动识别名称。
 
 ### 设备兼容性
 
-- 新增兰族 LAMZU Paro Aurora 的有线、1K 与 8K 接收器电量及充电状态读取。无线查询前后确认配对型号。离线测试通过，待 Windows 实机验证。
-- 新增 Sprime PM1 2.4G 接收器（`1915:AC1C`）的配对型号校验、电量、充电及充满状态读取。离线测试通过，待 Windows 实机复测。
+- 新增兰族 LAMZU Paro Aurora 的有线、1K 与 8K 接收器电量及充电状态读取（PR #63）。无线查询前后确认配对型号。离线测试通过，待 Windows 实机验证。
+- 新增 Sprime PM1 2.4G 接收器（`1915:AC1C`）的配对型号校验、电量、充电及充满状态读取（PR #62）。离线测试通过，待 Windows 实机复测。
+- 雷蛇 DeathAdder V4 Pro 原装接收器支持读取与修改当前 DPI。Carbon Fiber Edition 的原装接收器可读取当前 DPI 和档位，读取时确认鼠标仍在线。
+- 雷蛇 Viper V4 Pro 的有线和原装接收器支持读取档位表、切档和修改 DPI。保存前重新读取档位表，保存后核对活动档及两轴数值。
+- 雷蛇 Viper Mini 和 Cobra 有线版支持读取与修改当前 DPI，设置后回读 X/Y。
+- 罗技 G304 X／G305 X 的 `046D:C547` 接收器新增当前 X/Y DPI 读取。使用实时无线型号 `40BC` 和 HID++ `0x2202` 核对鼠标，暂为只读。
+- Ninjutso Sora V3 的有线和原装 2.4G 路径可读取当前 DPI 和档位表。接收器路径在读档前后复核在线型号，暂为只读。
+- VGN 蜻蜓 F2 Pro Max 的有线和原装接收器可在 DPI 窗口读取当前档位的 X/Y。查询前后复核实时型号、连接类型和配对地址。
+- VGN 蜻蜓 F1 Pro Max Elden 与 JOJO 纳入 `3554:F503` 的 DPI 读档和切档。独立识别 MID `48` 与 `52`。
+- 雷柏 VT2 RT V2 与 VT2 RT MASTER V2 的 2.4G 路径支持读取当前 X/Y DPI。状态通知须确认鼠标本体 PID 和无线在线，仅显示读数。
+- Keychron M5 8K 有线版的 DPI 窗口可读取当前值。通过同一 USB 控制接口核对在线型号与固件能力，按 Launcher 设备清单的 50–30000 DPI 范围显示共用或独立 X/Y，暂为只读。
+- VGN 蜻蜓 F1 Pro、F1 Pro Max 和 F1 S 支持读取及切换已有 DPI 档位。限定原装 `3554:F503` 接收器，按实时 CID/MID 显示型号并在切档后复核配对和档位。
+- 雷柏 VT7、VT3 MAX 和 VT3S V2 的设备卡片和 DPI 窗口可读取当前 X/Y DPI。数值来自同一设备的有效状态通知，只读。
+- 罗技 G304／G305 原装接收器（`046D:C53F`）支持读取当前 DPI。主机模式且鼠标声明可验证的步进时可修改并回读。写入前重新确认配对设备和当前值。
+- 为雷蛇 Viper V2 Pro、Viper V3 Pro、Viper V3 HyperSpeed、DeathAdder V3 Pro 和 Naga V2 Pro 增加当前 DPI 读取与修改。按有线或原装接收器的编号匹配，保存后回读两轴。
+- 狼蛛 SC580 2.4G 接收器（`089D:062F`）接入 DPI 设置窗口。实时确认 M137 和 3311 传感器后，可切换已有档位或修改档值。写入前复核整张档位表，写入后确认档位和数值。
+- 新增 IO Aurora 的 2.4G 接收器（`3554:FB08`）与有线（`3554:FB09`）电量及充电状态读取。只有产品名、专用 HID 集合和两次有效应答均匹配才显示鼠标，支持脱敏回放。
+- 新增 Logitech ASTRO A50 X 基座（`046D:0B0B`）的电量与充电标志读取。与 A50 Gen 5 复用同一只读命令，按基座编号、物理实例和报告路由区分型号。
+- 新增 Logitech ASTRO A50 Gen 5 基座（`046D:0B1C`）的电量与充电标志读取。核对同一基座的两次有效应答后显示耳机型号，支持脱敏回放。
+- 新增 MSI VERSA 300 ELITE WIRELESS 原装 2.4G 接收器（`0DB0:9E22`）电量读取。复用 MSI 电量请求与脱敏回放，独立校验接口和型号。充电状态留待实机核验。
+- 新增 HyperX Pulsefire Saga Pro 2.4G 接收器（`03F0:06BF`）电量与充电状态读取。通过两次 NGENUITY 只读查询确认鼠标，支持脱敏回放。
+- 新增北通鲲鹏70 2.4G 接收器（`20BC:5130`）电量读取。两次有效的基本信息应答确认手柄。Windows 上报同一设备编号时使用专用路由，避免重复手柄条目。充电状态待验证。
+- 新增 MSI CLUTCH GM31 LIGHTWEIGHT WIRELESS 原装 2.4G 接收器（`0DB0:0D3C`）的电量与充电状态读取。核对同一实例的两次应答，隐藏接收器产品字符串中的序列号。诊断可以复算脱敏应答中的电量。
+- 新增 Attack Shark R11 Ultra 8K 接收器（`3554:FB44`）电量读取。在同一物理接收器上复核无线在线和配对型号 `7C:03`，支持脱敏回放。充电状态留待实机核对。
+- 新增 FNATIC BOLT 原装 2.4G 接收器（`2F0E:0203`）电量读取。同一接收器的两次有效应答用于确认鼠标在线，显示实际型号并支持脱敏回放。充电状态待实机核验。
+- 新增 Sony INZONE H9 II 的原装 2.4G 接收器（`054C:0FA8`）电量读取。接收器收到两次有效电量应答后显示耳机型号和百分比，支持脱敏回放。充电状态留待实机验证。
+- 新增 Dark Project ME5 Pro 的 8K 无线接收器（`3554:F5BC`）电量读取。前后均确认无线在线和配对型号 `6B:02` 后显示实际型号，支持脱敏回放。充电状态未知，待 MouseDock 实机验证。
+- 新增雷柏 VT9 PRO 1K 接收器（`24AE:185A`）电量读取。收到同一接收器的有效在线电量上报后显示实际型号。支持脱敏回放。充电状态未知，待 MouseDock 实机验证。
+- 新增雷柏 VT3SE（`24AE:189F`）2.4G 接收器电量读取。两条 HID 接口必须归属同一接收器，连续两次有效查询后采用设备返回的百分比。充电状态未知。支持脱敏诊断回放，待 MouseDock 实机验证。
+- 新增雷柏 V700DIY-75（`24AE:1907`）2.4G 接收器的电量及充电状态读取。仅读取键盘主动上报的状态，支持脱敏诊断回放。待 MouseDock 实机验证。
+- 新增雷柏 VT3S V2（`24AE:1464`）2.4G 接收器的电量读取。只监听状态通知，核对报文中的鼠标型号及在线状态。支持脱敏回放。充电状态未知，待 MouseDock 实机验证。
+- 新增 ATK CompX 8K 接收器（`373B:111A`）的配对识别、电量和充电状态读取。以 ATK U2 Ultra 的公开电量报文校验，读取前后核对无线在线状态及配对身份。支持脱敏回放，待 MouseDock 实机验证。
+
+新增设备协议和 DPI 路径已完成离线验证，实际读数、充电状态和 DPI 写入仍待对应硬件验证。
+
+### 修复
+
+- 通用 4K／8K 接收器名称及 HID 集合数量不足以生成设备条目。已明确型号或有专用路由的设备保留现有识别路径。
 
 ## MouseDock 1.2.9（2026-12-03，Windows x64 测试版）
 
@@ -1245,7 +1285,7 @@
 
 - 修复 Logitech HID++ 通用探针被 DeviceRoutes.IsKnown 挡死的缺陷：046D 下非 GPW 接收器（如 C53F）此前永远进不了探针，G304 这类设备读不到电量。现在 046D && !OriginalGpwProtocol.IsCandidate 允许进入探针，GPW 专用路由保持不变。
 - 修复 VGN/AJAZZ 通用 vendor collection 被同一道门挡死的问题：391D 任意 PID 与 1A2C:6281 现在可以进入 QueryVendorCollections，应答仍由 TryReadVgn/TryReadAjazz 严格校验。
-- MouseDock.Checks 从 48/64 提升到 59/64 passed, 5 skipped，退出码 0。修复的夹具问题：DeviceBatteryBadge 构造函数参数从 5 个同步到 6 个；导出失败测试的参数从 3/4 个同步到 5 个；素材路径改为从程序集目录上溯查找；更新启动参数补上 
+- MouseDock.Checks 从 48/64 提升到 59/64 passed, 5 skipped，退出码 0。修复的夹具问题：DeviceBatteryBadge 构造函数参数从 5 个同步到 6 个；导出失败测试的参数从 3/4 个同步到 5 个；素材路径改为从程序集目录上溯查找；更新启动参数补上
 estart。
 - 新增 KNOWN_ISSUES.md 与 TESTING.md：记录 5 项跳过原因（Windows 11 XAML 任务栏 4 项、更新夹具 1 项）与两套测试基线。
 - 离线断言 16093 条通过（+1：Logitech 非 GPW 接收器进入探针、GPW 专用路由仍排除）。
@@ -1264,7 +1304,7 @@ estart。
 
 - 收紧 33 字节接收器归属：248A:5B2F 现在只归 M137 官方 GetInfo，IsGenericReceiver33 不再接手这个号段，避免英菲克与狼蛛接收器同时在线时互相改名。IsKnown 补上 M137，Find 保持 M137 优先。
 - 修复连带断言：HandledBy 无身份帧用例改到 248A:5C2F，IsGenericReceiver33 的空产品串用例改到 249A:5B2F。
-- 新增 DPI 读取：依据官方网页驱动 
+- 新增 DPI 读取：依据官方网页驱动
 eadMap 的 "0x12 0x67"（64 字节 Feature，dpi0..dpi5 小端、dpiSum、gDpiIndex/usbDpiIndex），落成 MchoseDpiProtocol + VendorProtocol.ReadMchoseDpi + QueryMchoseDpi，只在电量读到的迈从设备上发只读请求。
 - DPI 写入未实现：官方写入走 configManager.getCommandConfig 配置表，命令字节未取到，不猜。
 - 本机 A7 V2 Pro 实测不响应 0x12 0x67（旧 11/F9 通道），DPI 显示 —，诊断写明"设备不响应"。能读的是 MHUB v2 系设备。

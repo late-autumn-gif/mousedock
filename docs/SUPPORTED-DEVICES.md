@@ -40,6 +40,15 @@ Sprime PM1 先接入 `1915:AC1C` 接收器。只读取本实例唯一匹配的 `
 | WOB Rainy 75 | `320F:5055` 有线 / `320F:5088` 2.4G | ✅ 明确名称确认型号；泛称保留原名 | ⚠️ 专用路径启用，待实机 | FF1C/0092 64/64/0；两次有效电量；[8]百分比、[9]==1充电，响应校验和不要求回显20；共享电量响应不确认型号，见[说明](ATK-ZERO-RAINY75.md) |
 | ATK V75X | `320F:5088` 2.4G / `320F:5055` 有线 | ✅ 需产品名 | ⚠️ 已实现，待实机验证 | FF1C/0092，`04 lo hi 1A`；应答 `[8]` 电量、`[9]==2` 充电；与 Rainy/VGN 共用号 |
 | ATK ZERO | `373B:1154` 有线 / `373B:1155`、`124F` 接收器 | ✅ 接收器两次身份确认 | ⚠️ 专用路径启用，待实机 | FF05/0001 64/64/0 report08；两次0x89 CID/MID=1/1后两次电量，充电独立，未就绪帧跳过；11D8参考COMPX路径保持 |
+| ATK U2 Ultra（公开样本） | `373B:111A`，共享 2.4G 8K 接收器 | 同一 USB 实例的 MI_01 `FF02:0002`，双向 Report `08`，各 17 字节；配对 CID/MID 决定型号 | 离线验证，待 MouseDock 实机验证 | 链路与身份在电量查询前后必须一致。未在线、型号未收录或接收器单独插入时仅保留接口诊断。ATK HUB 定义只读身份命令 `10`，公开 Windows 实机记录提供在线 `03` 与放电 30%、充电 50% 的电量 `04` 响应。[实机线程](https://github.com/ferloom/Wireless-Device-Battery-Monitor/issues/1040) · [公开实现](https://github.com/ferloom/Wireless-Device-Battery-Monitor/pull/1041) |
+| HyperX Pulsefire Saga Pro | `03F0:06BF` 2.4G 接收器 | 唯一 `FF00:0001` 集合，Output `50` 与 Input `51`，两次 `51 02` 应答 | 离线验证，待 MouseDock 实机验证 | 公开 Windows 实测在 NGENUITY 对照为 7%，插线时充电标志有效。只接入此原装接收器，无有效应答时等待下一轮。充电错误或状态未知时保留百分比。 [HyperX 官方型号](https://supportcenter.hyperx.com/categories/pulsefire-saga-pro/68d68c75330ea216dfab76ec?page=1) · [公开 Windows 实机记录](https://github.com/ferloom/Wireless-Device-Battery-Monitor/pull/553) |
+| 北通鲲鹏70 | `20BC:5130` 2.4G XInput 接收器 | MI_01/COL_01 `00FF:0003`，64 字节双向 Report `02`，两次 `15` 应答 | 离线验证，待 MouseDock 实机验证 | 已复算公开的 90%、95% 实机样本。Windows 以同一 VID/PID 枚举时由专用路由去重。零值、充电、其他连接方式以及各固件上的实际去重待实测。[北通官方型号](https://www.beitongglobal.com/products/beitong-kunpeng-70ai-intelligente-steuerung-flaggschiff-spielecontroller) · [实机报告](https://github.com/ferloom/Wireless-Device-Battery-Monitor/issues/212) |
+| IO Aurora | `3554:FB08` 原装 2.4G 接收器，`3554:FB09` 有线 | 产品串分别为 `IO Aurora Receiver` 与 `IO Aurora`，MI_01 `FF02:0002`，17 字节双向 Report `08` | 离线验证，待 MouseDock 实机验证 | 两次 `04` 电量应答后显示百分比。充电与满充来自报文，状态 3 保留百分比并将充电标为未知。两种连接按各自物理实例管理。当前适配要求实时 Input，应答仅在 Feature 中的固件待验证。[设备实测](https://github.com/HeyOkay/HaloBattery/issues/493) · [协议与通道](https://github.com/HeyOkay/HaloBattery/blob/main/docs/protocols.md#io-aurora) |
+| MSI VERSA 300 ELITE WIRELESS | `0DB0:9E22` 2.4G 接收器 | MI_01 `FF0D:00B0`，65 字节无编号双向报告，两次 `0F 20` 应答 | 离线验证，待 MouseDock 实机验证 | 每个接收器实例独立跟踪。零值留空，充电状态待实机核验。[MSI 官方型号](https://www.msi.com/Gaming-Gear/VERSA-300-ELITE-WIRELESS) · [公开实机验证记录](https://github.com/maoleng/Wireless-Device-Battery-Monitor#tested-on-real-hardware) |
+| MSI CLUTCH GM31 LIGHTWEIGHT WIRELESS | `0DB0:0D3C` 2.4G 接收器 | MI_01 `FF00:0001`，65 字节无编号双向报告，两次 `0F 20` 应答 | 离线验证，待 MouseDock 实机验证 | 公开实机的 86% 与 MSI Center 一致。百分比与充电标志共用字节 14，未充电且零值时视为无实时电量。仅覆盖 2.4G，待实机核对充电切换和休眠唤醒。[MSI 官方型号](https://www.msi.com/Gaming-Gear/CLUTCH-GM31-LIGHTWEIGHT-WIRELESS/Overview) · [公开实机样本](https://github.com/maoleng/Wireless-Device-Battery-Monitor/blob/main/src/drivers/msi.cpp#L448-L473) |
+| Attack Shark R11 Ultra | `3554:FB44` 2.4G 8K 接收器 | 唯一 `FF02:0002` 集合，17 字节双向 Report `08`，两次实测类型 5 与 CID/MID `7C:03` | 离线验证，待 MouseDock 实机验证 | 电量查询前后复核无线链路和型号。多个物理接收器各自隔离。握手没有可用的鼠标序列号，同一接收器重新配对另一只同型号鼠标时无法区分。充电、休眠唤醒与重插待实际复测。[实机身份](https://github.com/imAmachine/attackshark-linux-driver/blob/master/docs/PROTOCOL.md) · [Windows 电量布局](https://github.com/pixelinterest/AS-R11Ultra-Battery-Tray/blob/master/protocol.md) |
+| FNATIC BOLT | `2F0E:0203` 2.4G 接收器 | MI_01 `00FF:0001`，双向 65 字节无编号报告，两个有效 `0C` 应答 | 离线验证，待 MouseDock 实机验证 | 两次只读查询取最新百分比。因零值可能为查询回显，暂在有效范围内显示 1–100%。`2F0E:0204` 有线曾误报 100%，充电状态待实测。[Fnatic 官方说明](https://help.fnatic.com/support/solutions/articles/77000526559-bolt-firmware-update-guide) · [公开抓包适配](https://github.com/ferloom/Wireless-Device-Battery-Monitor/pull/48/files) |
+| Dark Project ME5 Pro | `3554:F5BC` 2.4G 8K 接收器 | MI_01 `FF02:0002`，17 字节双向 Report `08`，无线在线且配对 CID/MID 为 `6B:02` | 离线验证，待 MouseDock 实机验证 | 在同一接收器上、读取前后分别复核配对身份和在线状态。同款有线 `FB2D` 与 1K `F5B9` 是独立通道。本机完整事务与充电状态待实测。[Windows 电量报文](https://github.com/ferloom/Wireless-Device-Battery-Monitor/pull/703/files) · [配对型号实测](https://github.com/a-simeshin/compx-pair/blob/master/docs/protocol.md#verified-on-hardware) |
 | VXE R1 SE+ | `373B:1085` 2.4G | 实时配对型号确认 | 离线测试通过，待实机验证 | COMPX `FF02/0002`、17 字节输入输出、Report `08`。在同一接收器上读取前后校验配对身份，解码电量与充电状态。见 [PR #61](https://github.com/late-autumn-gif/mousedock/pull/61)。 |
 | 瓦尔基里 VK M3 Lite | `249A:5C2F`、MI_02、实时 `M220` | 协议实现 | 离线测试通过，2.4G 待实机验证 | 官方 VK M3 Series 1.0.0.5 的 config.xml 区分 M220 与 E023；GetDeviceInfo 发出 33 字节命令 10，去掉报告编号后 [12] 为充电状态、[13] 为百分比。接受两轮同型号、在线、校验和有效的响应。公开 USB 握手样本见 [ValKey 协议测试](https://github.com/yangyiLTS/valkey-mouse-macos/blob/23ed3ab23ad1542b41291debbcfa6071becc6af1/Tests/ValkyrieMouseCoreTests/ValkyrieProtocolTests.swift)。 |
 | 英菲克 IN9 | `248A`/`249A`: `5C2E`/`5D2E`/`5E2E`/`5C2F` | ✅ 需型号串 | ⚠️ 已实现，待实机验证 | 老驱动 `10 00` 32 字节；型号 `M909`/`M910`/`IN90`/`M900`，电量 `[13]`、充电 `[12]` |
@@ -49,23 +58,30 @@ Sprime PM1 先接入 `1915:AC1C` 接收器。只读取本实例唯一匹配的 `
 | 罗技 HID++ 通用接收器 | `046D` 非 GPW 型号（如 `C53F` G304） | ✅ 品牌 | ⚠️ 已启用，待实机 | HID++ `0x1000`/`0x1001`；此前被 `IsKnown` 挡死，2026-11-08 修好并放行；GPW 初代仍走专用路径 |
 | 狼蛛 SC580 / 黑爵 AJ 系接收器 | `248A:5B2F` + 产品串 `Wireless-Receiver` | ✅ 官方 GetInfo 身份 | ⚠️ 已接入，待实机 | 33 字节 Feature、report id 12、帧 `12 01 20 00 seq`；身份 `[8..11]`、电量 `[18]`；M137=狼蛛 SC580、M139=AJ139 Pro、M620=AJ159、M184=AJ179；依据 PR #8 的 AJAZZ Driver (X) 1.0.5.3 反汇编，见 [复核矩阵](VERIFICATION-20260808.md) |
 | 雷柏 VT7 | `24AE:4613` 有线 / `24AE:1413` 2.4G | ✅ | ⚠️ 已实现，待实机验证 | 纯被动 Report 07。2.4G 的 MI_01 FF00/0002 使用 19/19/0，收两份新报文。报告只证实接口门禁失败，尚无真实电量帧 |
+| 雷柏 VT9 PRO | `24AE:185A` 1K 2.4G 接收器 | GameDev 型号表 + 同一物理接收器的 MI_01 `FF00:0002`、7/7/0、Input `BB` | 离线验证，待 MouseDock 实机验证 | 对照 21%、37%、100% 实机帧。仅监听 3.5 秒内的有效 `BB B0` 上报。充电状态与 0% 待验证，有线和其他接收器独立。详见[型号与报文证据](RAPOO-VT9-PRO-1K.md)。 |
+| 雷柏 VT3SE | `24AE:189F` 2.4G 接收器 | HID 接口匹配及读数确认 | 已实现，待 MouseDock 实机验证 | 通过同一 USB 实例的 MI_02 `FF02:0001` 触发电量查询，在 MI_01 `FF01:0001` 接收 `06 56` 状态帧。电量为设备上报百分比，充电状态未知。协议证据来自 Windows 实机对照与官方软件通信记录。[设备贡献者记录](https://github.com/ferloom/Wireless-Device-Battery-Monitor/pull/804) |
+| 雷柏 V700DIY-75 | `24AE:1907` 2.4G 接收器 | 产品串 `Rapoo 2.4G Wireless Device`，MI_02 `FF00:0002` | 已实现，待 MouseDock 实机验证 | 只读监听 24 字节 `BD 01` 通知。偏移 7 为电源状态，偏移 8 为设备上报的 1–100% 电量。监听至多 5.5 秒，0% 与未识别状态仍待样本确认。[设备贡献者的实机记录](https://github.com/ferloom/Wireless-Device-Battery-Monitor/pull/1016) |
+| 雷柏 VT3S V2 | `24AE:1464` 2.4G 接收器 | MI_01 `FF00:0002`，状态帧中的鼠标 PID `4664` | 已实现，待 MouseDock 实机验证 | 只监听 19 字节 Input `07`。要求无线在线位有效、状态字节为已观察到的 1，读取偏移 8 的 1–100%。充电与有线模式待实机采样。[80% 实机状态帧](https://github.com/ferloom/Wireless-Device-Battery-Monitor/issues/647) · [公开适配验证](https://github.com/ferloom/Wireless-Device-Battery-Monitor/pull/1037) |
 | 罗技 GPW（G Pro Wireless 初代） | `046D:C088` 直接USB / 无线型号 `4079`；2.4G 经 `046D:C539` | ✅ 已接入，须确认身份 | ⚠️ 专用路径已启用，待实机 | 实时完整名称或两次0x0003型号身份，严格20字节HID++事务与实例隔离；0x1001大端电压的两次有效响应按已有GPW模型估算，充电平台不唯一时未知；2026-11-08 复核：代码放电表与官方 `battery.xml` 707 样本首尾一致。详见 [适配边界](ORIGINAL-GPW.md) |
 | 英菲克 IN9 Pro | `1D57:FA60` / `FA65`；`248A`、`249A`: `5C2E`/`5D2E`/`5E2E`/`5C2F` | ✅ | ⚠️ 待验证 | 接收器主动上报 `[机型][40\|41][状态][电量]`；见 [协议逆向](inphic-protocol.md) |
 | 英菲克 IN9 Pro 蓝牙 | BLE 服务 `6e3bb679-…` 特征 `FEE4` | ✅ | ⚠️ 待验证 | GATT 电池服务读不到时才订阅；UUID 无官方出处 |
 | 维咖 WEIKAV | `0C45`: `880C`/`80D3`/`8802`/`800E`/`FEF9`/`FEFA`；`342D`: 14 组 | ✅ 需产品名 | ⚠️ 待验证 | DriveAll `GET_DEVICE_INFO`，`AA 10`，电量在 reply[26] |
 
-8K 接收器：轮询率和辅助集合数量不确认型号。明确mouse产品名及已确认专用路径保留鼠标类型；通用8K接收器同时含鼠标/键盘集合时归为待确认，不按多数派变成键盘。精确排除用户报告的HM Lab扩展坞切换HID `C019:0401`；不扩大到其他PID。详见 [本轮审计](SUPPORT-AUDIT-20261106.md)。
+通用 4K／8K 接收器的轮询率和 HID 集合数量不足以确认外设。只有通用接收器名称且缺少型号和专用路由时，接口仅供诊断。精确排除用户报告的 HM Lab 扩展坞切换 HID `C019:0401`。详见 [设备识别审计](SUPPORT-AUDIT-20261106.md)。
 
 ## USB 耳机
 
 | 设备 | VID:PID | 识别 | 电量 | 备注 |
 |---|---|---|---|---|
+| Logitech ASTRO A50 X | `046D:0B0B` USB 基座 | MI_08 `FF32:0074`，64 字节双向 Report `02`，两次有效电量应答 | 离线验证，待 MouseDock 实机验证 | 与 A50 Gen 5 按基座编号区分。读取百分比和在座/充电标志，基座单独存在时等待实时耳机应答。[Logitech 官方型号](https://www.logitechg.com/en-us/shop/p/a50-x-astro-wireless-headset) · [实机接口清单](https://github.com/ferloom/Wireless-Device-Battery-Monitor/issues/105) · [协议实现](https://github.com/symNistaken/TaskbarVitals/blob/main/src/drivers/astro.cpp#L1116-L1184) |
+| Logitech ASTRO A50 Gen 5 | `046D:0B1C` USB 基座 | MI_08 `FF32:0074`，64 字节双向 Report `02`，两次有效电量应答 | 离线验证，待 MouseDock 实机验证 | 读取耳机百分比及在座/充电标志。未在基座上且报零时等待新数据。仅覆盖此基座在 Windows 上的 USB 通道，休眠、唤醒和重插待复测。[Logitech 官方规格](https://support.logi.com/hc/en-001/articles/23905995438231-Specification-Logitech-G-A50) · [公开实机验证](https://github.com/ferloom/Wireless-Device-Battery-Monitor/pull/174) |
+| Sony INZONE H9 II（WH-G910N） | `054C:0FA8` 原装 2.4G 接收器 | MI_05 `FF04:0001`，64 字节双向 Report `02`，两次序号匹配的在线回复 | 离线验证，待 MouseDock 实机验证 | 显示精确型号。接收器单独插入、无回复或回复电量字段 `FF` 时等待有效应答。充电、休眠唤醒与重插待实机核对。[Sony 官方型号](https://www.sony.com/electronics/support/headphones-gaming-headphones/wh-g910n) · [Windows 实机样本](https://github.com/ferloom/Wireless-Device-Battery-Monitor/issues/797) |
 | HyperX Cloud III S Wireless | 历史候选编号不单独确认型号 | 系统音频原名 | ❌ 按用户选择关闭 | 与Cloud III分开；NGENUITY的Cloud3S分支证据不能证明旧回复第7字节为百分比，猜测解析已停用 |
 | HyperX Cloud III Wireless（飓风3无线） | Windows实际音频端点 | 系统音频原名 | ❌ 按用户选择关闭 | 保留III与III S名称区别；支持扬声器形式的完整端点名，不复用S型号电量协议 |
 | HyperX Cloud II / Alpha / Flight等 | Windows实际音频端点 | 按Windows耳机类型与名称 | ❌ 按用户选择关闭 | 不宣称所有型号/所有端点形式均经实机验证 |
 | 竹林鸟玄武及共享USB音频设备 | `4C4A:4155` 不确认品牌 | 系统音频原名 | ❌ 按用户选择关闭 | 删除公共编号的无条件品牌命名，不把其他人的耳机改名为竹林鸟 |
 
-耳机当前功能为名称、播放音量与对应麦克风静音/恢复。仅在所选实际端点操作，关联证据不足时手动选择麦克风。早期报告中的某个03F0:06BE接口集合现象不能推广到全部HyperX型号。历史私有HID电量说明不代表当前启用范围。
+耳机控制支持识别 Windows 音频端点、调节播放音量和对应麦克风静音/恢复。仅在所选实际端点操作，关联证据不足时手动选择麦克风。早期报告中的某个03F0:06BE接口集合现象不能推广到全部HyperX型号。历史私有HID电量说明不代表当前启用范围。
 
 ## 蓝牙
 | 设备 | 识别 | 电量 | 备注 |
@@ -76,7 +92,7 @@ Sprime PM1 先接入 `1915:AC1C` 接收器。只读取本实例唯一匹配的 `
 
 ### 蓝牙耳机边界
 
-当前耳机按用户要求仅提供系统音频名称与控制，不启用HID/GATT/私有协议电量。旧报告中的系统电量属性或协议尝试不作为当前耳机电量支持承诺。
+本表中的蓝牙耳机主要使用 Windows 音频名称与控制。各机型的 2.4G USB 接收器电量支持见上表。旧报告中的系统电量属性或协议尝试不作为当前耳机电量支持承诺。
 
 ## 有线
 

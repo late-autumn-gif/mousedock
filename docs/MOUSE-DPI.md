@@ -2,11 +2,52 @@
 
 主面板的鼠标行显示当前硬件 DPI。设备支持写入时，点击 DPI 可选择已有档位或设备允许的 DPI。修改后需回读确认。数值未知时显示 `DPI —`，设备明确上报档位编号时可同时显示档位。
 
+## 狼蛛 SC580 2.4G
+
+从主面板的「DPI 设置」或设备右键菜单的「DPI 调节」打开窗口。接收器 `089D:062F` 需要同一物理实例唯一的 `FF02/0000` 集合，输入和输出均为 33 字节、报告 ID 0。通过 `0x30` 核对在线的 `M137`、固件和传感器。SC580 与 SC580X 共用 `M137`，该标记可以排除共享接收器上的 M230 和 M138，无法细分 SC580 与 SC580X。
+
+用 `0x13` 读取活动档和历史实机样本中的连续单字节档位表，校验帧长、状态和负载累加和。3311（身份响应传感器字节 `0x11`）在档位表完整时支持切档和编辑。50–10000 DPI 按 50 递增，10100–12000 DPI 按 100 递增。修改时重新读取档位，核对两端身份，按官方驱动 `03 00 01 1B` 格式发送 27 字节负载。负载包含活动档和档数、六组小端 X/Y 槽及保留位。官方型号配置关闭独立轴，Y 槽为零。一次写入后回读身份和整张档位表，核对活动档及每个档值。未确认写入结果时，窗口提示重新读取。
+
+3315 在已知共同范围内可只读。未识别的表布局、超出已知范围的编码、`248A:5B2F` 公版 Feature 接收器、有线和蓝牙的 DPI 设置待取证。本机本轮未枚举到目标硬件，切档、改档和持久性待实机。离线验证使用历史前缀构造的应答，不能据此认定所有固件的完整表布局相同。
+
+帧构建可核对两版官方 `CBMouse.exe`。3311 版本 SHA-256 为 `987E339C7FE1333F96C4AF95CD3CD5A53B3032966D24FA83FD20D0146C894EDF`，写 DPI 调用在 `0x459E5D`。3315 版本 SHA-256 为 `E5E8BC06DBE53970F136E81B0B438D31F7CBF730AD179925EDCEC7993621D487`，写 DPI 调用在 `0x45A1ED`，帧构建在 `0x458A50`。档值换算取自两版随包的 `MS.ini`。 [狼蛛官方驱动](https://www.aulacn.com/index/index/search.html?keyword=%E7%8B%BC%E8%9B%9B) · [SC580 开源协议记录](https://github.com/Crucialjun/omarchy-aula-SC580/blob/main/PROTOCOL.md)
+
 ## 雷蛇 Viper Ultimate
 
 无线接收器 `1532:007B` 和有线 `1532:007A` 使用系统鼠标集合上的 91 字节 HID Feature 报文。充电状态读取失败时保留有效电量。定期扫描同步当前 DPI，原生 DPI 窗口可以读取档位、修改档位数值和切换档位。写入保存至鼠标当前配置文件，随后回读确认。安全模式下跳过设备查询。
 
 附件记录报告无线接收器曾读到 81% 电量、1200 DPI 和 5 个档位，并验证了修改档位、切换和恢复原值。本次合并使用合成报文做回归，有线连接待实机复测。休眠无应答时，移动鼠标后可重新读取。
+
+## 雷蛇当前 DPI
+
+根据 OpenMouse 的逐型号实机记录，下列 USB 产品使用 `0x1F` 事务号和 7 字节参数。查询 `04/85` 读取存储区 1 的当前 X/Y，`04/05` 将两轴同时设为输入值。写入前重读当前值，写入后独立回读两轴。DPI 窗口显示当前值，并提供 50 DPI 步进的数值编辑。
+
+| 型号 | 有线 | 原装接收器 | 编辑范围 |
+| --- | --- | --- | --- |
+| Viper V2 Pro | `1532:00A5` | `1532:00A6` | 100–30000 |
+| Naga V2 Pro | `1532:00A7` | `1532:00A8` | 100–30000 |
+| DeathAdder V3 Pro | `1532:00B6` | `1532:00B7` | 100–30000 |
+| Viper V3 HyperSpeed | — | `1532:00B8` | 100–30000 |
+| Viper V3 Pro | `1532:00C0` | `1532:00C1` | 100–35000 |
+
+Windows 侧使用同一物理实例唯一的 `MI_00`、`0001/0002` 鼠标集合，Feature 91 报告 ID 0。安全模式下停用。通用 HyperPolling 接收器及 Mouse Dock Pro 底座的配对型号需单独确认。档位表写入和本应用的 Windows 实机测试待验证。 [OpenMouse 雷蛇硬件记录](https://github.com/OpenMouse-Project/mouse-protocol/blob/main/docs/razer-testing.md) · [逐产品协议参数](https://github.com/OpenMouse-Project/mouse-protocol/blob/main/src/razer/devices.ts)
+
+### 雷蛇 Viper Mini 与 Cobra
+
+Viper Mini `1532:008A` 与 Cobra `1532:00A3` 都走有线 `MI_00` 的 `0001/0002` 鼠标集合，使用带报告 ID 共 91 字节的 Feature 报文。DPI 命令的事务号为 `FF`，读取 `04/85` 传 `00`，设置 `04/05` 传 `01`。MouseDock 提供 100–8500 DPI、50 DPI 步进，设置前复核当前值，设置后回读两轴。OpenMouse 已在两款鼠标上验证协议。MouseDock 使用合成链路通过回归，实际 Windows 描述符和读写待实机。 [公开实机记录](https://github.com/OpenMouse-Project/mouse-protocol/blob/main/docs/razer-testing.md#viper-mini-verified-on-hardware) · [Razer Cobra 规格](https://www.razer.com/gaming-mice/razer-cobra?page=tech-specs)
+
+### 雷蛇 Viper V4 Pro
+
+有线 `1532:00E5` 和原装 HyperSpeed 接收器 `1532:00E6` 使用同一物理实例内唯一的 `MI_03`、`000C/0001` 集合和 91 字节 Feature 报告 0。固件 1.1.1.0 的公开 Synapse 抓包确认 `04/86` 返回固定 80 字节载荷，读取的记录从 1 编号。设置 `04/06` 只发送当前档数对应的完整表，按从 0 起算的记录编号和从 1 起算的活动档编码。使用 100–50000 的整数 DPI，切档保持各档的 X/Y，改档值时将所选档的两轴设为输入值。写入前重新读取，写入后同时核对应答和完整档位表。
+
+公开抓包中的有线四档和无线单档应答已用于离线回归，模拟链路覆盖切档、改档值、接收器离线、错误校验、旧状态和写后读数未变化。Windows 实机通信与设置持久性待 MouseDock 验证。 [OpenRazer 公开报文与描述符](https://github.com/openrazer/openrazer/issues/2760) · [OpenRazer Viper V4 Pro 适配](https://github.com/openrazer/openrazer/pull/2751)
+
+### 雷蛇 DeathAdder V4 Pro
+
+- 普通版原装 2.4G 接收器 `1532:00BF` 走 `MI_00`、`0001/0002`，Input 9、Output 0、Feature 91 字节。用事务号 `1F` 的 `04/85` 和 `04/05` 读取及调整当前 DPI，读写都用参数 `00`。设置为 100–45000、步进 50，仅调整当前运行值，写后回读 X/Y。依据为公开描述符和 OpenRazer 的无线实机测试。 [接收器描述符](https://github.com/openrazer/openrazer/issues/2506) · [OpenRazer DPI 支持](https://github.com/openrazer/openrazer/pull/2508) · [雷蛇普通版规格](https://www.razer.com/gaming-mice/razer-deathadder-v4-pro)
+- Carbon Fiber Edition 原装 2.4G 接收器 `1532:00F0` 走 `MI_03`、`000C/0001` 的报告 0，Feature 91 字节。复用 `04/86` 读取板载档位，按表返回当前档和 X/Y，再用 `07/80` 复核在线，接收器的 `FF` 电量状态拒绝缓存档位。官方 Synapse Web 设备页的 `main.39f9e2d4.js`（SHA-256 `BFA2CCD228CA1010366F8D39BA5331C2629D8AC1D369B7FB8C9FFADE2088EA42`）确认该型号的报告族、`04/86` 和 50000 DPI 规格。因缺少该型号的档位写入回读样本，暂为只读。 [Synapse Web](https://synapse.razer.com/products/239/) · [雷蛇碳纤维版规格](https://www.razer.com/gaming-mice/razer-deathadder-v4-pro-carbon-fiber)
+
+两款使用合成应答验证，MouseDock 实机与 `00BE`、`00EF` 有线 DPI 路由待验证。普通版仅启用已取得描述符的接口。
 
 ## 瓦尔基里 VK M3 Lite 2.4G
 
@@ -46,6 +87,12 @@ MouseDock 在同一物理实例上完成现有的型号确认后，核对输入�
 
 本机没有这些型号，三款均待实机。离线用例覆盖读数、改值、回读、错误软件 ID、型号变化、异常 DPI 列表及板载模式。其它 Logitech 通用接收器仍需单独验证身份和能力。
 
+### G304／G305
+
+原装接收器 `046D:C53F` 使用同一物理实例唯一的 `FF00/0002` 集合和双向 20 字节 `0x11`。配对槽 1 的 `0x0003` 须确认无线型号 `4074`。每次事务重新校验型号和设备标识，设备标识只在内存中参与前后比较。
+
+`0x2201` 读取单传感器当前 DPI。`0x8100` 确认主机模式且设备声明完整的单段范围时，按设备步进修改和回读。板载或无法确认模式时显示只读，切档、切换工作模式和板载配置写入待独立研究。已使用合成链路跑过设置和回读，本应用仍待实机。 [罗技规格](https://www.logitechg.com/zh-cn/shop/p/g305-lightspeed-wireless-gaming-mouse) · [HID++ 功能文档](https://github.com/Logitech/cpg-docs/blob/master/hidpp20/README.rst) · [公开 G305 实机资料](https://github.com/pwr-Solaar/Solaar/issues/2603)
+
 ## ATK ZERO BITMOUSE
 
 官方 ATK HUB 为 ZERO 使用报告 `08`。`0x09` 读取当前配置，`0x17` 分七段读取 DPI 档位，`0x02` 激活已有档位。MouseDock 校验应答的状态、命令、长度和分段地址。修改前重读配置和档位表，保留原有 X/Y 数值与档位颜色，随后回读配置和整张表确认切换。X/Y 数值不同或颜色包含额外数据时，只显示 X 轴读数。安全模式跳过厂商查询。[ATK V HUB 指南](https://www.atk.store/blogs/news/atk-v-hub-instructions) · [atkctl BITMOUSE 协议记录](https://github.com/cobanov/atkctl/blob/main/docs/PROTOCOL.md)
@@ -72,7 +119,7 @@ MouseDock 在同一物理实例上完成现有的型号确认后，核对输入�
 | 型号及连接 | DPI 实现与限制 |
 | --- | --- |
 | 迈从 A7 Ultra，`5253:1020` 2.4G | 用户实机报告的 `MI_02/COL_02` 声明 Feature `0x11` 和 `0x12`。同一实例通过 `11/F9` 确认在线型号 `0x0011` 后，用 M HUB 的 `12/67` 读表、`12/40` 切档，负载逐字节 XOR `FF`。按官方界面行为同步有线与无线索引，保留现有档位数值并回读。独立轴只显示 X 轴。 [MCHOSE M HUB](https://www.mchose.store/pages/mchose-hub) |
-| 狼蛛 SC580，`089D:062F` 2.4G | 两次 `M137` 在线 Identify 后才读 `0x13`，并在同一实例复核在线身份。25 字节负载首字节高半字节为当前档位，低半字节为档位数。采用两种已知传感器共用的编码范围，编码 1–200 每级 50 DPI，201–220 从 10,100 DPI 起每级 100 DPI。当前只读，写入的独立轴和保留字段仍需核对。 [狼蛛官方驱动](https://www.aulacn.com/index/index/driverdownload.html) |
+| 狼蛛 SC580，`089D:062F` 2.4G | 历史版本通过两次在线 Identify 后读取 `0x13`。当前切档和编辑条件见 [狼蛛 SC580 2.4G](#狼蛛-sc580-24g)。 |
 | ROG 月刃2 ACE，`0B05:1ACE` Omni 2.4G | 仅限现有单一在线配对 `1B18`、同实例报告 3。`12/00/0000` 获取配置、当前档与档位数，`12/04/0002` 获取 X/Y 表，`51/31/0009` 只切档。切档前后核对在线配对、当前配置和 X/Y 表。独立轴只显示 X 轴。 [官方 Gear Link 月刃2 ACE 清单](https://gearlink.asus.com/view/6936/manifest.json) |
 
 A7 Ultra 的官方 `main-DCRwBIvm.js` 解析器已用离线样本交叉检查，验证有线、无线索引和小端档位数值。SC580 的 `CBMouse.exe` 在 `0x00458600` 读取当前档位高半字节，`MS.ini` 的 `DPIRANGE` 核对了历史抓包中的分段换算。月刃2 ACE 的协议来自 Gear Link `1.00.04` 设备包 `6936-1781677222-d9d1be`。三款的本轮 DPI 功能均待实机验证。
@@ -88,6 +135,48 @@ A7 Ultra 的官方 `main-DCRwBIvm.js` 解析器已用离线样本交叉检查，
 
 两款均待实机验证。本轮使用合成应答新增 30 项离线断言，总计 16,773 项通过，主面板控件检查通过。VGN 静态证据来自 `index-CXdtZKh9.js`，SHA-256 `7267D067769DE9F003AAA39134D318096D139B39AC4628E6A269564DA40396A0`。SC630 Pro 的官方驱动版本与校验值见 [狼蛛适配记录](AULA-SC580-SC630PRO.md)。
 
+### VGN 蜻蜓 F1 Pro、F1 Pro Max、F1 S
+
+同一原装 `3554:F503` 1K 接收器可能连接不同 F1。VGN HUB `index-t0bwHwFj.js` 的 `deviceMouse` 路由匹配 `FF02/0002`，读取到 CID `2` 时用 F1 型号表解析 MID。F1 Pro 对应 `1/2/23/24`，F1 Pro Max 对应 `3/4/25/26`，F1 S 对应 `19/20/21/22`。同一实例确认在线并校验整张档位表后，可切换已有档位。回读核对活动档、配置、档值和配对地址。物理 DPI 键已经切档时，旧设置窗口的写入请求失效。
+
+同一接收器也覆盖 F1 Pro Max Elden（MID `48`，驱动图案键 `TARNISHED`）和 F1 Pro Max JOJO（MID `52`，图案键 `CUJOH`）。独立轴时显示当前 X/Y。4K 接收器、有线通道和改写单档数值待单独核对。当前离线覆盖每个 MID 和型号切换，MouseDock 实机待验证。 [VGN HUB](https://hub.vgnlab.com/)
+
+### VGN 蜻蜓 F2 Pro Max
+
+`3554:FB3D` 有线及 `3554:FB3E` 2.4G 在 DPI 窗口按需读取。核对同一实例内唯一的 `FF02/0002`、17 字节双向 Report 08，以及 VGN HUB 的 CID `118` 和 MID `9–12`。读取前后复查传输模式、型号及在线地址。DPI 表按 `0x0E`、`0x08` 获取并校验，显示当前档位的 X/Y。F2 Ultra+ 的 MID `1/6/7/8` 与该路径独立。当前仅提供读取，Windows DPI 回包仍待实机。 [VGN HUB](https://hub.vgnlab.com/) · [F2 Pro Max 有线与接收器 USB 记录](https://github.com/zerobeyondlogic/vgn-battery/blob/main/src/DeviceCatalog.cs)
+
+## 雷柏 VT7、VT3 MAX、VT3S V2、VT2 RT V2、VT2 RT MASTER V2
+
+沿用现有电量读取器的状态通知。官方 A HUB 的 `hm` 和 LM20RT 的 `parseUserCustomData` 从 Input `07` 中读取小端 X/Y，含报告 ID 的 Windows 偏移分别为 3、5。只接受设备自身 PID、连接方式和在线状态匹配的通知。主面板显示相同或独立的两轴值，DPI 窗口显示最近有效的采集时间。异常 DPI 不影响电量读数。
+
+| 型号 | 支持读取的连接 | 状态帧中的鼠标 PID | 证据 |
+| --- | --- | --- | --- |
+| VT7 | `24AE:1413` 2.4G、`24AE:4613` 有线 | `4613` | 官方驱动和合成报文 |
+| VT3 MAX | `24AE:1417` 2.4G | `4617` | 官方驱动和合成报文 |
+| VT3S V2 | `24AE:1464` 2.4G | `4664` | 公开实机帧解析为 X/Y 各 1200 DPI |
+| VT2 RT V2 | `24AE:1B20` 2.4G | `4B20` | 官方 LM20RT 通知和合成帧 |
+| VT2 RT MASTER V2 | `24AE:1B21` 2.4G | `4B21` | 官方 LM20RT 通知和合成帧 |
+
+当前只读。VT3 MAX 的电量快照补偿不提供 DPI。VT2 两款按官方清单校验 1–40000，沿用两条新鲜电量通知的门槛，支持 19 字节及末尾零填充至 20 字节的状态帧。VT2 有线、其它配对接收器、切档和编辑待单独核验。 [雷柏 A HUB](https://shop.rapoo.com/pages/software-download) · [VT3S V2 实机样本](https://github.com/ferloom/Wireless-Device-Battery-Monitor/issues/647)
+
+## Keychron M5 8K 有线
+
+`3434:D048` 限定同一物理实例的唯一 MI04 集合，Usage 为 1，Usage Page 为 `FF0A` 或 `FFC1`，最大双向报告长度 64，且同时声明 Output `B3/B5` 和 Input `B4/B6`。打开 DPI 窗口时发送 21 字节 `B5/02` 查询型号、版本和 USB 模式，通过 64 字节 `B3/06` 取得当前配置，按有线索引读取小端档值。固件声明独立轴时，用只读 `B3/49` 读取 X/Y 值。固件未应答、活动索引无效或 DPI 超出 Launcher 针对该 PID 声明的 50–30000 范围时，查询失败。 [Keychron M5 8K 的 Launcher 型号清单](https://launcher.keychron.com/static/device/875876424/json/v3.json)
+
+字节布局取自 Keychron Launcher 的 `main.feac53d244a9d2a4.js`，SHA-256 `B3C701C200F531249045FB75E0587490AEE555A8C80F6066854FF4549EC10BC8`。离线测试使用 InputScout 的状态帧前缀和合成身份及独立轴回包。有线 Windows HID 描述符及 `B5/02` 的实际应答仍待实机确认。Ultra-Link `3434:D028` 已有 Windows 同集合读取电量和 `B5/03` 配对槽的记录，仍需验证多槽状态下 `B3/06`、`B3/49` 对应的是哪一只鼠标。档位写入、1K 和蓝牙待单独验证。 [Keychron Launcher](https://launcher.keychron.com/) · [官方 M5 规格](https://www.keychron.com/products/keychron-m5-wireless-ergonomic-mouse) · [InputScout 样本](https://github.com/SPDG/inputscout/blob/main/internal/keychron/protocol_test.go) · [Windows 接收器记录](https://github.com/zerobeyondlogic/vgn-battery#验证范围)
+
+## Logitech G304 X／G305 X
+
+原装 `046D:C547` 接收器从现有电量识别取得实时型号后，可打开 DPI 窗口。查询限定同一物理实例内唯一的 `FF00`、Usage 1 或 2、20 字节双向 Report `11` 集合和槽 1。先用 `0x0003` 按传输位顺序确认无线型号 `40BC`，读取 `0x2202` 的单传感器能力和当前轴值，随后复核同一单元。当前值为零时视为未知，默认档值不用于显示实时 DPI。G PRO X SUPERLIGHT 在同一接收器 PID 下继续使用已有适配。
+
+本次开放读取。改档涉及主机和板载模式及不同配置格式，待分别验证。离线用例覆盖双轴、型号或单元变化、无效值、短帧和超时。公开研究已在 G304 X 上确认 `0x2202`，MouseDock 待实机。 [Logitech 官方规格](https://support.logi.com/hc/en-001/articles/36618872136983-What-does-the-DPI-switch-indicator-light-on-the-G304-X-G305-X-mean) · [Solaar 实机记录](https://github.com/pwr-Solaar/Solaar/pull/3345) · [OpenLogi 报文字段](https://openlogi.org/hidpp/features/x2202-extended-adjustable-dpi)
+
+## Ninjutso Sora V3
+
+`093A:E010` 有线及 `093A:EB02` 2.4G 使用同一物理实例内唯一的厂商集合，Usage 为 1，Usage Page 为 `FF00`、`FF01` 或 `FF02`，只声明 16 字节 Feature `06`。无线在读取前后通过 `0x13` 和 `0xA7` 确认在线及鼠标本体 PID `E010`。范围限于当前配置，按 `0x10`、`0x1E`、`0x1C`、`0x04` 读取配置、档数、选中档和档值。连续两档查询之间重新查询当前档，避免拿到同命令的旧应答。当前只显示设备报告的整数档值，固件上报小数值时保持未知。
+
+离线覆盖两种连接、配对变更、配置变更、错帧、无效档位和 DPI 上下限。写档、切档及真实 Windows 回包待实机核对。 [Ninjutso 官方驱动](https://ninjutso.com/pages/download) · [OpenMouse 的 NinjaForce 报文实现](https://github.com/OpenMouse-Project/mouse-protocol/blob/main/src/drivers/ninjutso/hid.ts)
+
 ## 其他电量适配路线
 
 | 当前已有电量支持的鼠标 | DPI 检查与缺口 |
@@ -95,8 +184,11 @@ A7 Ultra 的官方 `main-DCRwBIvm.js` 解析器已用离线样本交叉检查，
 | 迈从 A7 V2 Pro、A7 V2 Ultra+、G7、G7 Pro | 历史 Feature 与 AA30 通道单独处理。旧版 `12/67` DPI 读取代码已存在，仍缺本轮可核对的实机回包及改档证据。 |
 | 罗技 HID++ 通用接收器路线 | 待验证实时型号、传感器和板载配置模式，避免将其它槽位的 DPI 归给当前鼠标。 |
 | ATK ZERO COMPX `373B:11D8`、ATK F1 V3 Ultimate+、前行者 Z7 | 需分别核对各型号的 DPI 报文和接口能力。 |
-| Ninjutso Sora V2、雷柏 VT7、雷柏 VT9S V2 | 现有参考移植覆盖电量。分别缺少对应硬件或可核对的 DPI 读写回包。 |
+| Ninjutso Sora V2、雷柏 VT9S V2 | 现有参考移植覆盖电量。完整档位读写分别缺少对应的实机报文。 |
 | 凌豹 M9 Pro | 当前 `093A:522C` 的 Input9 证据覆盖电量。官方页面另列 M9 Pro Max，仍缺原版 LB-M9PRO 的 DPI 配置应答。 [凌豹驱动页](https://www.lingbaoes.com/hub) |
+| 雷柏 VT9 PRO 1K | `24AE:185A` 和报文 `BB/B0` 可确认电量。DPI 档位需该型号的独立配置应答。 [型号与协议记录](RAPOO-VT9-PRO-1K.md) |
+| IO Aurora | `3554:FB08/FB09` 的 Report 08 证据覆盖电量及充电。该型号的 DPI 表地址、编码和响应待核对。 |
+| NZXT Lift Elite Wireless | `1E71:2101/2129` 的电量命令已知。官方手册的 DPI 预设不能代替设备当前设置，仍需 CAM 的读档应答。 [NZXT 手册](https://cdn-g.nzxt.com/dl/1738077622-peripherals_mouse_hypersonic_digital-manual_v2_240906.pdf) |
 | 英菲克 IN9／IN9 Pro | 已核对 IN9 官方驱动的 `M909`、`M910`、`IN90` 变体和各自默认档位配置。默认值不能确定当前硬件 DPI。仍需按具体变体核对读档和切档应答。 [英菲克驱动页](https://www.inphic.cn/download) |
 | 前行者 X23 SE、黑爵 AJ 系及其他通用电量路线 | 已有识别或电量证据，需分别核对 DPI 协议。 |
 | BLE / 通用 HID 鼠标 | 标准电量路径不提供硬件 DPI 设置。需要按厂商确认专用通道。 |

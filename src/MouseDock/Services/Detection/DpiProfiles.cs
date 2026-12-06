@@ -6,13 +6,21 @@ namespace MouseDock.Services.Detection;
 
 internal sealed record DpiProfile(ushort Vid, ushort Pid, ushort Page, ushort Usage,
     string Model, DpiFamily Family, bool Wired = false, bool WriteApproved = true,
-    int Cid = -1, int Mid = -1, string Codec = "");
+    int Cid = -1, int Mid = -1, string Codec = "", RazerCurrentDpi RazerCurrent = null);
 
-/// <summary>Finite settings approvals from the MIT reference. Battery support never adds settings permission.</summary>
+internal sealed record RazerCurrentDpi(byte Transaction, byte ReadStore, int Maximum, byte WriteStore = 1, int InputLength = 0);
+
+/// <summary>Verified routes for DPI settings. Battery support never adds settings permission.</summary>
 internal static class DpiProfiles
 {
     internal static IReadOnlyList<DpiProfile> All { get; } = Array.AsReadOnly(new[]
     {
+        new DpiProfile(0x089D, 0x062F, 0xFF02, 0, AulaSc580Dpi.Model, DpiFamily.AulaSc580),
+        new DpiProfile(0x046D, 0xC53F, 0xFF00, 2, "Logitech G304 / G305", DpiFamily.LogitechG304),
+        new DpiProfile(0x046D, 0xC547, 0xFF00, 2, "Logitech G304 X / G305 X", DpiFamily.LogitechG304X, WriteApproved: false),
+        new DpiProfile(0x3434, 0xD048, 0xFF0A, 1, "Keychron M5 8K", DpiFamily.KeychronM5, Wired: true, WriteApproved: false),
+        new DpiProfile(0x3554, 0xFB3D, 0xFF02, 2, "VGN F2 Pro Max", DpiFamily.VgnF2, Wired: true, WriteApproved: false),
+        new DpiProfile(0x3554, 0xFB3E, 0xFF02, 2, "VGN F2 Pro Max", DpiFamily.VgnF2, WriteApproved: false),
         new DpiProfile(0x249A, 0x5C2F, 0xFFEF, 0, VendorProtocol.VkM3LiteName, DpiFamily.VkM3Lite),
         new DpiProfile(0x3554, 0xF517, 0xFF02, 2, "EWEADN Z7", DpiFamily.Z7),
         new DpiProfile(0x395A, 0x0006, 0xFF00, 2, "Scyrox V12M", DpiFamily.Scyrox),
@@ -20,6 +28,8 @@ internal static class DpiProfiles
         new DpiProfile(0x373B, 0x1278, 0xFF02, 2, "ATK F1 V3 Ultimate+", DpiFamily.Atk),
         new DpiProfile(0x24AE, 0x1453, 0xFF00, 2, "Rapoo VT9S V2", DpiFamily.Rapoo),
         new DpiProfile(0x1915, 0xAE8A, 0xFFA0, 1, "Ninjutso Sora V2", DpiFamily.Sora),
+        new DpiProfile(0x093A, 0xE010, 0xFF00, 1, "Ninjutso Sora V3", DpiFamily.SoraV3, Wired: true, WriteApproved: false),
+        new DpiProfile(0x093A, 0xEB02, 0xFF00, 1, "Ninjutso Sora V3", DpiFamily.SoraV3, WriteApproved: false),
         new DpiProfile(0x373B, 0x1031, 0xFF02, 2, "ATK F1 Ultimate", DpiFamily.Catalog, Cid: 2, Mid: 42, Codec: "ultra"),
         new DpiProfile(0x373B, 0x102E, 0xFF02, 2, "ATK F1 Ultimate", DpiFamily.Catalog, true, Cid: 2, Mid: 42, Codec: "ultra"),
         new DpiProfile(0x373B, 0x11D9, 0xFF02, 2, "ATK A9 Ultimate", DpiFamily.Catalog, Cid: 1, Mid: 3, Codec: "ultra"),
@@ -33,8 +43,29 @@ internal static class DpiProfiles
         // 句柄必须零权限打开，详情见 DpiNativeLink。0x007B 为 Viper Ultimate 无线接收器，
         // 0x007A 为同款鼠标 USB 直连。
         new DpiProfile(0x1532, 0x007B, 0x0001, 0x0002, "Razer Viper Ultimate", DpiFamily.Razer),
-        new DpiProfile(0x1532, 0x007A, 0x0001, 0x0002, "Razer Viper Ultimate", DpiFamily.Razer, true)
+        new DpiProfile(0x1532, 0x007A, 0x0001, 0x0002, "Razer Viper Ultimate", DpiFamily.Razer, true),
+        RazerMouse(0x008A, "Razer Viper Mini", 8500, true, transaction: 0xFF, readStore: 0),
+        RazerMouse(0x00A3, "Razer Cobra", 8500, true, transaction: 0xFF, readStore: 0),
+        RazerMouse(0x00A5, "Razer Viper V2 Pro", 30000, true),
+        RazerMouse(0x00A6, "Razer Viper V2 Pro", 30000, false),
+        RazerMouse(0x00A7, "Razer Naga V2 Pro", 30000, true),
+        RazerMouse(0x00A8, "Razer Naga V2 Pro", 30000, false),
+        RazerMouse(0x00B6, "Razer DeathAdder V3 Pro", 30000, true),
+        RazerMouse(0x00B7, "Razer DeathAdder V3 Pro", 30000, false),
+        RazerMouse(0x00B8, "Razer Viper V3 HyperSpeed", 30000, false),
+        new DpiProfile(0x1532, 0x00BF, 1, 2, "Razer DeathAdder V4 Pro", DpiFamily.Razer,
+            RazerCurrent: new(0x1F, 0, 45000, WriteStore: 0, InputLength: 9)),
+        RazerMouse(0x00C0, "Razer Viper V3 Pro", 35000, true),
+        RazerMouse(0x00C1, "Razer Viper V3 Pro", 35000, false),
+        new DpiProfile(0x1532, 0x00E5, 0x000C, 1, "Razer Viper V4 Pro", DpiFamily.RazerV4Stages, Wired: true),
+        new DpiProfile(0x1532, 0x00E6, 0x000C, 1, "Razer Viper V4 Pro", DpiFamily.RazerV4Stages),
+        new DpiProfile(0x1532, 0x00F0, 0x000C, 1, "Razer DeathAdder V4 Pro Carbon Fiber Edition",
+            DpiFamily.RazerV4Stages, WriteApproved: false)
     });
+
+    private static DpiProfile RazerMouse(ushort pid, string model, int maximum, bool wired,
+        byte transaction = 0x1F, byte readStore = 1) =>
+        new(0x1532, pid, 1, 2, model, DpiFamily.Razer, wired, RazerCurrent: new(transaction, readStore, maximum));
 
     // DB227 cMouse 1.3.13. The live CID/MID selects the sensor codec before writing.
     private static readonly HashSet<ushort> pulsarPids =

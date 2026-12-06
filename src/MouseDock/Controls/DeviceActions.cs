@@ -50,8 +50,14 @@ namespace MouseDock.Controls
         internal static ContextMenu CreateMenu(DeviceInfo device, BatteryService battery)
         {
             var menu = App.CreateThemedMenu(null);
-            menu.Items.Add(new MenuItem { Header = device.Name, IsEnabled = false });
+            menu.Items.Add(new MenuItem { Header = device.DisplayName, IsEnabled = false });
             menu.Items.Add(new Separator());
+            menu.Items.Add(App.MenuAction("修改名称…", () =>
+            {
+                var owner = menu.PlacementTarget == null ? null : Window.GetWindow(menu.PlacementTarget);
+                menu.IsOpen = false;
+                App.ShowDeviceName(device, battery, owner);
+            }));
             if (App.SupportsDpi(device))
             {
                 var dpi = new MenuItem

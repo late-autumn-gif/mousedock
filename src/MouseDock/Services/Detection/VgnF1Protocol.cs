@@ -5,7 +5,7 @@ using System.Security.Cryptography;
 namespace MouseDock.Services.Detection;
 
 /// <summary>
-/// VGN 蜻蜓 F1 MOBA（3554:F503，产品串 "VGN Mouse 2.4G Receiver"）。
+/// VGN 蜻蜓 F1 系列（3554:F503，产品串 "VGN Mouse 2.4G Receiver"）。
 ///
 /// 协议来源：用户提供的 1.1.1+bac923f 构建里 <c>VgnF1Protocol</c> 的反编译结果，
 /// 该构建已在真机上跑通这款鼠标的电量。DPI 另按 VGN HUB 网页驱动核对。
@@ -33,6 +33,17 @@ internal static class VgnF1Protocol
 
     /// <summary>身份应答里 [10],[11] 拼出的 CID/MID；这三个值才确认是 MOBA。</summary>
     internal static bool IsMobaIdentity(string identity) => identity is "2,5" or "2,6" or "2,33";
+
+    // 同一接收器可配对不同鼠标。型号取自 VGN HUB 的 F1 MID 表。
+    internal static string ModelForIdentity(string identity) => identity switch
+    {
+        "2,1" or "2,2" or "2,23" or "2,24" => "VGN F1 Pro",
+        "2,3" or "2,4" or "2,25" or "2,26" => "VGN F1 Pro Max",
+        "2,48" => "VGN F1 Pro Max Elden",
+        "2,52" => "VGN F1 Pro Max JOJO",
+        "2,19" or "2,20" or "2,21" or "2,22" => "VGN F1 S",
+        _ => IsMobaIdentity(identity) ? Model : null
+    };
 
     private static byte[] Command(byte command)
     {
@@ -101,6 +112,36 @@ internal static class VgnF1Protocol
         return null;
     }
 
+    internal static DpiSnapshot ReadF2Dpi(DpiProfile profile, IDpiLink link)
+    {
+        const int maximum = 36000;
+        long deadline = link.Now + 5000;
+        // FB3D/FB3E 也是其它 VGN 鼠标的入口。实际车型取自握手的 CID/MID。
+        bool IsF2ProMax(byte[] frame) => frame is { Length: 17 } && frame[5] >= 7 &&
+            frame[10] == 118 && frame[11] is >= 9 and <= 12 &&
+            (profile.Wired ? frame[12] is 2 or 3 : frame[12] is 0 or 1 or 4 or 5);
+        var identity = Exchange(link, IdentityCommand(), deadline, 650);
+        if (!IsF2ProMax(identity)) throw new InvalidDataException("VGN 握手未确认 F2 Pro Max");
+        var online = Exchange(link, Command(3), deadline, 650);
+        if (online == null || online[5] < 4 || online[6] != 1)
+            throw new InvalidDataException("VGN F2 Pro Max 未在线");
+
+        bool StillPaired()
+        {
+            var current = Exchange(link, IdentityCommand(), deadline, 650);
+            var presence = Exchange(link, Command(3), deadline, 650);
+            return IsF2ProMax(current) && current.AsSpan(10, 3).SequenceEqual(identity.AsSpan(10, 3)) &&
+                presence != null && presence[5] >= 4 && presence[6] == 1 &&
+                presence.AsSpan(7, 3).SequenceEqual(online.AsSpan(7, 3));
+        }
+
+        var dpi = VgnF1Dpi.ReadOrChange(null, "F2 Pro Max",
+            request => Exchange(link, request, deadline, 350, VgnF1Dpi.MatchesResponse), StillPaired, maximum);
+        if (dpi?.CurrentY is not int y) throw new InvalidDataException("VGN F2 Pro Max 当前 DPI 未确认");
+        return new(profile, 0, [new(dpi.Values[dpi.Index], y)], "current-only", 50, maximum, 50, false,
+            $"VGN F2 Pro Max · 第 {dpi.Index + 1} 档 · 只读");
+    }
+
     internal static ReferenceBatteryProtocol.Reading Read(ReferenceBatteryProtocol.ILink link,
         bool readDpi = false, MouseDpiChange change = null)
     {
@@ -113,7 +154,7 @@ internal static class VgnF1Protocol
             if (hello != null && hello[5] == 8 && hello[12] <= 5)
             {
                 identity = hello[10] + "," + hello[11];
-                if (IsMobaIdentity(identity)) model = Model;
+                model = ModelForIdentity(identity);
             }
             byte[] online = Exchange(link, Command(3), deadline, 800);
             if (online == null || online[6] != 1)
@@ -130,7 +171,7 @@ internal static class VgnF1Protocol
             var reading = new ReferenceBatteryProtocol.Reading(battery[6], charging, true,
                 charging ? ReferenceBatteryProtocol.State.Charging : ReferenceBatteryProtocol.State.Online,
                 diagnostic, model, identity);
-            if (!readDpi || model != Model || (change != null && change.Expected.Protocol != MouseDpiProtocol.VgnF1Moba)) return reading;
+            if (!readDpi || model == null || (change != null && change.Expected.Protocol != MouseDpiProtocol.VgnF1Moba)) return reading;
 
             try
             {

@@ -23,8 +23,9 @@ internal static partial class VendorProtocol
         if (profile == null || string.IsNullOrEmpty(InstanceScope.Current) || channels == null)
             return ReferenceBatteryProtocol.Reading.Failed("No scoped keyboard profile");
         // Capture the approved paths before crossing the ThreadStatic instance-scope boundary.
-        var selected = channels.Where(c => c != null && InstanceScope.Allows(c.Path) &&
-            profile.Matches(c)).ToArray();
+        var selected = channels.Where(c => c != null && InstanceScope.Allows(c.Path) && profile.Matches(c) &&
+            (profile.Family != KeyboardExpansionNotifications.RapooV700Family ||
+                InstanceScope.MatchesUsbInstance(InstanceScope.Current, c.Path, vid, pid))).ToArray();
         bool split = profile.Family is "MchoseBy" or "Shared024F" or "RogOmni" or "Logi";
         if (selected.Length == 0 || selected.Select(c => c.Path).Distinct(StringComparer.OrdinalIgnoreCase).Count() != selected.Length ||
             !split && selected.Length != 1 ||
@@ -78,6 +79,7 @@ internal static partial class VendorProtocol
             { return ReferenceBatteryProtocol.Reading.Failed(profile.Family + ": " + ex.Message); }
             finally { foreach (var link in links) link.Dispose(); }
         }, profile.Family switch { "Lofree" => 17000, "Pmo" => 15500,
+            KeyboardExpansionNotifications.RapooV700Family => KeyboardExpansionNotifications.RapooV700TimeoutMs + 500,
             "Logi" or "RogOmni" => 13000, _ => 11000 });
     }
 
@@ -101,12 +103,13 @@ internal static partial class VendorProtocol
         internal ushort Revision;
         private readonly KeyboardExpansionProfiles.Profile profile;
         private readonly BatteryReplay.Trace trace;
+        private readonly bool passive;
 
         internal ExtraKeyboardNativeLink(KeyboardExpansionProfiles.Profile profile,
             HidDiscovery.VendorCollectionInfo channel, BatteryReplay.Trace trace)
         {
             this.profile = profile; Channel = channel; this.trace = trace;
-            bool passive = profile.Family == "RapooEvent";
+            passive = profile.Family is "RapooEvent" or KeyboardExpansionNotifications.RapooV700Family;
             handle = CreateFile(channel.Path, passive ? GENERIC_READ : GENERIC_READ | GENERIC_WRITE,
                 FILE_SHARE_READ | FILE_SHARE_WRITE, IntPtr.Zero, OPEN_EXISTING, FILE_FLAG_OVERLAPPED, IntPtr.Zero);
             if (handle == IntPtr.Zero || handle == new IntPtr(-1))
@@ -189,14 +192,14 @@ internal static partial class VendorProtocol
             return b.AsSpan(0, count).ToArray();
         }
         public bool Write(byte[] packet, int timeoutMs) =>
-            packet?.Length == Channel.Output && Channel.Output > 0 &&
+            !passive && packet?.Length == Channel.Output && Channel.Output > 0 &&
             Transfer(handle, signal, packet, true, Math.Max(1, timeoutMs), out int count) && count == packet.Length;
         public bool SetFeature(byte[] packet) =>
-            packet?.Length == Channel.Feature && Channel.Feature > 0 &&
+            !passive && packet?.Length == Channel.Feature && Channel.Feature > 0 &&
             packet[0] == FeatureId && HidD_SetFeature(handle, packet, packet.Length);
         public byte[] GetFeature(byte reportId, int length)
         {
-            if (reportId != FeatureId || length != Channel.Feature || length == 0) return null;
+            if (passive || reportId != FeatureId || length != Channel.Feature || length == 0) return null;
             var b = new byte[length]; b[0] = reportId;
             return HidD_GetFeature(handle, b, length) ? b : null;
         }

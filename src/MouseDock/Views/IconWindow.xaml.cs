@@ -412,7 +412,7 @@ namespace MouseDock.Views
 
             // 尺寸按「最长名字 + 设备台数」算，一台和五台不是一个高度
             string longest = devices
-                .Select(d => d.Name ?? "")
+                .Select(d => d.DisplayName ?? "")
                 .OrderByDescending(n => n.Length)
                 .FirstOrDefault() ?? "";
 
@@ -474,8 +474,8 @@ namespace MouseDock.Views
             void Attach(FrameworkElement icon, DeviceInfo item)
             {
                 icon.Tag = item;
-                icon.ToolTip = item == null ? string.Join("\n", shown.Select(d => d.Name + " · " + d.LevelText + " · " + d.StatusText))
-                    : item.Name + " · " + item.LevelText + " · " + item.StatusText;
+                icon.ToolTip = item == null ? string.Join("\n", shown.Select(d => d.DisplayName + " · " + d.LevelText + " · " + d.StatusText))
+                    : item.DisplayName + " · " + item.LevelText + " · " + item.StatusText;
                 System.Windows.Automation.AutomationProperties.SetName(icon, icon.ToolTip.ToString());
                 icon.MouseLeftButtonDown += OnDragWindow;
                 icon.MouseMove += OnDragMove;

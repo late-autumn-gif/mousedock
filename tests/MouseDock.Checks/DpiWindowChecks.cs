@@ -86,6 +86,21 @@ internal static class DpiWindowChecks
                 0,new[]{new DpiStage(1200,1200)},"current-only",50,32000,1,false,"最近扫描只读").Bind(device.Id,"scan-only"));
             Require(window.CurrentText.Text=="1200 DPI"&&window.StageSelector.Items.Count==0&&!window.SaveButton.IsEnabled,
                 "MCHOSE current-only display invented hardware stages or enabled editing.");
+            var razer=DpiProfiles.Find(0x1532,0x00C1)!;
+            window.RenderSnapshot(new DpiSnapshot(razer,0,new[]{new DpiStage(800,800)},"current",100,35000,50));
+            Require(window.SaveButton.IsEnabled&&window.ValueEditor.Text=="800"&&window.StageSelector.Items.Count==0&&
+                window.SwitchButton.Visibility==Visibility.Collapsed&&!window.SwitchButton.IsEnabled,
+                "Razer current-DPI control must not present a fictitious hardware stage or block direct editing.");
+            device.Kind=DeviceKind.Mouse;device.Detail="24AE:1464";device.Connected=true;device.Dpi=1200;
+            device.DpiCapturedAt=DateTimeOffset.UtcNow;
+            device.DpiSettings=new(0,0,1,true,[1200],MouseDpiProtocol.RapooStatus,Writable:false,CurrentY:1600);
+            Complete(window.RefreshAsync());
+            Require(window.CurrentText.Text=="X 1200 / Y 1600 DPI"&&device.DpiLabel=="X 1200 / Y 1600 DPI"&&
+                window.StageSelector.Items.Count==0&&!window.SaveButton.IsEnabled,
+                "Rapoo displays both reported axes in the card and window without write controls.");
+            device.DpiCapturedAt=DateTimeOffset.UtcNow.AddMinutes(-2);
+            Require(!service.Supports(device),"expired Rapoo settings cannot appear as a current reading.");
+            device.Detail="373B:11D8";device.DpiSettings=null;
             backend.Block=new ManualResetEventSlim(false);
             var read=window.RefreshAsync();
             Require(backend.Entered.Wait(1000),"Busy fixture did not begin.");

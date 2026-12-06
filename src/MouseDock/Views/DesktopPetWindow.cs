@@ -691,7 +691,7 @@ internal sealed class DesktopPetWindow : Window
             var name = new TextBlock { Foreground = CardInk, FontSize = 13, VerticalAlignment = VerticalAlignment.Center,
                 FontWeight = device == _device ? FontWeights.SemiBold : FontWeights.Normal,
                 TextTrimming = TextTrimming.CharacterEllipsis, Margin = new Thickness(0, 0, 5, 0) };
-            name.SetBinding(TextBlock.TextProperty, new Binding(nameof(DeviceInfo.Name)));
+            name.SetBinding(TextBlock.TextProperty, new Binding(nameof(DeviceInfo.DisplayName)));
             Grid.SetColumn(name, 1);
             row.Children.Add(name);
 
@@ -762,7 +762,7 @@ internal sealed class DesktopPetWindow : Window
         var display = new MenuItem { Header = "显示设备" };
         foreach (var device in _battery.Devices.Where(d => d.Connected && d.RecognitionEnabled && !d.Hidden))
         {
-            var item = new MenuItem { Header = device.Name, IsCheckable = true, IsChecked = device.Selected, StaysOpenOnClick = true };
+            var item = new MenuItem { Header = device.DisplayName, IsCheckable = true, IsChecked = device.Selected, StaysOpenOnClick = true };
             item.Click += (_, _) => _battery.SetSelected(device, item.IsChecked);
             display.Items.Add(item);
         }

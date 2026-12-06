@@ -50,8 +50,8 @@ public sealed class CharacterDeviceBadge : Grid
             TextTrimming = TextTrimming.CharacterEllipsis, TextAlignment = TextAlignment.Center,
             VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(2, 0, 2, 0)
         };
-        name.SetBinding(TextBlock.TextProperty, new Binding(nameof(DeviceInfo.Name)));
-        name.SetBinding(ToolTipProperty, new Binding(nameof(DeviceInfo.Name)));
+        name.SetBinding(TextBlock.TextProperty, new Binding(nameof(DeviceInfo.DisplayName)));
+        name.SetBinding(ToolTipProperty, new Binding(nameof(DeviceInfo.DisplayName)));
         SetRow(name, 1);
         Children.Add(name);
 
