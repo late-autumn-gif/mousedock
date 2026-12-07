@@ -64,6 +64,16 @@ internal static class DpiProfiles
         RazerMouse(0x00CC, "Razer Basilisk V3 Pro 35K", 35000, true, readStore: 0),
         RazerMouse(0x00CD, "Razer Basilisk V3 Pro 35K", 35000, false, readStore: 0),
 
+        RazerMouse(0x0072, "Razer Mamba Wireless", 16000, false, transaction: 0x3F, readStore: 0),
+        RazerMouse(0x0073, "Razer Mamba Wireless", 16000, true, transaction: 0x3F, readStore: 0),
+        RazerMouse(0x009A, "Razer Pro Click Mini", 12000, false, readStore: 0),
+        RazerMouse(0x009E, "Razer Viper Mini Signature Edition", 30000, true, readStore: 0),
+        RazerMouse(0x009F, "Razer Viper Mini Signature Edition", 30000, false, readStore: 0),
+        RazerMouse(0x00DA, "Razer Cobra HyperSpeed", 26000, true, readStore: 0),
+        RazerMouse(0x00DB, "Razer Cobra HyperSpeed", 26000, false, readStore: 0),
+        RazerMouse(0x00DE, "Razer Viper V3 Pro SE", 35000, true, readStore: 0),
+        RazerMouse(0x00DF, "Razer Viper V3 Pro SE", 35000, false, readStore: 0),
+
         RazerMouse(0x008A, "Razer Viper Mini", 8500, true, transaction: 0xFF, readStore: 0),
         RazerMouse(0x00A3, "Razer Cobra", 8500, true, transaction: 0xFF, readStore: 0),
         RazerMouse(0x00A5, "Razer Viper V2 Pro", 30000, true),

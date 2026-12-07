@@ -175,7 +175,8 @@ internal static class VisualAuditChecks
             var root = (Border)dock.Content;
             var track = Visuals(root).OfType<MouseDock.Controls.FluidSelectionGrid>().Single(grid => grid.DragFromTrack && grid.IsVisible);
             var selected = track.Children.OfType<Button>().Last();
-            DockWindow.ShowAudioSelection(track, new([new("headset", headset.Name)], "headset"));
+            DockWindow.SelectAudioDirection(track, selected);
+            DockWindow.ShowAudioSelection(track, new(new([], null), new([new("mic", headset.Name)], "mic")));
             dock.ApplyBackground("");
             dock.ApplyBackgroundOpacity(.4);
             Pump(TimeSpan.FromMilliseconds(300));

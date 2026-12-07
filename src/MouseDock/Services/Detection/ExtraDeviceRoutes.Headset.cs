@@ -19,8 +19,9 @@ internal static partial class ExtraDeviceRoutes
             { Query = LogitechAstroA50Protocol.ReadDevice, LiveSampleName = astro.Model };
             return;
         }
-        if (!VendorProtocol.ExtraHeadsetCandidate(vid, pid, product)) return;
-        route = new(DeviceKind.Headset, VendorProtocol.ExtraHeadsetFamily(vid, pid, product))
+        string family = VendorProtocol.ExtraHeadsetFamily(vid, pid, product);
+        if (family == null) return;
+        route = new(DeviceKind.Headset, family, family == HeadsetExpansionIkf.V11ProFamily ? "2.4G" : null)
         { Query = VendorProtocol.ReadExtraHeadset };
     }
 }

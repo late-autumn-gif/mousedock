@@ -2,7 +2,7 @@
 
 > 设备目录收录不等于当前协议已启用或实机通过；逐项策略与D盘官方来源复核见 [2026-11-06支持审计](docs/SUPPORT-AUDIT-20261106.md)。
 
-> [耳机分类与音频控制](docs/HEADSET-AUDIO.md)支持所选耳机音量和对应麦克风静音／恢复，入口在托盘和电量窗的右键菜单。
+> [耳机分类与音频控制](docs/HEADSET-AUDIO.md)支持所选耳机音量和对应麦克风静音／恢复，在卡片窗可独立切换 Windows 默认输入和输出，展开箭头会由朝右转向下。托盘和电量窗的右键菜单也提供音频切换。
 
 > [v1.3.0 变更记录](CHANGELOG.md) · [v1.2.9 更新公告](https://github.com/late-autumn-gif/mousedock/releases/tag/v1.2.9) · [桌宠表情与动作](docs/DESKTOP-PET.md) · [设备协议清单](docs/MouseDock设备协议清单.md)。
 

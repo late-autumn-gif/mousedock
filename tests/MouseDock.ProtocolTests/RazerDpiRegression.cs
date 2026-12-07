@@ -106,9 +106,19 @@ internal static class RazerDpiRegression
             (0x00C4, "DeathAdder V3 HyperSpeed", true, 0x1F, 1, 26000, 60),
             (0x00C5, "DeathAdder V3 HyperSpeed", false, 0x1F, 1, 26000, 60),
             (0x00CC, "Basilisk V3 Pro 35K", true, 0x1F, 1, 35000, 60),
-            (0x00CD, "Basilisk V3 Pro 35K", false, 0x1F, 1, 35000, 60)
+            (0x00CD, "Basilisk V3 Pro 35K", false, 0x1F, 1, 35000, 60),
+            (0x0072, "Mamba Wireless", false, 0x3F, 1, 16000, 60),
+            (0x0073, "Mamba Wireless", true, 0x3F, 1, 16000, 60),
+            (0x009A, "Pro Click Mini", false, 0x1F, 1, 12000, 60),
+            (0x009E, "Viper Mini Signature Edition", true, 0x1F, 1, 30000, 60),
+            (0x009F, "Viper Mini Signature Edition", false, 0x1F, 1, 30000, 60),
+            (0x00DA, "Cobra HyperSpeed", true, 0x1F, 1, 26000, 60),
+            (0x00DB, "Cobra HyperSpeed", false, 0x1F, 1, 26000, 60),
+            (0x00DE, "Viper V3 Pro SE", true, 0x1F, 1, 35000, 60),
+            (0x00DF, "Viper V3 Pro SE", false, 0x1F, 1, 35000, 60),
         };
-        Check(newRoutes.Select(route => route.Model).Distinct().Count() == 10, "十款鼠标按型号而非接口计数");
+        Check(newRoutes.Select(route => route.Model).Distinct().Count() == 15 &&
+            newRoutes.Select(route => route.Pid).Distinct().Count() == 26, "十五款鼠标覆盖 26 个独立 USB 产品 ID");
         var dpiService = new DpiService(() => false, () => null);
         var noIds = new HashSet<byte>();
         var dpiSignature = new DpiSignature(1, 2, 9, 0, 91, noIds, noIds, noIds, new Dictionary<byte, int>());
@@ -197,8 +207,8 @@ internal static class RazerDpiRegression
         Check(Throws(() => DpiProtocol.Apply(deathAdder, link, applied, 0, 800, () => { })) &&
             link.Writes == 1, "普通版接收器离线时不写入");
         Check(DpiProfiles.Native(0x1532, 0x00B3) == null && DpiProfiles.Native(0x1532, 0x00A4) == null &&
-            DpiProfiles.Native(0x1532, 0x00DF) == null && DpiProfiles.Native(0x1532, 0x009E) == null &&
-            DpiProfiles.Native(0x1532, 0x00DA) == null, "公共 dongle、底座与其他型号保持关闭");
+            DpiProfiles.Native(0x1532, 0x0045) == null && DpiProfiles.Native(0x1532, 0x00D6) == null &&
+            DpiProfiles.Native(0x1532, 0x00D0) == null, "公共 dongle、底座与其他型号保持关闭");
         link = new Fake { CurrentOnly = true, KeepOldLive = true };
         state = DpiProtocol.Read(v3, link);
         Check(Throws(() => DpiProtocol.Apply(v3, link, state, 0, 3200, () => { })) &&

@@ -1,19 +1,19 @@
 # MouseDock 更新日志
 
-## 未发布
-
-### 设备兼容性
-
-- 为雷蛇 DeathAdder V2 Pro／V3 HyperSpeed、Basilisk Ultimate／V3 Pro／V3 Pro 35K／V3 X HyperSpeed、Naga Pro／V2 HyperSpeed、Cobra Pro 和 Orochi V2 增加当前 DPI 读取与修改，写入后回读双轴。覆盖指定的 17 个产品 ID，离线验证通过，待 Windows 实机复测。
-
-## MouseDock 1.3.0（2026-12-06，Windows x64）
+## MouseDock 1.3.0（2026-12-07，Windows x64）
 
 ### 新功能
 
+- 耳机电量卡片下方使用一条「输出设备／输入设备」切换栏。各档分别打开播放或录音设备列表，选择一项只更改该方向的 Windows 默认设备。两个箭头收起时朝右，展开时转向下（#66）。
 - 「设置 → 我的设备」每行新增「自定义名称」按钮，设备右键菜单也可打开改名窗口。窗口跟随 MouseDock 浅色和深色主题。名称按设备实例保存在本机，可恢复为自动识别名称。
 
 ### 设备兼容性
 
+- 适配 iKF V11 Pro 自研驱动版和 Pro⁺ 的 2.4G 电量及 Windows 耳机端点识别。离线测试通过，电量待 Windows 实机验证，充电状态待核验（#64）。
+- 新增五款 Corsair VOID／HS70 无线耳机的 2.4G 电量查询，按接收器实例读取电量和可确认的充电状态。离线测试通过，待 Windows 实机复测（#67）。
+- 新增赛睿 Arctis 7+、Nova 3P Wireless、Nova 7、Nova Pro Omni 与 GameBuds 的 2.4G 电量适配。区分设备百分比和档位换算，离线测试通过，待实机验证（#65）。
+- 为雷蛇 DeathAdder V2 Pro／V3 HyperSpeed、Basilisk Ultimate／V3 Pro／V3 Pro 35K／V3 X HyperSpeed、Naga Pro／V2 HyperSpeed、Cobra Pro 和 Orochi V2 增加当前 DPI 读取与修改，写入后回读双轴。覆盖指定的 17 个产品 ID，离线验证通过，待 Windows 实机复测。
+- 为雷蛇 Viper V3 Pro SE、Viper Mini Signature Edition、Cobra HyperSpeed、Mamba Wireless 与 Pro Click Mini 补充当前 DPI 读取与修改。新增 9 个 USB 产品 ID，写入后回读双轴，待 Windows 实机验证。
 - 新增兰族 LAMZU Paro Aurora 的有线、1K 与 8K 接收器电量及充电状态读取（PR #63）。无线查询前后确认配对型号。离线测试通过，待 Windows 实机验证。
 - 新增 Sprime PM1 2.4G 接收器（`1915:AC1C`）的配对型号校验、电量、充电及充满状态读取（PR #62）。离线测试通过，待 Windows 实机复测。
 - 雷蛇 DeathAdder V4 Pro 原装接收器支持读取与修改当前 DPI。Carbon Fiber Edition 的原装接收器可读取当前 DPI 和档位，读取时确认鼠标仍在线。

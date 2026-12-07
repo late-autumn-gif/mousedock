@@ -26,24 +26,101 @@
         </Style>
         <Style x:Key="DockAudioAction" TargetType="Button" BasedOn="{StaticResource DockAction}">
             <Setter Property="Foreground" Value="{Binding Readability.AudioInk, RelativeSource={RelativeSource AncestorType=Window}}"/>
+            <Setter Property="MinHeight" Value="28"/>
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
-                        <Border x:Name="Cue" CornerRadius="7" BorderThickness="1" BorderBrush="Transparent"
-                                Background="Transparent" Padding="{TemplateBinding Padding}">
-                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        <Border x:Name="Cue" CornerRadius="7" BorderThickness="1" BorderBrush="{TemplateBinding BorderBrush}"
+                                Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="Center"/>
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Cue" Property="BorderBrush" Value="{Binding Foreground, RelativeSource={RelativeSource TemplatedParent}}"/>
+                                <Setter TargetName="Cue" Property="BorderBrush" Value="{Binding Readability.AudioHover, RelativeSource={RelativeSource AncestorType=Window}}"/>
                             </Trigger>
                             <Trigger Property="IsKeyboardFocused" Value="True">
                                 <Setter TargetName="Cue" Property="BorderBrush" Value="{Binding Foreground, RelativeSource={RelativeSource TemplatedParent}}"/>
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="Cue" Property="Opacity" Value="0.8"/>
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="Cue" Property="Opacity" Value="0.65"/>
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
                 </Setter.Value>
             </Setter>
+            <Setter Property="BorderBrush" Value="Transparent"/>
+        </Style>
+        <Style x:Key="DockAudioDeviceMenu" TargetType="Button" BasedOn="{StaticResource DockAudioAction}">
+            <Setter Property="Padding" Value="8,3"/>
+            <Setter Property="AutomationProperties.Name" Value="{Binding Content, RelativeSource={RelativeSource Self}}"/>
+            <Setter Property="ContentTemplate">
+                <Setter.Value>
+                    <DataTemplate>
+                        <Grid x:Name="AudioStop" Tag="{DynamicResource {x:Static SystemParameters.ClientAreaAnimationKey}}">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="14"/>
+                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="12"/>
+                            </Grid.ColumnDefinitions>
+                            <Path x:Name="DeviceIcon" Width="13" Height="13" Stretch="Uniform"
+                                  VerticalAlignment="Center" StrokeThickness="1.45" StrokeLineJoin="Round"
+                                  StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                                  Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                  Data="M2,6 H5 L9,3 V13 L5,10 H2 Z M11,6 Q14,8 11,10 M13,4 Q18,8 13,12"/>
+                            <TextBlock x:Name="DeviceLabel" Grid.Column="1" Text="{Binding}" FontSize="12"
+                                       VerticalAlignment="Center" Margin="7,0,7,0"/>
+                            <Path x:Name="Arrow" Grid.Column="2" Width="5" Height="9" Tag="0"
+                                  HorizontalAlignment="Center" VerticalAlignment="Center" RenderTransformOrigin="0.5,0.5"
+                                  Stretch="Uniform" Data="M1,1 L5,5 L1,9" StrokeThickness="1.4"
+                                  StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                                  Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}">
+                                <Path.RenderTransform><RotateTransform Angle="{Binding Tag, ElementName=Arrow}"/></Path.RenderTransform>
+                            </Path>
+                        </Grid>
+                        <DataTemplate.Triggers>
+                            <DataTrigger Binding="{Binding Tag, RelativeSource={RelativeSource AncestorType=Button}}" Value="input">
+                                <Setter TargetName="DeviceIcon" Property="Data"
+                                        Value="M6,4 A2.5,2.5 0 0 1 11,4 V8 A2.5,2.5 0 0 1 6,8 Z M3.5,7.5 V8 A5,5 0 0 0 13.5,8 V7.5 M8.5,13 V16 M6,16 H11"/>
+                            </DataTrigger>
+                            <DataTrigger Binding="{Binding ContextMenu.IsOpen, RelativeSource={RelativeSource AncestorType=Button}}" Value="True">
+                                <Setter TargetName="Arrow" Property="Tag" Value="90"/>
+                            </DataTrigger>
+                            <MultiDataTrigger>
+                                <MultiDataTrigger.Conditions>
+                                    <Condition Binding="{Binding ContextMenu.IsOpen, RelativeSource={RelativeSource AncestorType=Button}}" Value="True"/>
+                                    <Condition Binding="{Binding Tag, ElementName=AudioStop}" Value="True"/>
+                                </MultiDataTrigger.Conditions>
+                                <MultiDataTrigger.EnterActions>
+                                    <BeginStoryboard>
+                                        <Storyboard>
+                                            <DoubleAnimation Storyboard.TargetName="Arrow"
+                                                             Storyboard.TargetProperty="(UIElement.RenderTransform).(RotateTransform.Angle)"
+                                                             From="0" To="90" Duration="0:0:0.14" FillBehavior="Stop"/>
+                                        </Storyboard>
+                                    </BeginStoryboard>
+                                </MultiDataTrigger.EnterActions>
+                                <MultiDataTrigger.ExitActions>
+                                    <BeginStoryboard>
+                                        <Storyboard>
+                                            <DoubleAnimation Storyboard.TargetName="Arrow"
+                                                             Storyboard.TargetProperty="(UIElement.RenderTransform).(RotateTransform.Angle)"
+                                                             From="90" To="0" Duration="0:0:0.14" FillBehavior="Stop"/>
+                                        </Storyboard>
+                                    </BeginStoryboard>
+                                </MultiDataTrigger.ExitActions>
+                            </MultiDataTrigger>
+                        </DataTemplate.Triggers>
+                    </DataTemplate>
+                </Setter.Value>
+            </Setter>
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding ContextMenu.IsOpen, RelativeSource={RelativeSource Self}}" Value="True">
+                    <Setter Property="BorderBrush" Value="{Binding Readability.AudioHover, RelativeSource={RelativeSource AncestorType=Window}}"/>
+                </DataTrigger>
+            </Style.Triggers>
         </Style>
         <Style x:Key="DpiAction" TargetType="Button" BasedOn="{StaticResource DockAction}">
             <Setter Property="MinHeight" Value="42"/>
@@ -220,40 +297,30 @@
     </Button>
                                 </Grid>
                             </Border>
-                            <StackPanel x:Name="HeadsetAudioButtons" Margin="0,4,0,1" Visibility="Collapsed">
-                                <Border x:Name="HeadsetAudioTrack" Width="174" HorizontalAlignment="Center" CornerRadius="9" Padding="2"
-                                        BorderThickness="1" BorderBrush="{Binding Readability.AudioThumb, RelativeSource={RelativeSource AncestorType=Window}}"
+                            <StackPanel x:Name="HeadsetAudioButtons" Margin="0,5,0,1" Visibility="Collapsed"
+                                        KeyboardNavigation.TabNavigation="Local">
+                                <Border x:Name="HeadsetAudioTrack" CornerRadius="10" Padding="2"
+                                        BorderThickness="1" BorderBrush="{Binding Readability.AudioBorder, RelativeSource={RelativeSource AncestorType=Window}}"
                                         Background="{Binding Readability.AudioTrack, RelativeSource={RelativeSource AncestorType=Window}}">
-                                    <c:FluidSelectionGrid Columns="2" DragThumb="True" Loaded="OnAudioSwitchLoaded" Unloaded="OnAudioSwitchUnloaded"
+                                    <c:FluidSelectionGrid x:Name="HeadsetAudioSelection" Columns="2" DragThumb="True"
+                                          Tag="{Binding ElementName=HeadsetAudioStatus}" Loaded="OnAudioSwitchLoaded" Unloaded="OnAudioSwitchUnloaded"
                                           IsVisibleChanged="OnAudioSwitchVisibilityChanged" DataContextChanged="OnAudioSwitchDataContextChanged"
-                                          DragFromTrack="True" Focusable="True" KeyboardNavigation.IsTabStop="False" FocusVisualStyle="{x:Null}"
+                                          DragFromTrack="True" ClickSelectedStop="True" Focusable="True"
+                                          KeyboardNavigation.IsTabStop="False" FocusVisualStyle="{x:Null}"
                                           Fill="{Binding Readability.AudioThumb, RelativeSource={RelativeSource AncestorType=Window}}"
-                                          AutomationProperties.Name="切换扬声器和耳机">
-                                        <Button x:Name="SpeakerAudioButton" Tag="speaker" Click="OnAudioOutputClick" Style="{StaticResource DockAudioAction}"
-                                                MinHeight="25" Padding="3,2" HorizontalContentAlignment="Center"
-                                                AutomationProperties.Name="切换到电脑内建扬声器" ToolTip="切换到电脑内建扬声器。有唯一配对的麦克风时一并切换。">
-                                            <StackPanel Orientation="Horizontal">
-                                                <Path Width="11" Height="11" Margin="0,0,5,0" Stretch="Uniform"
-                                                      Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
-                                                      StrokeThickness="1.3" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
-                                                      Data="M2,6 H5 L9,3 V13 L5,10 H2 Z M11,6 Q14,8 11,10 M13,4 Q18,8 13,12"/>
-                                                <TextBlock Text="扬声器" FontSize="12" Effect="{x:Null}"/>
-                                            </StackPanel>
-                                        </Button>
-                                        <Button x:Name="HeadsetAudioButton" Tag="headset" Click="OnAudioOutputClick" Style="{StaticResource DockAudioAction}"
-                                                MinHeight="25" Padding="3,2" HorizontalContentAlignment="Center"
-                                                AutomationProperties.Name="切换到本耳机" ToolTip="切换到本耳机。有唯一配对的麦克风时一并切换。">
-                                            <StackPanel Orientation="Horizontal">
-                                                <c:DeviceGlyph Kind="Headset" Width="11" Height="11" Margin="0,0,5,0"
-                                                               GlyphBrush="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"/>
-                                                <TextBlock Text="耳机" FontSize="12" Effect="{x:Null}"/>
-                                            </StackPanel>
-                                        </Button>
+                                          AutomationProperties.Name="音频输入与输出">
+                                        <Button x:Name="OutputDevicesButton" Content="输出设备" Tag="output" TabIndex="0"
+                                                Style="{StaticResource DockAudioDeviceMenu}" Click="OnAudioDevicesClick"
+                                                ToolTip="查看并选择 Windows 默认播放设备"/>
+                                        <Button x:Name="InputDevicesButton" Content="输入设备" Tag="input" TabIndex="1"
+                                                Style="{StaticResource DockAudioDeviceMenu}" Click="OnAudioDevicesClick"
+                                                ToolTip="查看并选择 Windows 默认录音设备"/>
                                     </c:FluidSelectionGrid>
                                 </Border>
-                                <Border Margin="4,3,4,0" Padding="6,1" HorizontalAlignment="Center">
-                                    <TextBlock Style="{StaticResource DockReadableText}" x:Name="HeadsetAudioStatus" FontSize="12" TextAlignment="Center"
-                                               TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" Text="正在读取当前播放设备…"
+                                <Border Margin="6,5,6,0">
+                                    <TextBlock x:Name="HeadsetAudioStatus" Style="{StaticResource DockReadableText}"
+                                               FontSize="12" TextAlignment="Center" TextWrapping="Wrap"
+                                               AutomationProperties.LiveSetting="Polite" Text="正在读取当前输出…"
                                                Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Window}}"/>
                                 </Border>
                             </StackPanel>

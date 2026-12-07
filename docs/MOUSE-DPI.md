@@ -55,6 +55,22 @@ Windows 侧使用同一物理实例唯一的 `MI_00`、`0001/0002` 鼠标集合�
 
 使用合成链路通过 17 个 PID 的路由、范围、改值和回读检查。也覆盖同型号实例隔离、错误集合、错误事务号、超时和边界。新增设备的 MouseDock Windows 实机读写仍待验证。
 
+### 补充五款雷蛇鼠标（1.3.0）
+
+| 型号 | 有线 PID | 原装 2.4G PID | 调整范围 |
+| --- | --- | --- | --- |
+| Mamba Wireless（RZ01-0271） | `0073` | `0072` | 100–16000 |
+| Pro Click Mini | — | `009A` | 100–12000 |
+| Viper Mini Signature Edition | `009E` | `009F` | 100–30000 |
+| Cobra HyperSpeed | `00DA` | `00DB` | 100–26000 |
+| Viper V3 Pro SE | `00DE` | `00DF` | 100–35000 |
+
+五款共 9 个 USB 产品 ID，VID 均为 `1532`。复用同物理实例唯一的 `MI_00`、`0001/0002` 和 91 字节 Feature 通道。以 `04/85`、存储参数 `00` 读取当前双轴。以 `04/05`、存储参数 `01` 修改当前两轴，设置步进 50 DPI。Mamba Wireless 使用事务号 `3F`，其余使用 `1F`。提交前重新读取并比对快照，随后回读两轴。范围上限来自对应厂商规格。 [OpenRazer 的 VID/PID 定义](https://github.com/openrazer/openrazer/blob/482fa7d66c7d63c295b2ebcf591aa799ba86eddf/driver/razermouse_driver.h) · [OpenRazer 的读写命令](https://github.com/openrazer/openrazer/blob/482fa7d66c7d63c295b2ebcf591aa799ba86eddf/driver/razermouse_driver.c) · [报文构造](https://github.com/openrazer/openrazer/blob/482fa7d66c7d63c295b2ebcf591aa799ba86eddf/driver/razerchromacommon.c)
+
+OpenMouse 记录了 Viper V3 Pro SE 原装接收器在 `0001/0002` 集合返回 1600 DPI。九条 MouseDock 路径使用合成应答测试，仍待对应 Windows 设备验证描述符、唤醒、实际写入和重启后的设置。档位表、蓝牙、共享 HyperPolling 接收器和充电底座不开放。 [SE 原装接收器公开记录](https://github.com/OpenMouse-Project/mouse-protocol/blob/7b3b6579d557b912c2c70e6e2217491784c7b1c5/docs/razer-testing.md#what-a-0x00df-capture-settled-firmware-mouse-10-stock-hyperspeed-receiver)
+
+厂商规格：[Mamba Wireless](https://dl.razerzone.com/master-guides/RazerSynapse3/MAMBAWIRELESS-00000115-en.pdf) · [Pro Click Mini](https://www.razer.com/br-pt/productivity/razer-pro-click-mini/5580657700) · [Viper Mini Signature Edition](https://www.razer.com/newsroom/product-news/razer-unveils-the-viper-mini-signature-edition-a-magnesium-alloy-gaming-masterpiece) · [Cobra HyperSpeed](https://www.razer.com/newsroom/product-news/razer-introduces-cobra-hyperspeed-lightweight-precision-for-next-gen-gaming) · [Viper V3 Pro SE](https://mysupport.razer.com/app/answers/detail/a_id/20579/kw/synapse%20configurator)
+
 ### 雷蛇 Viper Mini 与 Cobra
 
 Viper Mini `1532:008A` 与 Cobra `1532:00A3` 都走有线 `MI_00` 的 `0001/0002` 鼠标集合，使用带报告 ID 共 91 字节的 Feature 报文。DPI 命令的事务号为 `FF`，读取 `04/85` 传 `00`，设置 `04/05` 传 `01`。MouseDock 提供 100–8500 DPI、50 DPI 步进，设置前复核当前值，设置后回读两轴。OpenMouse 已在两款鼠标上验证协议。MouseDock 使用合成链路通过回归，实际 Windows 描述符和读写待实机。 [公开实机记录](https://github.com/OpenMouse-Project/mouse-protocol/blob/main/docs/razer-testing.md#viper-mini-verified-on-hardware) · [Razer Cobra 规格](https://www.razer.com/gaming-mice/razer-cobra?page=tech-specs)

@@ -42,6 +42,10 @@ internal static class UpdateNotesChecks
         Require(notes.Version == UpdateService.CurrentVersionText && notes.Features.Count > 0 && notes.Fixes.Count > 0 &&
             notes.Devices.Any(item => item.Contains("Sprime PM1")) && notes.Devices.Any(item => item.Contains("Paro Aurora")),
             "The running build has no matching categorized notes in the offline resource.");
+        Require(notes.Features.Any(item => item.Contains("输出设备／输入设备")) &&
+            new[] { "iKF V11 Pro", "Corsair VOID", "Nova Pro Omni", "Viper V3 Pro SE" }
+                .All(name => notes.Devices.Any(item => item.Contains(name))),
+            "The notice is missing merged audio changes or the newly adapted mice.");
         var entries = notes.Features.Concat(notes.Devices).Concat(notes.Fixes).ToArray();
         Require(notes.Features.Any(item => item.Contains("自定义名称")) && notes.Devices.Any(item => item.Contains("Sora V3")) &&
             !entries.Any(item => item.Contains("玻璃任务栏") || item.Contains("373B:11DC") || item.Contains("分支整合记录")),

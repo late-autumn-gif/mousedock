@@ -71,17 +71,32 @@ Sprime PM1 先接入 `1915:AC1C` 接收器。只读取本实例唯一匹配的 `
 
 ## USB 耳机
 
+Corsair 仅在本接收器唯一的 `MI_03 FFC5:0001` 集合上发送 `C9 64` 状态查询。断连报告不提供新电量。百分比按设备上报显示，VOID 充电时读数可能偏高。HS70 两款的状态 `04` 只显示电量，充电状态待实机确认。[Linux 驱动](https://github.com/torvalds/linux/blob/292ac9b693fa0ccb541abb54c60a8507507ce364/drivers/hid/hid-corsair-void.c) · [HeadsetControl](https://github.com/Sapd/HeadsetControl/blob/4303f5744de9cbeaee87c5ba85e8f37968865b5a/lib/devices/corsair_void_rich.hpp)
+
 | 设备 | VID:PID | 识别 | 电量 | 备注 |
 |---|---|---|---|---|
 | Logitech ASTRO A50 X | `046D:0B0B` USB 基座 | MI_08 `FF32:0074`，64 字节双向 Report `02`，两次有效电量应答 | 离线验证，待 MouseDock 实机验证 | 与 A50 Gen 5 按基座编号区分。读取百分比和在座/充电标志，基座单独存在时等待实时耳机应答。[Logitech 官方型号](https://www.logitechg.com/en-us/shop/p/a50-x-astro-wireless-headset) · [实机接口清单](https://github.com/ferloom/Wireless-Device-Battery-Monitor/issues/105) · [协议实现](https://github.com/symNistaken/TaskbarVitals/blob/main/src/drivers/astro.cpp#L1116-L1184) |
 | Logitech ASTRO A50 Gen 5 | `046D:0B1C` USB 基座 | MI_08 `FF32:0074`，64 字节双向 Report `02`，两次有效电量应答 | 离线验证，待 MouseDock 实机验证 | 读取耳机百分比及在座/充电标志。未在基座上且报零时等待新数据。仅覆盖此基座在 Windows 上的 USB 通道，休眠、唤醒和重插待复测。[Logitech 官方规格](https://support.logi.com/hc/en-001/articles/23905995438231-Specification-Logitech-G-A50) · [公开实机验证](https://github.com/ferloom/Wireless-Device-Battery-Monitor/pull/174) |
 | Sony INZONE H9 II（WH-G910N） | `054C:0FA8` 原装 2.4G 接收器 | MI_05 `FF04:0001`，64 字节双向 Report `02`，两次序号匹配的在线回复 | 离线验证，待 MouseDock 实机验证 | 显示精确型号。接收器单独插入、无回复或回复电量字段 `FF` 时等待有效应答。充电、休眠唤醒与重插待实机核对。[Sony 官方型号](https://www.sony.com/electronics/support/headphones-gaming-headphones/wh-g910n) · [Windows 实机样本](https://github.com/ferloom/Wireless-Device-Battery-Monitor/issues/797) |
+| iKF V11 Pro 自研驱动版／V11 Pro 2.0（Pro⁺） | `38B1:3411`／`38B1:3419` | 2.4G，无线连接状态与实时型号分别校验 | 离线测试通过，待实机验证 | 同一 USB 接收器的唯一 `FF00/0001` 集合，64 字节 Output `02`、Input `03`。读取 LinkCodec 电量属性 `0C`，拒绝 0 占位及错误身份。充电状态未知。见 [iKF 自研驱动](https://www.ikeepfun.com/h-col-126.html)、[官方型号表](https://app.ikeepfun.com/app/pcGameProduct/list)及 [Pro⁺ 接收器实测描述符](https://github.com/wushuai0802/myfinder-device-battery/issues/1219)。 |
 | HyperX Cloud III S Wireless | 历史候选编号不单独确认型号 | 系统音频原名 | ❌ 按用户选择关闭 | 与Cloud III分开；NGENUITY的Cloud3S分支证据不能证明旧回复第7字节为百分比，猜测解析已停用 |
 | HyperX Cloud III Wireless（飓风3无线） | Windows实际音频端点 | 系统音频原名 | ❌ 按用户选择关闭 | 保留III与III S名称区别；支持扬声器形式的完整端点名，不复用S型号电量协议 |
 | HyperX Cloud II / Alpha / Flight等 | Windows实际音频端点 | 按Windows耳机类型与名称 | ❌ 按用户选择关闭 | 不宣称所有型号/所有端点形式均经实机验证 |
+| Corsair VOID RGB Wireless | `1B1C:0A2B` | 2.4G 接收器与在线报告 | ⚠️ 待实机验证 | 电量、充电、充满 |
+| Corsair VOID PRO RGB Wireless | `1B1C:0A14` | 2.4G 接收器与在线报告 | ⚠️ 待实机验证 | 电量、充电、充满 |
+| Corsair VOID RGB ELITE Wireless | `1B1C:0A51` / `0A55` | 2.4G 接收器与在线报告 | ⚠️ 待实机验证 | 电量、充电、充满 |
+| Corsair HS70 Wireless | `1B1C:0A38` | 2.4G 接收器与在线报告 | ⚠️ 待实机验证 | 电量与已确认的充电状态 |
+| Corsair HS70 PRO Wireless | `1B1C:0A4F` | 2.4G 接收器与在线报告 | ⚠️ 待实机验证 | 电量与已确认的充电状态 |
 | 竹林鸟玄武及共享USB音频设备 | `4C4A:4155` 不确认品牌 | 系统音频原名 | ❌ 按用户选择关闭 | 删除公共编号的无条件品牌命名，不把其他人的耳机改名为竹林鸟 |
+| 赛睿 Arctis 7+ | `1038:220E` 2.4G | 专用接收器 | 五档换算，待实机验证 | 以约 0%、25%、50%、75%、100% 显示。 |
+| 赛睿 Arctis Nova 3P Wireless | `1038:2269` 2.4G | 专用接收器 | 百分比，待实机验证 | 须有在线状态和有效百分比。 |
+| 赛睿 Arctis Nova 7 | `1038:2202`／`1038:22A1` 2.4G | 分固件编号 | 五档／百分比，待实机验证 | `2202` 显示档位换算，`22A1` 显示设备百分比。充电码 `02` 暂保留为未知。 |
+| 赛睿 Arctis Nova Pro Omni | `1038:2290` GameHub | 专用基站 | 百分比，待实机验证 | 读取无线在线耳机的主电池。 |
+| 赛睿 Arctis GameBuds | `1038:230A` 2.4G | 专用接收器 | 百分比，待实机验证 | 显示在线耳塞中的较低读数。充电盒电量与耳塞充电状态待核验。 |
 
-耳机控制支持识别 Windows 音频端点、调节播放音量和对应麦克风静音/恢复。仅在所选实际端点操作，关联证据不足时手动选择麦克风。早期报告中的某个03F0:06BE接口集合现象不能推广到全部HyperX型号。历史私有HID电量说明不代表当前启用范围。
+赛睿五款使用接收器同一 USB 实例的唯一 MI_03、`FFC0/0001` 集合，每轮仅发一条 `B0` 状态查询。Omni 用报告 `01`，其余用无编号报告 `00`。离线或报文无效时本轮电量未知。协议依据 [HeadsetControl 设备实现](https://github.com/Sapd/HeadsetControl/tree/4303f5744de9cbeaee87c5ba85e8f37968865b5a/lib/devices)、[Nova 7 的 USB 抓包](https://aarol.dev/posts/arctis-hid/)、[Omni 的 Windows 实机记录](https://github.com/Sapd/HeadsetControl/pull/584)和 [Arctis Sound Manager 设备描述](https://github.com/loteran/Arctis-Sound-Manager/tree/main/src/arctis_sound_manager/devices)。
+
+耳机音频功能为名称、播放音量与对应麦克风静音/恢复。仅在所选实际端点操作，关联证据不足时手动选择麦克风。V11 Pro 的 2.4G 电量通过上表的专用 HID 通道读取。早期报告中的某个03F0:06BE接口集合现象不能推广到全部HyperX型号。历史私有HID电量说明不代表当前启用范围。
 
 ## 蓝牙
 | 设备 | 识别 | 电量 | 备注 |

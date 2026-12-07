@@ -1319,8 +1319,8 @@ Xlite V3、X2 V2、X2H 和 X2A 的 USB 直连身份分别为 `3710:1401` 至 `37
 | Razer Atheris Receiver 0x1532:0x0062 | 接收器 | 该行仅列 DPI | 待核对 |
 | Razer Lancehead Wireless Receiver 0x1532:0x006F | 接收器 | 该行仅列 DPI | 待核对 |
 | Razer Lancehead Wireless Wired 0x1532:0x0070 | 有线直连 | 该行仅列 DPI | 待核对 |
-| Razer Mamba Wireless Receiver 0x1532:0x0072 | 接收器 | 该行仅列 DPI | 待核对 |
-| Razer Mamba Wireless Wired 0x1532:0x0073 | 有线直连 | 该行仅列 DPI | 待核对 |
+| Razer Mamba Wireless 0x1532:0x0072 | 原装 2.4G 接收器 | 当前 X/Y DPI 读写，100–16000，写后回读 | 离线通过，待实机 |
+| Razer Mamba Wireless 0x1532:0x0073 | 有线直连 | 当前 X/Y DPI 读写，100–16000，写后回读 | 离线通过，待实机 |
 | Razer Pro Click Receiver 0x1532:0x0077 | 接收器 | 该行仅列 DPI | 待核对 |
 | Razer Viper Ultimate Wired 0x1532:0x007A | 有线直连 | 该行仅列 DPI | 待核对 |
 | Razer Viper Ultimate Wireless 0x1532:0x007B | 接收器 | 该行仅列 DPI | 待核对 |
@@ -1333,12 +1333,12 @@ Xlite V3、X2 V2、X2H 和 X2A 的 USB 直连身份分别为 `3710:1401` 至 `37
 | Razer Naga Pro Wired 0x1532:0x008F | 有线直连 | 该行仅列 DPI | 当前 DPI 读写及回读离线通过，待实机 |
 | Razer Naga Pro Wireless 0x1532:0x0090 | 接收器 | 该行仅列 DPI | 当前 DPI 读写及回读离线通过，待实机 |
 | Razer Orochi V2Receiver 0x1532:0x0094 | 接收器 | 该行仅列 DPI | 当前 DPI 读写及回读离线通过，待实机 |
-| Razer Pro Click Mini Receiver 0x1532:0x009A | 接收器 | 该行仅列 DPI | 待核对 |
+| Razer Pro Click Mini 0x1532:0x009A | 原装 2.4G 接收器 | 当前 X/Y DPI 读写，100–12000，写后回读 | 离线通过，待实机 |
 | Razer Death Adder V2XHyper Speed 0x1532:0x009C | 接收器 | 该行仅列 DPI | 待核对 |
 | Razer Viper Mini 0x1532:0x008A | 有线直连 | 不适用 | 当前 DPI 读写及回读离线通过，待实机 |
 | Razer Cobra 0x1532:0x00A3 | 有线直连 | 不适用 | 当前 DPI 读写及回读离线通过，待实机 |
-| Razer Viper Mini SEWired 0x1532:0x009E | 接收器 | 该行仅列 DPI | 待核对 |
-| Razer Viper Mini SEWireless 0x1532:0x009F | 接收器 | 该行仅列 DPI | 待核对 |
+| Razer Viper Mini Signature Edition 0x1532:0x009E | 有线直连 | 当前 X/Y DPI 读写，100–30000，写后回读 | 离线通过，待实机 |
+| Razer Viper Mini Signature Edition 0x1532:0x009F | 原装 2.4G 接收器 | 当前 X/Y DPI 读写，100–30000，写后回读 | 离线通过，待实机 |
 | Razer Viper V2 Pro 0x1532:0x00A5 | 有线直连 | 该行仅列 DPI | 当前 DPI 读写及回读离线通过，待实机 |
 | Razer Viper V2 Pro 0x1532:0x00A6 | 原装接收器 | 该行仅列 DPI | 当前 DPI 读写及回读离线通过，待实机 |
 | Razer Naga V2 Pro 0x1532:0x00A7 | 有线直连 | 该行仅列 DPI | 当前 DPI 读写及回读离线通过，待实机 |
@@ -1370,10 +1370,10 @@ Xlite V3、X2 V2、X2H 和 X2A 的 USB 直连身份分别为 `3710:1401` 至 `37
 | Razer Basilisk Mobile Receiver 0x1532:0x00D4 | 接收器 | 该行仅列 DPI | 待核对 |
 | Razer Basilisk V3Pro35KPhantom Green Edition Wired 0x1532:0x00D6 | 有线直连 | 该行仅列 DPI | 待核对 |
 | Razer Basilisk V3Pro35KPhantom Green Edition Wireless 0x1532:0x00D7 | 接收器 | 该行仅列 DPI | 待核对 |
-| Razer Cobra Hyper Speed 0x1532:0x00DA | 接收器 | 该行仅列 DPI | 待核对 |
-| Razer Cobra Hyper Speed Wireless 0x1532:0x00DB | 接收器 | 该行仅列 DPI | 待核对 |
-| Razer Viper V3Pro SEWired 0x1532:0x00DE | 接收器 | 该行仅列 DPI | 待核对 |
-| Razer Viper V3Pro SEWireless 0x1532:0x00DF | 接收器 | 该行仅列 DPI | 待核对 |
+| Razer Cobra HyperSpeed 0x1532:0x00DA | 有线直连 | 当前 X/Y DPI 读写，100–26000，写后回读 | 离线通过，待实机 |
+| Razer Cobra HyperSpeed 0x1532:0x00DB | 原装 2.4G 接收器 | 当前 X/Y DPI 读写，100–26000，写后回读 | 离线通过，待实机 |
+| Razer Viper V3 Pro SE 0x1532:0x00DE | 有线直连 | 当前 X/Y DPI 读写，100–35000，写后回读 | 离线通过，待实机 |
+| Razer Viper V3 Pro SE 0x1532:0x00DF | 原装 2.4G 接收器 | 当前 X/Y DPI 读写，100–35000，写后回读 | 离线通过，待实机 |
 | Razer DeathAdder V4 Pro Carbon Fiber Edition 0x1532:0x00EF | 有线直连 | 该行仅列 DPI | 待核对 |
 | Razer DeathAdder V4 Pro Carbon Fiber Edition 0x1532:0x00F0 | 原装 2.4G 接收器 | MI_03 Feature 91，04/86 档位与 07/80 在线确认 | 当前 DPI 与档位只读，离线验证通过 |
 | Razer Viper V4 Pro 0x1532:0x00E5 | 有线直连 | 该行仅列 DPI | 读档、切档、改档值及回读离线通过，待实机 |
