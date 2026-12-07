@@ -18,7 +18,11 @@ internal static class UiRegressionChecks
         mouse.DpiSettings = new MouseDpiState(0, 1, 2, false, [800, 1600, 0, 0, 0, 0]);
         mouse.Dpi = 1600;
         battery.SaveSelection();
-        var window = new DockWindow { Left = -2000, ShowActivated = false };
+        var window = new DockWindow(new WallpaperEngineSource().ReadAsync, readLegacyDpi: (_, id) => new DetectedDevice
+        {
+            Id = id, Dpi = 1600,
+            DpiSettings = new MouseDpiState(2, 2, 6, false, [800, 800, 1600, 3200, 6400, 42000])
+        }) { Left = -2000, ShowActivated = false };
         try
         {
             window.Show();
@@ -32,13 +36,16 @@ internal static class UiRegressionChecks
             var popupField = typeof(DockWindow).GetField("_legacyDpiWindow", BindingFlags.Instance | BindingFlags.NonPublic)!;
             var popup = (Window)popupField.GetValue(window)!;
             Require(popup.IsVisible && popup.Title.Contains("DPI"), "DPI area did not open a settings window.");
+            TaskbarEmbeddingChecks.Pump(150);
             popup.UpdateLayout();
+            Require(Descendants<TextBlock>(popup).Any(t => t.Text.StartsWith("配置 3 · 6 档")),
+                "MHUB must identify the live profile and its stage count.");
             var actions = Descendants<Button>(popup).ToArray();
-            Require(actions.Length == 3 && actions.All(action =>
+            Require(actions.Length == 7 && actions.All(action =>
                 action.Template.FindName("ActionSurface", action) is Border { Background: System.Windows.Media.SolidColorBrush fill }
                 && fill.Color.A == 0), "DPI stages and close action must blend into the background at rest.");
-            Require(System.Windows.Automation.AutomationProperties.GetItemStatus(actions[1]) == "当前 DPI 档位"
-                && actions[1].FontWeight == FontWeights.SemiBold, "The confirmed DPI stage must remain identifiable.");
+            Require(System.Windows.Automation.AutomationProperties.GetItemStatus(actions[2]) == "当前 DPI 档位"
+                && actions[2].FontWeight == FontWeights.SemiBold, "The confirmed DPI stage must remain identifiable.");
             popup.Close();
             mouse.DpiSettings = new MouseDpiState(0, 0, 1, false, [1600], MouseDpiProtocol.Hidpp, "Logitech G603", Writable: false);
             window.UpdateLayout();

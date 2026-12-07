@@ -49,11 +49,13 @@ namespace MouseDock.Views
 
         internal DockWindow(Func<WallpaperMonitor, CancellationToken, Task<WallpaperContent>> readWallpaper,
             Func<WindowsAudioRouting.AudioInventory> readAudioInventory = null,
-            Func<DataFlow, WindowsAudioRouting.Endpoint, AudioActionResult> applyAudioEndpoint = null)
+            Func<DataFlow, WindowsAudioRouting.Endpoint, AudioActionResult> applyAudioEndpoint = null,
+            Func<DevicePreferences, string, DetectedDevice> readLegacyDpi = null)
         {
             _watchAudioEndpoints = readAudioInventory == null;
             _readAudioInventory = readAudioInventory ?? ReadAudioInventory;
             _applyAudioEndpoint = applyAudioEndpoint ?? WindowsAudioRouting.SwitchEndpoint;
+            _readLegacyDpi = readLegacyDpi ?? ((preferences, id) => HidDiscovery.ReadOrChangeMouseDpi(preferences, id));
             InitializeComponent();
             _themeBackground = Root.Background;
             ApplyReadability(App.Theme);
@@ -86,7 +88,8 @@ namespace MouseDock.Views
         }
 
         private Window _legacyDpiWindow;
-        private void OnDpiClick(object sender, RoutedEventArgs e)
+        private readonly Func<DevicePreferences, string, DetectedDevice> _readLegacyDpi;
+        private async void OnDpiClick(object sender, RoutedEventArgs e)
         {
             e.Handled = true;
             if (sender is not Button { DataContext: DeviceInfo device }) return;
@@ -100,46 +103,54 @@ namespace MouseDock.Views
             var status = new TextBlock { Text = device.DpiLabel, FontSize = 24, Margin = new Thickness(0,12,0,16) };
             body.Children.Add(new TextBlock { Text = device.DisplayName + " · DPI 设置", FontSize = 16, TextWrapping = TextWrapping.Wrap });
             body.Children.Add(status);
-            var state = device.DpiSettings;
-            bool writable = !App.Settings.SafeMode && device.CanChangeDpi && state != null;
-            body.Children.Add(new TextBlock { Text = writable ? "选择设备已有的 DPI 档位" : "当前仅显示读数；设备未适配、离线或安全模式下不可更改。", TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0,0,0,12) });
+            var hint = new TextBlock { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0,0,0,12) };
+            body.Children.Add(hint);
             var choices = new System.Windows.Controls.Primitives.UniformGrid { Columns = 3 };
             body.Children.Add(choices);
-            if (state != null)
-            for (int index = 0; index < state.Count; index++)
+            var state = device.DpiSettings;
+
+            void ShowDpiStages(MouseDpiState snapshot)
             {
-                int target = index;
-                var choice = new Button
+                choices.Children.Clear();
+                bool writable = !App.Settings.SafeMode && device.CanChangeDpi && snapshot != null;
+                string profile = snapshot?.Protocol == MouseDpiProtocol.Mhub ? $"配置 {snapshot.Profile + 1} · {snapshot.Count} 档 · " : "";
+                hint.Text = profile + (writable ? "选择设备已有的 DPI 档位" : "当前档位不可更改");
+                if (snapshot == null) return;
+                for (int index = 0; index < snapshot.Count; index++)
                 {
-                    Content = state.OptionLabel(index), IsEnabled = writable, Style = actionStyle,
-                    BorderBrush = hoverBrush, Margin = new Thickness(4), Padding = new Thickness(5, 8, 5, 8)
-                };
-                SetActiveStage(choice, index == state.Index);
-                choice.Click += async (_, _) =>
-                {
-                    if (App.Settings.SafeMode || !device.CanChangeDpi || !ReferenceEquals(device.DpiSettings, state) || !App.Battery.Devices.Contains(device))
-                    { status.Text = "设备状态已变化，请重新打开设置"; return; }
-                    if (target == state.Index) return;
-                    choices.IsEnabled = false;
-                    status.Text = "正在确认 DPI…";
-                    try
+                    int target = index;
+                    var choice = new Button
                     {
-                        var preferences = App.Battery.Preferences;
-                        string id = device.Id;
-                        var result = await Task.Run(() => HidDiscovery.ReadOrChangeMouseDpi(preferences, id, new(state, target)));
-                        if (result != null)
+                        Content = snapshot.OptionLabel(index), IsEnabled = writable, Style = actionStyle,
+                        BorderBrush = hoverBrush, Margin = new Thickness(4), Padding = new Thickness(5, 8, 5, 8)
+                    };
+                    SetActiveStage(choice, index == snapshot.Index);
+                    choice.Click += async (_, _) =>
+                    {
+                        if (App.Settings.SafeMode || !device.CanChangeDpi ||
+                            (snapshot.Protocol != MouseDpiProtocol.Mhub && !ReferenceEquals(device.DpiSettings, snapshot)) ||
+                            !App.Battery.Devices.Contains(device))
+                        { status.Text = "设备状态已变化，请重新打开设置"; return; }
+                        if (target == snapshot.Index) return;
+                        choices.IsEnabled = false;
+                        status.Text = "正在确认 DPI…";
+                        try
                         {
-                            device.Dpi = result.Dpi;
-                            device.DpiSettings = result.DpiSettings;
-                            for (int i = 0; i < choices.Children.Count; i++)
-                                SetActiveStage((Button)choices.Children[i], i == result.DpiSettings?.Index);
+                            var preferences = App.Battery.Preferences;
+                            var result = await Task.Run(() => HidDiscovery.ReadOrChangeMouseDpi(preferences, device.Id, new(snapshot, target)));
+                            if (result != null)
+                            {
+                                device.Dpi = result.Dpi;
+                                device.DpiSettings = result.DpiSettings;
+                                ShowDpiStages(result.DpiSettings);
+                            }
+                            status.Text = result == null ? "未能确认更改，请刷新后重试" : device.DpiLabel;
                         }
-                        status.Text = result == null ? "未能确认更改，请刷新后重试" : device.DpiLabel;
-                    }
-                    catch (Exception) { status.Text = "未能确认更改，请刷新后重试"; }
-                    finally { choices.IsEnabled = true; App.Battery.Poll(); }
-                };
-                choices.Children.Add(choice);
+                        catch (Exception) { status.Text = "未能确认更改，请刷新后重试"; }
+                        finally { choices.IsEnabled = true; App.Battery.Poll(); }
+                    };
+                    choices.Children.Add(choice);
+                }
             }
             var close = new Button
             {
@@ -152,7 +163,41 @@ namespace MouseDock.Views
             var popup = _legacyDpiWindow;
             close.Click += (_, _) => popup.Close();
             popup.Closed += (_, _) => { if (ReferenceEquals(_legacyDpiWindow, popup)) _legacyDpiWindow = null; };
+            bool refreshMhub = state?.Protocol == MouseDpiProtocol.Mhub && device.Connected &&
+                device.RecognitionEnabled && !App.Settings.SafeMode;
+            if (refreshMhub) hint.Text = "正在读取鼠标当前配置…";
+            else ShowDpiStages(state);
             popup.Show();
+
+            if (refreshMhub)
+            {
+                DetectedDevice result = null;
+                try
+                {
+                    var preferences = App.Battery.Preferences;
+                    string instanceId = device.Id;
+                    result = await Task.Run(() => _readLegacyDpi(preferences, instanceId));
+                }
+                catch (Exception) { }
+                await Dispatcher.InvokeAsync(() =>
+                {
+                    if (!ReferenceEquals(_legacyDpiWindow, popup)) return;
+                    if (result?.DpiSettings is { Protocol: MouseDpiProtocol.Mhub } fresh &&
+                        device.Connected && device.RecognitionEnabled && !App.Settings.SafeMode &&
+                        App.Battery.Devices.Contains(device))
+                    {
+                        device.Dpi = result.Dpi;
+                        device.DpiSettings = fresh;
+                        status.Text = device.DpiLabel;
+                        ShowDpiStages(fresh);
+                    }
+                    else
+                    {
+                        status.Text = "DPI —";
+                        hint.Text = "未能读取当前配置，请唤醒鼠标后重新打开";
+                    }
+                });
+            }
 
             void SetActiveStage(Button button, bool active)
             {
