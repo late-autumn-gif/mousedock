@@ -9,7 +9,7 @@
 | 迈从 A7 Ultra，5253:1020，2.4G | 用户实机通过 | 理论实现，读档和切档 | [设备反馈](A7-ULTRA-M2-V5-HE.md) · [DPI](MOUSE-DPI.md) |
 | MonsGeek M2 V5 HE，3151:5038，2.4G | 用户实机通过，接收器缓存显示为待刷新 | 不适用 | [反馈记录](A7-ULTRA-M2-V5-HE.md) |
 | 迈从 A7 V2 Ultra+／A7 V2 Pro，各自 3837:100B／100A，2.4G | 实机通过，85%／83% | 理论实现，仅读取 | [设备记录](SUPPORTED-DEVICES.md) · [DPI](MOUSE-DPI.md) |
-| 狼蛛 SC580，089D:062F，M137 实时确认 | 实机通过，82%，未充电 | 3311 的读档、切档、改档和回读离线通过，待实机；3315 已知档位只读 | [设备记录](SUPPORTED-DEVICES.md) · [DPI](MOUSE-DPI.md#狼蛛-sc580-24g) |
+| 狼蛛 SC580，089D:062F，M137 实时确认 | 实机通过，82%，未充电 | 3311 的读档、切档、改档和回读离线通过；3315 支持整表可确认的 250–15500 DPI 读档、切档和改档。两版待实机 | [设备记录](SUPPORTED-DEVICES.md) · [DPI](MOUSE-DPI.md#狼蛛-sc580-24g) |
 | VGN Neon75 Air，391D:2A05，2.4G | 实机通过，82% | 不适用 | [F7 实机记录](VGN-NEON75-AIR.md) |
 | ROG 夜魔 X，0B05:1ACE，配对型号 1C25 | 实机通过，50% | 不适用 | [设备记录](SUPPORTED-DEVICES.md) |
 | 罗技初代 GPW（C088 有线／C539 配对 4079）、G603（C539）、GPW2（C547） | 按各自身份进入 HID++ 读取 | 理论实现，按设备模式读取或修改当前 DPI | [电量](ORIGINAL-GPW.md) · [DPI](MOUSE-DPI.md) |

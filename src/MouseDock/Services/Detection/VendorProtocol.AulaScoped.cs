@@ -22,12 +22,13 @@ internal static partial class VendorProtocol
         {
             using var link = new AulaLink(route, path, vid, pid, instanceProduct, readDpi, dpiChange != null);
             trace?.Add("open-and-validate", true);
+            byte[] identifyFrame = null;
             var reading = route == AulaBatteryProtocol.Route.Sc580Receiver
-                ? AulaBatteryProtocol.ReadIdentify(link, trace)
+                ? AulaBatteryProtocol.ReadIdentify(link, trace, out identifyFrame)
                 : AulaBatteryProtocol.ReadSc630(link, NextSc630Sequence, trace);
             MouseDpiState dpi = null;
             if (readDpi && reading.Level >= 0)
-                dpi = route == AulaBatteryProtocol.Route.Sc580Receiver ? AulaSc580Dpi.Read(link, reading) :
+                dpi = route == AulaBatteryProtocol.Route.Sc580Receiver ? AulaSc580Dpi.Read(link, reading, identifyFrame) :
                     AulaSc630Dpi.ReadOrChange(link, NextSc630Sequence, dpiChange,
                         () => AulaBatteryProtocol.ReadSc630(link, NextSc630Sequence).Level >= 0);
             return reading with { Diagnostic = link.ReportMetadata + "；" + reading.Diagnostic, Dpi = dpi };

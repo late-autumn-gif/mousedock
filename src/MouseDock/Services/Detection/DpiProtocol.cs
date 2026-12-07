@@ -173,7 +173,7 @@ internal static partial class DpiProtocol
     internal static void ValidateValue(DpiSnapshot state, int value)
     {
         if (state.Family == DpiFamily.VkM3Lite) EncodeVkDpi(Convert.FromHexString(state.Context)[2], value);
-        if (state.Family == DpiFamily.AulaSc580) AulaSc580Dpi.Encode(value);
+        if (state.Family == DpiFamily.AulaSc580) AulaSc580Dpi.Encode(value, state.Minimum, state.Maximum);
         if (state.Family is DpiFamily.Atk or DpiFamily.Z7 or DpiFamily.Catalog or DpiFamily.Pulsar)
             EncodeStage(value, value, Codec(state));
     }

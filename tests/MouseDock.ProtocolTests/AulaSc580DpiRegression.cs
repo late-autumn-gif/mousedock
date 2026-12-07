@@ -38,6 +38,24 @@ internal static class AulaSc580DpiRegression
             "other model on shared receiver receives no DPI query");
         reply[11] = 221;
         Check(AulaSc580Dpi.Read(new Link(reply), reading) == null, "codes above the shared sensor range are unknown");
+        var wide = (byte[])reply.Clone();
+        wide[5] = 0x56;
+        wide[11] = 0xFF;
+        Seal(wide);
+        var sensor3315 = new Link(wide) { Sensor = 0x15 };
+        var identityBefore = sensor3315.Identify();
+        var scanned = AulaSc580Dpi.Read(sensor3315, reading, identityBefore);
+        Check(scanned is { Index: 5, Writable: false } && scanned.Values[5] == 15500,
+            "the card displays the 3315 value only from a verified compact reply and matching live identity");
+        Check(AulaSc580Dpi.Read(sensor3315, reading) == null, "3315 scan without an initial identity is rejected");
+        sensor3315.Sensor = 0x11;
+        Check(AulaSc580Dpi.Read(sensor3315, reading, identityBefore) == null, "sensor change invalidates the scan");
+        sensor3315.Sensor = 0x15;
+        wide[32]++;
+        Check(AulaSc580Dpi.Read(sensor3315, reading, identityBefore) == null, "the 3315 scan rejects a bad DPI checksum");
+        wide[11] = 4;
+        Seal(wide);
+        Check(AulaSc580Dpi.Read(sensor3315, reading, identityBefore) == null, "the 3315 scan never displays a possibly truncated high DPI code");
         return assertions + Editor();
     }
 
@@ -113,7 +131,7 @@ internal static class AulaSc580DpiRegression
         Check(Rejects(() => Read()) && link.Commands.All(command => command == 0x30), "another mouse receives Identify only");
         link = new EditorLink(); link.Details[15] = 0; Seal(link.Details);
         Check(Rejects(() => Read()) && link.Commands.All(command => command == 0x30), "offline mouse receives Identify only");
-        link = new EditorLink(); link.Details[11] = 0x15; Seal(link.Details);
+        link = new EditorLink(); link.Details[11] = 0x25; Seal(link.Details);
         state = Read();
         Check(!state.Writable && Rejects(() => Apply(state, 3, null)) && link.Changes.Count == 0,
             "different sensor does not receive a settings page");
@@ -125,6 +143,51 @@ internal static class AulaSc580DpiRegression
         Check(Rejects(() => Read()) && link.Changes.Count == 0, "short DPI frame");
         link = new EditorLink { Silent = true };
         Check(Rejects(() => Read()) && link.Commands.SequenceEqual(new byte[] { 0x30, 0x30 }), "silent receiver has a bounded retry");
+
+        link = new EditorLink();
+        link.Details[11] = 0x15;
+        link.Page[11] = 0xFE;
+        Seal(link.Details);
+        Seal(link.Page);
+        state = Read();
+        Check(state.Writable && state.Minimum == 250 && state.Maximum == 15500 &&
+            state.Stages[5] == new DpiStage(15400, 15400), "3315 identifies the supported compact range");
+        state = Apply(state, 5, null);
+        Check(state.Active == 5 && state.Current.X == 15400 && link.Changes.Count == 1 &&
+            link.Changes[0].SequenceEqual(Convert.FromHexString("000300011B00561000000020000000300000004000000080000000FE0000000074")),
+            "3315 switching sends the complete official write page and preserves all stage values");
+        state = Apply(state, 5, 15500);
+        Check(state.Current == new DpiStage(15500, 15500) && link.Changes.Count == 2 &&
+            link.Changes[1][27] == 0xFF && link.Changes[1][28] == 0 && link.Changes[1][32] == 0x75,
+            "3315 editing at the maximum uses a little-endian slot with full readback");
+        foreach (int value in new[] { 250, 10000, 10100, 15500 })
+            Check(Apply(Read(), 0, value).Stages[0].X == value, "3315 valid compact DPI boundary " + value);
+        changes = link.Changes.Count;
+        foreach (int value in new[] { 50, 200, 251, 10050, 15550, 15600, 16000 })
+            Check(Rejects(() => Apply(Read(), 0, value)) && link.Changes.Count == changes,
+                "3315 rejects ambiguous or off-step values before writing " + value);
+        foreach (byte code in new byte[] { 0, 1, 2, 3, 4 })
+        {
+            link.Page[11] = code;
+            Seal(link.Page);
+            Check(Rejects(() => Read()) && link.Changes.Count == changes, "3315 rejects ambiguous compact code " + code);
+        }
+        link.Page[11] = 0xDC;
+        link.Page[12] = 1;
+        Seal(link.Page);
+        Check(Rejects(() => Read()) && link.Changes.Count == changes, "3315 rejects a different table layout");
+        link.Page[12] = 0;
+        Seal(link.Page);
+        state = Read();
+        link.Details[11] = 0x11;
+        Seal(link.Details);
+        Check(Rejects(() => Apply(state, 0, null)) && link.Changes.Count == changes,
+            "a receiver switching between 3315 and 3311 is rejected even with identical stage values");
+        link.Details[11] = 0x15;
+        Seal(link.Details);
+        link.IgnoreChange = true;
+        Check(Rejects(() => Apply(Read(), 5, 15500)) && link.Changes.Count == changes + 1,
+            "3315 never retries a write when the device did not confirm it");
         return assertions;
     }
 
@@ -186,6 +249,7 @@ internal static class AulaSc580DpiRegression
         internal readonly List<byte> Writes = new();
         internal string Identity = "M137";
         internal bool Online = true;
+        internal byte Sensor;
         private byte[]? next;
         public long Now { get; private set; }
 
@@ -201,17 +265,22 @@ internal static class AulaSc580DpiRegression
         {
             Writes.Add(request[1]);
             if (request[1] == 0x13) next = dpi;
-            else
-            {
-                next = new byte[33];
-                next[1] = 0x30;
-                next[3] = 1;
-                next[4] = 11;
-                Encoding.ASCII.GetBytes(Identity).CopyTo(next, 5);
-                next[14] = 65;
-                next[15] = Online ? (byte)1 : (byte)0;
-            }
+            else next = Identify();
             return true;
+        }
+
+        internal byte[] Identify()
+        {
+            var response = new byte[33];
+            response[1] = 0x30;
+            response[3] = 1;
+            response[4] = 11;
+            Encoding.ASCII.GetBytes(Identity).CopyTo(response, 5);
+            response[11] = Sensor;
+            response[14] = 65;
+            response[15] = Online ? (byte)1 : (byte)0;
+            Seal(response);
+            return response;
         }
 
         public bool SetFeature(byte[] request) => throw new NotSupportedException();

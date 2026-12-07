@@ -59,8 +59,13 @@ internal static class AulaBatteryProtocol
         return true;
     }
 
-    internal static ReferenceBatteryProtocol.Reading ReadIdentify(ReferenceBatteryProtocol.ILink link, BatteryReplay.Trace trace = null)
+    internal static ReferenceBatteryProtocol.Reading ReadIdentify(ReferenceBatteryProtocol.ILink link,
+        BatteryReplay.Trace trace = null) => ReadIdentify(link, trace, out _);
+
+    internal static ReferenceBatteryProtocol.Reading ReadIdentify(ReferenceBatteryProtocol.ILink link,
+        BatteryReplay.Trace trace, out byte[] acceptedFrame)
     {
+        acceptedFrame = null;
         var request = IdentifyRequest();
         ReferenceBatteryProtocol.Reading first = null;
         int rejected = 0, echoes = 0, notReady = 0, writeFailures = 0;
@@ -103,7 +108,11 @@ internal static class AulaBatteryProtocol
                 if (first != null && first.Identity != reading.Identity)
                     return ReferenceBatteryProtocol.Reading.Failed("两次 Identify 型号不一致，拒绝电量与命名");
                 accepted += " RX=" + last;
-                if (first != null) return reading with { Diagnostic = $"Identify 两次有效应答；回显={echoes} 无效={rejected} 未就绪={notReady}" + accepted };
+                if (first != null)
+                {
+                    acceptedFrame = raw;
+                    return reading with { Diagnostic = $"Identify 两次有效应答；回显={echoes} 无效={rejected} 未就绪={notReady}" + accepted };
+                }
                 first = reading;
                 break;
             }
