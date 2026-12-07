@@ -305,12 +305,12 @@ internal static partial class DpiProtocol
         if(fill!=null)fill(b);
         b[89]=RazerChecksum(b);return b;
     }
-    private static byte[] RazerConfirm(IDpiLink link,byte[] query)
+    private static byte[] RazerConfirm(IDpiLink link,byte[] query,int initialReplyDelayMs=60)
     {
         byte status=0;
         for(int i=0;i<8;i++)
         {
-            link.Delay(60);
+            link.Delay(i==0?initialReplyDelayMs:60);
             var b=link.GetFeature(0,RazerReport);
             if(b==null||b.Length!=RazerReport)continue;
             if(b[2]==query[2]&&b[7]==RazerDpiClass&&b[8]==query[8]&&b[89]==RazerChecksum(b))status=b[1];
@@ -350,7 +350,7 @@ internal static partial class DpiProtocol
         {
             byte[] query = RazerCurrentRequest(settings);
             if (!link.SetFeature(query)) throw new IOException("雷蛇 DPI 命令未完整发送");
-            var stage = DecodeRazerCurrent(RazerConfirm(link, query), settings)
+            var stage = DecodeRazerCurrent(RazerConfirm(link, query, settings.InitialReplyDelayMs), settings)
                 ?? throw Invalid("雷蛇当前 DPI 读数无效");
             return new(profile, 0, [stage], "current", RazerMin, settings.Maximum, 50,
                 note: settings.WriteStore == 0 ? "调整当前 DPI，X 与 Y 同时设为输入值。此设置只影响当前运行状态。" :
@@ -595,7 +595,7 @@ internal static partial class DpiProtocol
                     PutBe(b, 12, target.Current.Y);
                 }, settings.Transaction, 7);
                 Write(packet, true);
-                RazerConfirm(link, packet);
+                RazerConfirm(link, packet, settings.InitialReplyDelayMs);
             }
             else if(profile.Family==DpiFamily.Razer)
             {

@@ -11,6 +11,7 @@
 ## 文档索引
 
 - [当前支持设备与证据等级](docs/SUPPORTED-DEVICES.md)
+- [鼠标 DPI 适配与验证记录](docs/MOUSE-DPI.md)
 - [理论设备复核矩阵（2026-11-08）](docs/VERIFICATION-20260808.md)
 - [测试与基线](TESTING.md)
 - [已知问题](KNOWN_ISSUES.md)

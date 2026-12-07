@@ -1,3 +1,5 @@
+using MouseDock.Models;
+using MouseDock.Services;
 using MouseDock.Services.Detection;
 
 /// <summary>雷蛇 class 0x04 的离线回归：报文结构、档位表解析、改档值与切档。</summary>
@@ -85,6 +87,78 @@ internal static class RazerDpiRegression
                 link.Query[2] == 0x1F && link.Query[6] == 7 && link.Query[8] == 0x05 &&
                 link.Query[9] == 1 && link.Writes == 1, $"只写当前 DPI 并分别回读两轴 {pid:X4}");
         }
+        // 独立列举已核对的 USB PID、事务号、存储参数和传感器上限，避免测试跟着配置错误一起通过。
+        var newRoutes = new (ushort Pid, string Model, bool Wired, byte Transaction, byte WriteStore, int Maximum, int Delay)[]
+        {
+            (0x007C, "DeathAdder V2 Pro", true, 0x3F, 1, 20000, 60),
+            (0x007D, "DeathAdder V2 Pro", false, 0x3F, 1, 20000, 60),
+            (0x0086, "Basilisk Ultimate", true, 0x1F, 1, 20000, 60),
+            (0x0088, "Basilisk Ultimate", false, 0x1F, 1, 20000, 60),
+            (0x008F, "Naga Pro", true, 0x1F, 1, 20000, 60),
+            (0x0090, "Naga Pro", false, 0x1F, 1, 20000, 60),
+            (0x0094, "Orochi V2", false, 0x1F, 0, 18000, 400),
+            (0x00AA, "Basilisk V3 Pro", true, 0x1F, 1, 30000, 60),
+            (0x00AB, "Basilisk V3 Pro", false, 0x1F, 1, 30000, 60),
+            (0x00AF, "Cobra Pro", true, 0x1F, 1, 30000, 60),
+            (0x00B0, "Cobra Pro", false, 0x1F, 1, 30000, 60),
+            (0x00B4, "Naga V2 HyperSpeed", false, 0x1F, 1, 30000, 60),
+            (0x00B9, "Basilisk V3 X HyperSpeed", false, 0x1F, 1, 18000, 60),
+            (0x00C4, "DeathAdder V3 HyperSpeed", true, 0x1F, 1, 26000, 60),
+            (0x00C5, "DeathAdder V3 HyperSpeed", false, 0x1F, 1, 26000, 60),
+            (0x00CC, "Basilisk V3 Pro 35K", true, 0x1F, 1, 35000, 60),
+            (0x00CD, "Basilisk V3 Pro 35K", false, 0x1F, 1, 35000, 60)
+        };
+        Check(newRoutes.Select(route => route.Model).Distinct().Count() == 10, "十款鼠标按型号而非接口计数");
+        var dpiService = new DpiService(() => false, () => null);
+        var noIds = new HashSet<byte>();
+        var dpiSignature = new DpiSignature(1, 2, 9, 0, 91, noIds, noIds, noIds, new Dictionary<byte, int>());
+        foreach (var (pid, model, wired, transaction, writeStore, maximum, delay) in newRoutes)
+        {
+            var current = DpiProfiles.Native(0x1532, pid)!;
+            var selected = new DpiChannel("instance-razer-a", "razer-a", 0x1532, pid, 0, dpiSignature);
+            var other = selected with { InstanceId = "instance-razer-b", Path = "razer-b" };
+            var keyboard = selected with { Signature = dpiSignature with { Usage = 6 }, Path = "razer-keyboard" };
+            Check(current.Model == "Razer " + model && current.Wired == wired &&
+                DeviceRoutes.IsKnown(0x1532, pid, current.Model) &&
+                dpiService.Supports(new DeviceInfo { Id = selected.InstanceId, Kind = DeviceKind.Mouse, Detail = $"1532:{pid:X4}" }),
+                $"已有识别路线和 DPI 窗口入口 {pid:X4}");
+            Check(dpiSignature.Main(current, 0) && !dpiSignature.Main(current, 1) &&
+                !(dpiSignature with { Feature = 90 }).Main(current, 0) &&
+                DpiConnection.Resolve(selected.InstanceId, 0x1532, pid, [other, keyboard, selected]).Main == selected &&
+                Throws(() => DpiConnection.Resolve(selected.InstanceId, 0x1532, pid, [other, keyboard])) &&
+                Throws(() => DpiConnection.Resolve(selected.InstanceId, 0x1532, pid, [selected, selected with { Path = "duplicate" }])),
+                $"选择唯一匹配的同实例鼠标接口 {pid:X4}");
+            link = new Fake
+            {
+                CurrentOnly = true,
+                Transaction = transaction,
+                ReadStore = 0,
+                WriteStore = writeStore,
+                MinimumReplyDelay = delay
+            };
+            state = DpiProtocol.Read(current, link);
+            Check(state.CurrentOnly && state.Writable && state.Current == new DpiStage(1200, 1200) &&
+                state.Maximum == maximum && state.Step == 50 && link.LastReplyDelay == delay,
+                $"读取真实 X/Y，并按型号使用读取存储区、范围和应答时间 {pid:X4}");
+            Check(Throws(() => DpiProtocol.Apply(current, link, state, 0, maximum + 50, () => { })) &&
+                Throws(() => DpiProtocol.Apply(current, link, state, 0, null, () => { })) && link.Writes == 0,
+                $"越界和切档请求不发送写入 {pid:X4}");
+            applied = DpiProtocol.Apply(current, link, state, 0, maximum, () => { });
+            Check(applied.Current == new DpiStage(maximum, maximum) && link.Writes == 1 &&
+                link.Query[2] == transaction && link.Query[6] == 7 && link.Query[8] == 5 &&
+                link.Query[9] == writeStore && link.Query[89] == Fake.Checksum(link.Query),
+                $"只写当前 DPI，核对存储参数及写后回读 {pid:X4}");
+            link.Offline = true;
+            Check(Throws(() => DpiProtocol.Apply(current, link, applied, 0, 800, () => { })) && link.Writes == 1,
+                $"未取得在线回读时不再次写入 {pid:X4}");
+            link.Offline = false;
+            link.Live = maximum + 50;
+            Check(Throws(() => DpiProtocol.Read(current, link)), $"设备回报超出型号上限时拒绝显示 {pid:X4}");
+            link.Live = 1200;
+            link.WrongTransaction = true;
+            Check(Throws(() => DpiProtocol.Read(current, link)), $"不同事务的应答被拒绝 {pid:X4}");
+        }
+
         var v3 = DpiProfiles.Native(0x1532, 0x00C1)!;
         foreach (ushort pid in new ushort[] { 0x008A, 0x00A3 })
         {
@@ -124,7 +198,7 @@ internal static class RazerDpiRegression
             link.Writes == 1, "普通版接收器离线时不写入");
         Check(DpiProfiles.Native(0x1532, 0x00B3) == null && DpiProfiles.Native(0x1532, 0x00A4) == null &&
             DpiProfiles.Native(0x1532, 0x00DF) == null && DpiProfiles.Native(0x1532, 0x009E) == null &&
-            DpiProfiles.Native(0x1532, 0x00AF) == null, "公共 dongle、底座与其他型号保持关闭");
+            DpiProfiles.Native(0x1532, 0x00DA) == null, "公共 dongle、底座与其他型号保持关闭");
         link = new Fake { CurrentOnly = true, KeepOldLive = true };
         state = DpiProtocol.Read(v3, link);
         Check(Throws(() => DpiProtocol.Apply(v3, link, state, 0, 3200, () => { })) &&
@@ -155,6 +229,8 @@ internal static class RazerDpiRegression
         internal bool IgnoreWrites, Corrupt, CurrentOnly, KeepOldLive, WrongTransaction, Offline;
         internal byte Transaction = 0x1F, ReadStore = 1, WriteStore = 1;
         internal byte Active = 3;
+        internal int MinimumReplyDelay, LastReplyDelay;
+        private int replyDelay;
         private readonly byte[] ids = { 1, 2, 3, 4, 5 };
         private readonly int[] values = { 400, 800, 1200, 2400, 3200 };
         private byte[]? pending;
@@ -162,7 +238,7 @@ internal static class RazerDpiRegression
         public long Now => 0;
         public byte[] Read(int timeoutMs) => null!;
         public bool Write(byte[] packet, int timeoutMs) => false;
-        public void Delay(int milliseconds) { }
+        public void Delay(int milliseconds) => replyDelay += milliseconds;
 
         public bool SetFeature(byte[] packet)
         {
@@ -173,17 +249,19 @@ internal static class RazerDpiRegression
             if (IgnoreWrites && packet[8] is 0x05 or 0x06) return false;
             if (packet[8] is 0x05 or 0x06) { Writes++; Query = (byte[])packet.Clone(); }
             pending = (byte[])packet.Clone();
+            replyDelay = 0;
             return true;
         }
 
         public byte[] GetFeature(byte reportId, int length)
         {
-            if (pending == null || reportId != 0 || length != 91) return null!;
+            if (pending == null || reportId != 0 || length != 91 || replyDelay < MinimumReplyDelay) return null!;
+            LastReplyDelay = replyDelay;
             var query = pending; pending = null;
             if (Corrupt) { var bad = new byte[91]; bad[1] = 2; bad[8] = query[8]; bad[89] = 0x7F; return bad; }
             var reply = query.ToArray();
             reply[1] = Offline ? (byte)4 : (byte)2;
-            if (WrongTransaction) reply[2] = 0x3F;
+            if (WrongTransaction) reply[2] ^= 0x01;
             switch (query[8])
             {
                 case 0x85:

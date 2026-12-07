@@ -213,7 +213,10 @@ internal static partial class VendorProtocol
     private static int RazerCurrentDpiValue(MouseExpansionLink link, RazerCurrentDpi settings)
     {
         var query = DpiProtocol.RazerCurrentRequest(settings);
-        var frame = link.FeatureExchange(query, b => DpiProtocol.DecodeRazerCurrent(b, settings).HasValue, 3, 60);
+        // 慢接收器先等待它的响应窗口，周期扫描只取一次，避免额外等待占用电量链路。
+        int attempts = settings.InitialReplyDelayMs == 60 ? 3 : 1;
+        var frame = link.FeatureExchange(query, b => DpiProtocol.DecodeRazerCurrent(b, settings).HasValue,
+            attempts, settings.InitialReplyDelayMs);
         return DpiProtocol.DecodeRazerCurrent(frame, settings)?.X ?? -1;
     }
     private static byte[] RazerDpiFrame(MouseExpansionLink l,byte command,Action<byte[]> fill)

@@ -1,5 +1,13 @@
 # 测试
 
+## 十款雷蛇鼠标 DPI 适配（2026-12-07）
+
+- Windows Build 26300 的 Release 解决方案构建通过，0 警告、0 错误。协议测试项目保留既有编译告警。
+- `dotnet run --project tests/MouseDock.ProtocolTests -c Release` 通过 40,634 条离线协议与集成断言，较 1.3.0 基线新增 137 条。覆盖十款、17 个产品 ID，检查报告时间、实例隔离、错误集合、错误事务、越界、超时及写后双轴回读。
+- `--verify-feedback-report` 通过 43 项。`MouseDock.Checks --filter DPI` 通过 10/10 项。全量 WPF 首轮 217/218，外观及音频滑块指针捕获单项复测 1/1 通过。
+- 本机未枚举到这 17 个目标产品 ID。Windows 设备通信、唤醒以及设置的掉电持久性仍待实机验证。
+
+
 ## 1.3.0 整合测试（2026-12-06）
 
 在 Windows Build 26300.9974 和 .NET SDK 10.0.404 上验证。以 v1.2.9 为基线，合并 GitHub PR #62、#63 及本地设备适配分支。

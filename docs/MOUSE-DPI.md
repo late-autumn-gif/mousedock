@@ -32,6 +32,29 @@
 
 Windows 侧使用同一物理实例唯一的 `MI_00`、`0001/0002` 鼠标集合，Feature 91 报告 ID 0。安全模式下停用。通用 HyperPolling 接收器及 Mouse Dock Pro 底座的配对型号需单独确认。档位表写入和本应用的 Windows 实机测试待验证。 [OpenMouse 雷蛇硬件记录](https://github.com/OpenMouse-Project/mouse-protocol/blob/main/docs/razer-testing.md) · [逐产品协议参数](https://github.com/OpenMouse-Project/mouse-protocol/blob/main/src/razer/devices.ts)
 
+### 十款雷蛇鼠标的当前 DPI
+
+下列十款共 17 个产品 ID。VID 均为 `1532`，设置步进为 50 DPI。每条路径只使用同一物理实例的唯一 `MI_00`、`0001/0002` 鼠标集合。Windows Feature 长度需为 91 字节，Input 非空且无 Output。只能修改当前 X/Y DPI，界面关闭切档。蓝牙、通用 HyperPolling 接收器、Mouse Dock Pro、其它产品编号及没有匹配接口的固件仍保留未知状态。
+
+| 型号 | 有线 PID | 原装 2.4G PID | 调整范围 |
+| --- | --- | --- | --- |
+| DeathAdder V2 Pro | `007C` | `007D` | 100–20000 |
+| Basilisk Ultimate | `0086` | `0088` | 100–20000 |
+| Naga Pro | `008F` | `0090` | 100–20000 |
+| Orochi V2 | — | `0094` | 100–18000 |
+| Basilisk V3 Pro | `00AA` | `00AB` | 100–30000 |
+| Cobra Pro | `00AF` | `00B0` | 100–30000 |
+| Naga V2 HyperSpeed | — | `00B4` | 100–30000 |
+| Basilisk V3 X HyperSpeed | — | `00B9` | 100–18000 |
+| DeathAdder V3 HyperSpeed | `00C4` | `00C5` | 100–26000 |
+| Basilisk V3 Pro 35K | `00CC` | `00CD` | 100–35000 |
+
+- OpenRazer 在 USB 鼠标接口读取 `04/85`，请求长度字段为 7，存储参数 `00`。本轮采用同一参数读取大端 X/Y，先检查事务号、状态、长度、命令和异或校验和。DeathAdder V2 Pro 两个 PID 的事务号为 `3F`，其余为 `1F`。 [OpenRazer 型号和事务](https://github.com/openrazer/openrazer/blob/482fa7d66c7d63c295b2ebcf591aa799ba86eddf/driver/razermouse_driver.c) · [OpenRazer 报文构造](https://github.com/openrazer/openrazer/blob/482fa7d66c7d63c295b2ebcf591aa799ba86eddf/driver/razerchromacommon.c)
+- 写入 `04/05` 前重读当前两轴，读数与窗口快照一致才提交。九款依据 OpenRazer 实际发送的字节使用存储参数 `01`；Orochi V2 采用独立实现使用的 `00`，每次发送后等待 400 毫秒再取应答。写后均重新读取并核对两个轴。修改当前值的持久性待硬件复测。 [Orochi V2 协议与时序](https://github.com/sanicxt/orochi-monitor/tree/51709dc82611de37f7bb9b34fd1c5265a2a453a8)
+- DeathAdder V3 HyperSpeed 按厂商 26000 上限校验，Basilisk V3 Pro 和 35K 分别限至 30000 和 35000。Basilisk V3 Pro 的 Windows 公共资料证实其鼠标集合具有可用的 Feature 通道。 [DeathAdder V3 HyperSpeed 规格](https://www.razer.com/gaming-mice/razer-deathadder-v3-hyperspeed) · [Basilisk V3 Pro 系列规格](https://www.razer.com/gaming-mice/razer-basilisk-v3-pro-35k) · [Windows 通道观察](https://github.com/kev-landry/basilisk-configurator/blob/main/docs/protocol.md#transport)
+
+使用合成链路通过 17 个 PID 的路由、范围、改值和回读检查。也覆盖同型号实例隔离、错误集合、错误事务号、超时和边界。新增设备的 MouseDock Windows 实机读写仍待验证。
+
 ### 雷蛇 Viper Mini 与 Cobra
 
 Viper Mini `1532:008A` 与 Cobra `1532:00A3` 都走有线 `MI_00` 的 `0001/0002` 鼠标集合，使用带报告 ID 共 91 字节的 Feature 报文。DPI 命令的事务号为 `FF`，读取 `04/85` 传 `00`，设置 `04/05` 传 `01`。MouseDock 提供 100–8500 DPI、50 DPI 步进，设置前复核当前值，设置后回读两轴。OpenMouse 已在两款鼠标上验证协议。MouseDock 使用合成链路通过回归，实际 Windows 描述符和读写待实机。 [公开实机记录](https://github.com/OpenMouse-Project/mouse-protocol/blob/main/docs/razer-testing.md#viper-mini-verified-on-hardware) · [Razer Cobra 规格](https://www.razer.com/gaming-mice/razer-cobra?page=tech-specs)

@@ -8,7 +8,8 @@ internal sealed record DpiProfile(ushort Vid, ushort Pid, ushort Page, ushort Us
     string Model, DpiFamily Family, bool Wired = false, bool WriteApproved = true,
     int Cid = -1, int Mid = -1, string Codec = "", RazerCurrentDpi RazerCurrent = null);
 
-internal sealed record RazerCurrentDpi(byte Transaction, byte ReadStore, int Maximum, byte WriteStore = 1, int InputLength = 0);
+internal sealed record RazerCurrentDpi(byte Transaction, byte ReadStore, int Maximum, byte WriteStore = 1,
+    int InputLength = 0, int InitialReplyDelayMs = 60);
 
 /// <summary>Verified routes for DPI settings. Battery support never adds settings permission.</summary>
 internal static class DpiProfiles
@@ -44,6 +45,25 @@ internal static class DpiProfiles
         // 0x007A 为同款鼠标 USB 直连。
         new DpiProfile(0x1532, 0x007B, 0x0001, 0x0002, "Razer Viper Ultimate", DpiFamily.Razer),
         new DpiProfile(0x1532, 0x007A, 0x0001, 0x0002, "Razer Viper Ultimate", DpiFamily.Razer, true),
+        // 这些型号按各自 PID 的公开 DPI 事务读取运行值，不能继承通用接收器的写入权限。
+        RazerMouse(0x007C, "Razer DeathAdder V2 Pro", 20000, true, transaction: 0x3F, readStore: 0),
+        RazerMouse(0x007D, "Razer DeathAdder V2 Pro", 20000, false, transaction: 0x3F, readStore: 0),
+        RazerMouse(0x0086, "Razer Basilisk Ultimate", 20000, true, readStore: 0),
+        RazerMouse(0x0088, "Razer Basilisk Ultimate", 20000, false, readStore: 0),
+        RazerMouse(0x008F, "Razer Naga Pro", 20000, true, readStore: 0),
+        RazerMouse(0x0090, "Razer Naga Pro", 20000, false, readStore: 0),
+        RazerMouse(0x0094, "Razer Orochi V2", 18000, false, readStore: 0, writeStore: 0, initialReplyDelayMs: 400),
+        RazerMouse(0x00AA, "Razer Basilisk V3 Pro", 30000, true, readStore: 0),
+        RazerMouse(0x00AB, "Razer Basilisk V3 Pro", 30000, false, readStore: 0),
+        RazerMouse(0x00AF, "Razer Cobra Pro", 30000, true, readStore: 0),
+        RazerMouse(0x00B0, "Razer Cobra Pro", 30000, false, readStore: 0),
+        RazerMouse(0x00B4, "Razer Naga V2 HyperSpeed", 30000, false, readStore: 0),
+        RazerMouse(0x00B9, "Razer Basilisk V3 X HyperSpeed", 18000, false, readStore: 0),
+        RazerMouse(0x00C4, "Razer DeathAdder V3 HyperSpeed", 26000, true, readStore: 0),
+        RazerMouse(0x00C5, "Razer DeathAdder V3 HyperSpeed", 26000, false, readStore: 0),
+        RazerMouse(0x00CC, "Razer Basilisk V3 Pro 35K", 35000, true, readStore: 0),
+        RazerMouse(0x00CD, "Razer Basilisk V3 Pro 35K", 35000, false, readStore: 0),
+
         RazerMouse(0x008A, "Razer Viper Mini", 8500, true, transaction: 0xFF, readStore: 0),
         RazerMouse(0x00A3, "Razer Cobra", 8500, true, transaction: 0xFF, readStore: 0),
         RazerMouse(0x00A5, "Razer Viper V2 Pro", 30000, true),
@@ -64,8 +84,9 @@ internal static class DpiProfiles
     });
 
     private static DpiProfile RazerMouse(ushort pid, string model, int maximum, bool wired,
-        byte transaction = 0x1F, byte readStore = 1) =>
-        new(0x1532, pid, 1, 2, model, DpiFamily.Razer, wired, RazerCurrent: new(transaction, readStore, maximum));
+        byte transaction = 0x1F, byte readStore = 1, byte writeStore = 1, int initialReplyDelayMs = 60) =>
+        new(0x1532, pid, 1, 2, model, DpiFamily.Razer, wired,
+            RazerCurrent: new(transaction, readStore, maximum, writeStore, InitialReplyDelayMs: initialReplyDelayMs));
 
     // DB227 cMouse 1.3.13. The live CID/MID selects the sensor codec before writing.
     private static readonly HashSet<ushort> pulsarPids =

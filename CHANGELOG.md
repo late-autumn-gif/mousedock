@@ -1,5 +1,11 @@
 # MouseDock 更新日志
 
+## 未发布
+
+### 设备兼容性
+
+- 为雷蛇 DeathAdder V2 Pro／V3 HyperSpeed、Basilisk Ultimate／V3 Pro／V3 Pro 35K／V3 X HyperSpeed、Naga Pro／V2 HyperSpeed、Cobra Pro 和 Orochi V2 增加当前 DPI 读取与修改，写入后回读双轴。覆盖指定的 17 个产品 ID，离线验证通过，待 Windows 实机复测。
+
 ## MouseDock 1.3.0（2026-12-06，Windows x64）
 
 ### 新功能
