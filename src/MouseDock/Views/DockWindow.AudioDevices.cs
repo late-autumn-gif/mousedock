@@ -1,8 +1,10 @@
 using System;
+using System.Linq;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
+using System.Windows.Threading;
 using MouseDock.Controls;
 using MouseDock.Services;
 using NAudio.CoreAudioApi;
@@ -17,14 +19,23 @@ public partial class DockWindow
     private async void OnAudioDevicesClick(object sender, RoutedEventArgs e)
     {
         e.Handled = true;
-        if (_audioClosed || _switchingAudio || sender is not Button { CommandParameter: FluidSelectionGrid track } button) return;
+        if (sender is not Button { Parent: FluidSelectionGrid track } button) return;
+        // 拖动结束后再打开菜单，让切换栏先释放鼠标捕获。
+        await Dispatcher.Yield(DispatcherPriority.Input);
+        if (_audioClosed || _switchingAudio || !track.IsVisible || !track.IsLoaded) return;
         bool wasOpen = button.ContextMenu?.IsOpen == true;
         CloseAudioDeviceMenu();
         if (wasOpen) return;
 
-        DataFlow flow = Equals(button.Tag, "output") ? DataFlow.Render : DataFlow.Capture;
-        var menu = App.CreateThemedMenu(button, themeBackground: true);
-        menu.MinWidth = button.ActualWidth;
+        SelectAudioDirection(track, button);
+        DataFlow flow = AudioDirection(track);
+        if (AudioStatusFor(track) is { } status)
+        {
+            status.Text = flow == DataFlow.Render ? "正在读取当前输出…" : "正在读取当前输入…";
+            status.ToolTip = null;
+        }
+        var menu = App.CreateThemedMenu(track, themeBackground: true);
+        menu.MinWidth = track.ActualWidth;
         menu.Placement = PlacementMode.Bottom;
         var loading = new MenuItem { Header = "正在读取音频设备…", IsEnabled = false };
         menu.Items.Add(new MenuItem { Header = button.Content, IsEnabled = false, FontWeight = FontWeights.SemiBold });
@@ -38,10 +49,12 @@ public partial class DockWindow
         button.ContextMenu = _audioDeviceMenu = menu;
         menu.IsOpen = true;
 
-        var inventory = await Task.Run(_readAudioInventory);
+        InvalidateAudioInventory();
+        var inventory = await GetAudioInventoryAsync();
         await Dispatcher.InvokeAsync(() =>
         {
-            if (_audioClosed || !menu.IsOpen) return;
+            if (_audioClosed || inventory == null || !menu.IsOpen) return;
+            ShowAudioSelection(track, inventory);
             var snapshot = flow == DataFlow.Render ? inventory.Output : inventory.Input;
             if (snapshot.Error != null || snapshot.Devices.Length == 0)
             {
@@ -58,9 +71,31 @@ public partial class DockWindow
         });
     }
 
-    private void OnAudioDevicesUnloaded(object sender, RoutedEventArgs e)
+    internal static void SelectAudioDirection(FluidSelectionGrid track, Button selected)
     {
-        if (sender is Button { ContextMenu: { } menu }) menu.IsOpen = false;
+        track.Select(selected);
+        foreach (var button in track.Children.OfType<Button>())
+        {
+            bool active = ReferenceEquals(button, selected);
+            button.FontWeight = active ? FontWeights.SemiBold : FontWeights.Normal;
+            System.Windows.Automation.AutomationProperties.SetItemStatus(button, active ? "当前方向" : "");
+        }
+    }
+
+    private static DataFlow AudioDirection(FluidSelectionGrid track) =>
+        track.SelectedStop is Button { Tag: "input" } ? DataFlow.Capture : DataFlow.Render;
+
+    internal static void ShowAudioSelection(FluidSelectionGrid track, WindowsAudioRouting.AudioInventory inventory, string feedback = null)
+    {
+        if (AudioStatusFor(track) is not TextBlock status) return;
+        bool output = AudioDirection(track) == DataFlow.Render;
+        var snapshot = output ? inventory.Output : inventory.Input;
+        var current = snapshot.Devices.FirstOrDefault(endpoint => WindowsAudioRouting.IsSame(endpoint.Id, snapshot.DefaultId));
+        string label = current != null
+            ? $"{(output ? "当前输出" : "当前输入")} · {current.Name}"
+            : snapshot.Error ?? (output ? "未找到默认输出设备" : "未找到默认输入设备");
+        status.Text = string.IsNullOrEmpty(feedback) ? label : $"{label}\n{feedback}";
+        status.ToolTip = current?.Name;
     }
 
     private void CloseAudioDeviceMenu()
@@ -79,8 +114,7 @@ public partial class DockWindow
             InvalidateAudioInventory();
             var inventory = await GetAudioInventoryAsync();
             if (_audioClosed || inventory == null) return;
-            string feedback = result.Success && flow == DataFlow.Render ? null : result.Message;
-            CompleteAudioSwitch(track, WithCurrentAudioDefault(inventory).Output, feedback);
+            CompleteAudioSwitch(track, inventory, result.Success ? null : result.Message);
         }).Task.Unwrap();
     }
 
@@ -93,13 +127,13 @@ public partial class DockWindow
         if (AudioStatusFor(track) is { } status) status.Text = message;
     }
 
-    private void CompleteAudioSwitch(FluidSelectionGrid track, WindowsAudioRouting.Snapshot output, string feedback)
+    private void CompleteAudioSwitch(FluidSelectionGrid track, WindowsAudioRouting.AudioInventory inventory, string feedback)
     {
         _switchingAudio = false;
         foreach (var grid in _audioSwitches)
         {
             grid.IsEnabled = true;
-            ShowAudioSelection(grid, output, ReferenceEquals(grid, track) ? feedback : null);
+            ShowAudioSelection(grid, inventory, ReferenceEquals(grid, track) ? feedback : null);
         }
     }
 }

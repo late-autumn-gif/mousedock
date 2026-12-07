@@ -54,10 +54,7 @@
             <Setter Property="BorderBrush" Value="Transparent"/>
         </Style>
         <Style x:Key="DockAudioDeviceMenu" TargetType="Button" BasedOn="{StaticResource DockAudioAction}">
-            <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
-            <Setter Property="Padding" Value="9,3"/>
-            <Setter Property="Background" Value="{Binding Readability.AudioTrack, RelativeSource={RelativeSource AncestorType=Window}}"/>
-            <Setter Property="BorderBrush" Value="{Binding Readability.AudioBorder, RelativeSource={RelativeSource AncestorType=Window}}"/>
+            <Setter Property="Padding" Value="8,3"/>
             <Setter Property="AutomationProperties.Name" Value="{Binding Content, RelativeSource={RelativeSource Self}}"/>
             <Setter Property="ContentTemplate">
                 <Setter.Value>
@@ -65,7 +62,7 @@
                         <Grid>
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="14"/>
-                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
                                 <ColumnDefinition Width="12"/>
                             </Grid.ColumnDefinitions>
                             <Path x:Name="DeviceIcon" Width="13" Height="13" Stretch="Uniform"
@@ -74,7 +71,7 @@
                                   Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
                                   Data="M2,6 H5 L9,3 V13 L5,10 H2 Z M11,6 Q14,8 11,10 M13,4 Q18,8 13,12"/>
                             <TextBlock x:Name="DeviceLabel" Grid.Column="1" Text="{Binding}" FontSize="12"
-                                       VerticalAlignment="Center" Margin="7,0,4,0"/>
+                                       VerticalAlignment="Center" Margin="7,0,7,0"/>
                             <Path x:Name="Arrow" Grid.Column="2" Width="9" Height="5"
                                   HorizontalAlignment="Center" VerticalAlignment="Center" RenderTransformOrigin="0.5,0.5"
                                   Stretch="Uniform" Data="M1,1 L5,5 L9,1" StrokeThickness="1.4"
@@ -286,35 +283,22 @@
                                     <c:FluidSelectionGrid x:Name="HeadsetAudioSelection" Columns="2" DragThumb="True"
                                           Tag="{Binding ElementName=HeadsetAudioStatus}" Loaded="OnAudioSwitchLoaded" Unloaded="OnAudioSwitchUnloaded"
                                           IsVisibleChanged="OnAudioSwitchVisibilityChanged" DataContextChanged="OnAudioSwitchDataContextChanged"
-                                          DragFromTrack="True" Focusable="True" KeyboardNavigation.IsTabStop="False" FocusVisualStyle="{x:Null}"
+                                          DragFromTrack="True" ClickSelectedStop="True" Focusable="True"
+                                          KeyboardNavigation.IsTabStop="False" FocusVisualStyle="{x:Null}"
                                           Fill="{Binding Readability.AudioThumb, RelativeSource={RelativeSource AncestorType=Window}}"
-                                          AutomationProperties.Name="音频设备快捷切换">
-                                        <Button x:Name="SpeakerAudioButton" Tag="speaker" Click="OnAudioOutputClick" Style="{StaticResource DockAudioAction}"
-                                                Content="扬声器" Padding="6,3" TabIndex="0"
-                                                ToolTip="切换到电脑内建扬声器。有唯一配对的麦克风时一并切换。"/>
-                                        <Button x:Name="HeadsetAudioButton" Tag="headset" Click="OnAudioOutputClick" Style="{StaticResource DockAudioAction}"
-                                                Content="耳机" Padding="6,3" TabIndex="1"
-                                                ToolTip="切换到本耳机。有唯一配对的麦克风时一并切换。"/>
+                                          AutomationProperties.Name="音频输入与输出">
+                                        <Button x:Name="OutputDevicesButton" Content="输出设备" Tag="output" TabIndex="0"
+                                                Style="{StaticResource DockAudioDeviceMenu}" Click="OnAudioDevicesClick"
+                                                ToolTip="查看并选择 Windows 默认播放设备"/>
+                                        <Button x:Name="InputDevicesButton" Content="输入设备" Tag="input" TabIndex="1"
+                                                Style="{StaticResource DockAudioDeviceMenu}" Click="OnAudioDevicesClick"
+                                                ToolTip="查看并选择 Windows 默认录音设备"/>
                                     </c:FluidSelectionGrid>
                                 </Border>
-                                <UniformGrid Columns="2" Margin="0,5,0,0">
-                                    <Button x:Name="OutputDevicesButton" Content="输出设备" Tag="output" TabIndex="2"
-                                            Margin="0,0,3,0" Style="{StaticResource DockAudioDeviceMenu}"
-                                            ToolTip="选择 Windows 默认播放设备"
-                                            CommandParameter="{Binding ElementName=HeadsetAudioSelection}"
-                                            IsEnabled="{Binding IsEnabled, ElementName=HeadsetAudioSelection}"
-                                            Click="OnAudioDevicesClick" Unloaded="OnAudioDevicesUnloaded"/>
-                                    <Button x:Name="InputDevicesButton" Content="输入设备" Tag="input" TabIndex="3"
-                                            Margin="3,0,0,0" Style="{StaticResource DockAudioDeviceMenu}"
-                                            ToolTip="选择 Windows 默认录音设备"
-                                            CommandParameter="{Binding ElementName=HeadsetAudioSelection}"
-                                            IsEnabled="{Binding IsEnabled, ElementName=HeadsetAudioSelection}"
-                                            Click="OnAudioDevicesClick" Unloaded="OnAudioDevicesUnloaded"/>
-                                </UniformGrid>
                                 <Border Margin="6,5,6,0">
                                     <TextBlock x:Name="HeadsetAudioStatus" Style="{StaticResource DockReadableText}"
                                                FontSize="12" TextAlignment="Center" TextWrapping="Wrap"
-                                               AutomationProperties.LiveSetting="Polite" Text="正在读取当前播放设备…"
+                                               AutomationProperties.LiveSetting="Polite" Text="正在读取当前输出…"
                                                Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Window}}"/>
                                 </Border>
                             </StackPanel>

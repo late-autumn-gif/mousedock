@@ -115,16 +115,11 @@ internal static class DeviceQuickActionsChecks
         var headset = new DeviceInfo { Name = "耳机测试设备", Kind = DeviceKind.Headset, Level = 86, ConfirmedModel = "Air Plus Pro3" };
         int enumerations = 0;
         string currentOutput = "headset", currentInput = "headset-mic";
-        var applied = new System.Collections.Concurrent.ConcurrentQueue<string>();
         var endpointsApplied = new System.Collections.Concurrent.ConcurrentQueue<(DataFlow Flow, string Id)>();
         var dock = new DockWindow(new WallpaperEngineSource().ReadAsync, () =>
         {
             Interlocked.Increment(ref enumerations);
             return new(new(outputs, Volatile.Read(ref currentOutput)), new(inputs, Volatile.Read(ref currentInput)));
-        }, pair =>
-        {
-            applied.Enqueue(pair.Output.Id);
-            return new(true, "ok");
         }, (flow, endpoint) =>
         {
             endpointsApplied.Enqueue((flow, endpoint.Id));
@@ -137,92 +132,61 @@ internal static class DeviceQuickActionsChecks
         TaskbarEmbeddingChecks.Pump(100);
         fixture.Battery.VisibleDevices.Add(headset);
         TaskbarEmbeddingChecks.Pump(450);
-        var buttons = FindButtons(dock).Where(button => button.Name is "SpeakerAudioButton" or "HeadsetAudioButton").ToArray();
-        var output = buttons.Single(button => button.Name == "SpeakerAudioButton" && button.DataContext == headset);
-        var input = buttons.Single(button => button.Name == "HeadsetAudioButton" && button.DataContext == headset);
-        Require(output.IsVisible && input.IsVisible && output.TranslatePoint(new Point(), input).X < 0 &&
+        var buttons = FindButtons(dock).Where(button => button.Name is "OutputDevicesButton" or "InputDevicesButton").ToArray();
+        var outputMenuButton = buttons.Single(button => button.Name == "OutputDevicesButton" && button.DataContext == headset);
+        var inputMenuButton = buttons.Single(button => button.Name == "InputDevicesButton" && button.DataContext == headset);
+        Require(outputMenuButton.IsVisible && inputMenuButton.IsVisible &&
+            outputMenuButton.TranslatePoint(new Point(), inputMenuButton).X < 0 &&
             buttons.Where(button => button.DataContext != headset).All(button => !button.IsVisible),
-            "Audio buttons must appear only on headset cards, with output on the left.");
-        dock.ApplyTheme(MouseDock.App.Theme, false);
+            "The two directions must appear only on headset cards, with output on the left.");
 
         var context = DeviceActions.CreateMenu(headset, fixture.Battery);
         Require(!context.Items.OfType<MenuItem>().Any(item => item.Header is "切换输入设备" or "切换输出设备") &&
             context.Items.OfType<MenuItem>().Any(item => Equals(item.Header, "刷新设备")),
             "Headset right-click actions must keep device management without duplicate audio entries.");
-        Require(Equals(output.Tag, "speaker") && Equals(input.Tag, "headset") &&
-            Equals(output.Content, "扬声器") && Equals(input.Content, "耳机") && output.ContextMenu == null && input.ContextMenu == null, "Buttons should directly select playback targets.");
 
-        var track = (FluidSelectionGrid)output.Parent;
-        Require(ReferenceEquals(track, input.Parent) && track.Columns == 2, "The choices need one shared slider.");
-        Require(track.Parent is Border { Parent: StackPanel audioSection } &&
+        var track = (FluidSelectionGrid)outputMenuButton.Parent;
+        Require(ReferenceEquals(track, inputMenuButton.Parent) && track.Children.Count == 2 && track.ClickSelectedStop &&
+            track.Parent is Border { Parent: StackPanel { Children.Count: 2 } audioSection } &&
             audioSection.Parent is StackPanel deviceSection &&
             deviceSection.Children[0] is Border { Name: "Row" } row &&
             audioSection.TranslatePoint(new Point(), row).Y - row.ActualHeight is >= 0 and <= 6 &&
             !DeviceActions.GetEnabled(audioSection),
-            "The audio section must sit just below the device border as a separate control.");
-        Require(System.Windows.Automation.AutomationProperties.GetItemStatus(input) == "当前播放设备" &&
-            DockWindow.AudioStatusFor(track) is { Text: "当前播放 · 耳机 (2- Air Plus Pro3)" },
-            "A headset card added after startup must initialize through the real WPF loaded events.");
-        Require(Volatile.Read(ref enumerations) == 1, "Playback and capture should be prepared together exactly once.");
-        output.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-        TaskbarEmbeddingChecks.Pump(200);
-        input.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-        TaskbarEmbeddingChecks.Pump(200);
-        Require(applied.SequenceEqual(new[] { "speaker", "headset" }) &&
-            Volatile.Read(ref enumerations) == 1 &&
-            System.Windows.Automation.AutomationProperties.GetItemStatus(input) == "当前播放设备",
-            "Two normal clicks must reuse the prepared inventory and update only after confirmation.");
-        DockWindow.ShowAudioSelection(track, new(outputs, "speaker"));
-        Require(System.Windows.Automation.AutomationProperties.GetItemStatus(output) == "当前播放设备" &&
-            output.FontWeight == FontWeights.SemiBold && DockWindow.AudioStatusFor(track) is { Text: "当前播放 · 扬声器 (Realtek(R) Audio)" },
-            "The slider must identify the speaker without inspecting the microphone.");
-        DockWindow.ShowAudioSelection(track, new(outputs, "monitor"));
-        Require(string.IsNullOrEmpty(System.Windows.Automation.AutomationProperties.GetItemStatus(input)) &&
-            string.IsNullOrEmpty(System.Windows.Automation.AutomationProperties.GetItemStatus(output)) &&
-            DockWindow.AudioStatusFor(track) is { Text: "当前播放 · 显示器 (HDMI)" },
-            "An HDMI output must be displayed by name with neither side selected.");
-        DockWindow.ShowAudioSelection(track, new(outputs, "headset"), WindowsAudioRouting.UnpairedInputMessage);
-        TaskbarEmbeddingChecks.Pump(280);
-        Require(System.Windows.Automation.AutomationProperties.GetItemStatus(input) == "当前播放设备" &&
-            input.FontWeight == FontWeights.SemiBold && DockWindow.AudioStatusFor(track) is TextBlock status &&
-            status.Text.Contains("当前播放 · 耳机") && status.Text.Contains("已保留原输入") &&
-            status.IsVisible, "The headset and playback-only result must both be visible on the card.");
-        SaveVisual((FrameworkElement)dock.Content, "dock-headset-audio-buttons");
+            "A single two-stop rail and current endpoint status belong directly below the headset.");
+        Require(ReferenceEquals(track.SelectedStop, outputMenuButton) &&
+            DockWindow.AudioStatusFor(track) is { Text: "当前输出 · 耳机 (2- Air Plus Pro3)" } &&
+            Volatile.Read(ref enumerations) == 1 && endpointsApplied.IsEmpty,
+            "The output direction should initialize without changing any system defaults.");
 
-        var outputMenuButton = FindButtons(dock).Single(button => button.Name == "OutputDevicesButton" && button.DataContext == headset);
-        var inputMenuButton = FindButtons(dock).Single(button => button.Name == "InputDevicesButton" && button.DataContext == headset);
         foreach (string themeId in new[] { "cloud", "dusk" })
         {
             var theme = ThemePreset.ById(themeId);
             fixture.Set("Theme", theme);
             dock.ApplyTheme(theme, false);
             TaskbarEmbeddingChecks.Pump(150);
-            CheckDeviceButton(outputMenuButton, "输出设备");
-            CheckDeviceButton(inputMenuButton, "输入设备");
-            Require(outputMenuButton.TranslatePoint(new Point(outputMenuButton.ActualWidth, 0), inputMenuButton).X < 0 &&
+            var outputIcon = CheckDeviceButton(outputMenuButton, "输出设备");
+            var inputIcon = CheckDeviceButton(inputMenuButton, "输入设备");
+            Require(outputIcon.Data.ToString() != inputIcon.Data.ToString() &&
                 Math.Abs(inputMenuButton.ActualWidth - outputMenuButton.ActualWidth) <= 1 &&
-                output.TabIndex == 0 && input.TabIndex == 1 && outputMenuButton.TabIndex == 2 && inputMenuButton.TabIndex == 3,
-                "The selectors must share a row, use equal hit areas, and follow the shortcuts in tab order.");
-            Require(ColorContrast.Ratio(((SolidColorBrush)outputMenuButton.Foreground).Color,
-                ((SolidColorBrush)outputMenuButton.Background).Color) >= 4.5,
-                "Endpoint selector text needs readable contrast in light and dark themes.");
+                outputMenuButton.TabIndex == 0 && inputMenuButton.TabIndex == 1,
+                "The equal-width stops need distinct output and input icons and ordered tab stops.");
             SaveVisual((FrameworkElement)dock.Content, $"dock-headset-audio-{themeId}");
         }
 
-        void CheckDeviceButton(Button menu, string label)
+        System.Windows.Shapes.Path CheckDeviceButton(Button menu, string label)
         {
             var presenter = FindPresenter(menu);
             var text = (TextBlock)menu.ContentTemplate.FindName("DeviceLabel", presenter);
             var icon = (System.Windows.Shapes.Path)menu.ContentTemplate.FindName("DeviceIcon", presenter);
             var arrow = (System.Windows.Shapes.Path)menu.ContentTemplate.FindName("Arrow", presenter);
             Require(text.Text == label && Equals(menu.Content, label) && menu.IsVisible &&
-                menu.TranslatePoint(new Point(), track).Y >= track.ActualHeight &&
                 icon.TranslatePoint(new Point(icon.ActualWidth, 0), text).X <= 0 &&
                 arrow.TranslatePoint(new Point(), text).X >= text.ActualWidth,
-                $"{label} must have a leading icon and trailing chevron below the shortcut rail.");
+                $"{label} must have a leading icon and trailing chevron inside its stop.");
             Require(Hit(text) is DependencyObject textHit && menu.IsAncestorOf(textHit) &&
                 Hit(arrow) is DependencyObject arrowHit && menu.IsAncestorOf(arrowHit),
                 $"{label} must open from both its text and its chevron.");
+            return icon;
         }
 
         IInputElement Hit(FrameworkElement element) => dock.InputHitTest(
@@ -250,12 +214,16 @@ internal static class DeviceQuickActionsChecks
         PumpUntil(() => !outputMenu.IsOpen && ArrowAngle(outputMenuButton) == 0);
 
         var inputMenu = OpenMenu(inputMenuButton);
-        Require(ArrowAngle(inputMenuButton) == 180 &&
+        Require(ArrowAngle(inputMenuButton) == 180 && ReferenceEquals(track.SelectedStop, inputMenuButton) &&
+            DockWindow.AudioStatusFor(track) is { Text: "当前输入 · 麦克风 (Air Plus Pro3)" } && endpointsApplied.IsEmpty &&
             inputMenu.Items.OfType<MenuItem>().Where(item => item.IsEnabled).Select(item => item.Header).SequenceEqual(inputs.Select(endpoint => (object)endpoint.Name)),
             "The open input chevron must point up and list the active recording endpoints.");
+        SaveVisual((FrameworkElement)dock.Content, "dock-headset-audio-input");
+        SaveVisual(inputMenu, "dock-headset-audio-input-menu");
         Find(inputMenu.Items, "USB Microphone").RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
         PumpUntil(() => inputMenuButton.IsEnabled && endpointsApplied.Count == 1 && ArrowAngle(inputMenuButton) == 0);
-        Require(endpointsApplied.Single() == (DataFlow.Capture, "usb-mic") && currentOutput == "headset",
+        Require(endpointsApplied.Single() == (DataFlow.Capture, "usb-mic") && currentOutput == "headset" &&
+            DockWindow.AudioStatusFor(track) is { Text: "当前输入 · USB Microphone" },
             "Choosing an input closes its menu and changes recording only.");
         inputMenu = OpenMenu(inputMenuButton);
         Require(Find(inputMenu.Items, "USB Microphone").IsChecked, "Reopening reads the new Windows microphone default.");
@@ -264,7 +232,7 @@ internal static class DeviceQuickActionsChecks
         Find(outputMenu.Items, "显示器 (HDMI)").RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
         PumpUntil(() => outputMenuButton.IsEnabled && endpointsApplied.Count == 2 && ArrowAngle(outputMenuButton) == 0);
         Require(endpointsApplied.Last() == (DataFlow.Render, "monitor") && currentInput == "usb-mic" &&
-            DockWindow.AudioStatusFor(track) is { Text: "当前播放 · 显示器 (HDMI)" },
+            DockWindow.AudioStatusFor(track) is { Text: "当前输出 · 显示器 (HDMI)" },
             "Choosing an output changes playback only and refreshes the card's current output.");
 
         var calls = new List<(string Output, string? Input)>();
