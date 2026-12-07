@@ -79,28 +79,21 @@ internal static class InteractionMotionChecks
                 TaskbarEmbeddingChecks.Pump(400);
                 var buttons = VisualChildren(audioWindow).OfType<FluidSelectionGrid>().Single(track => track.DragFromTrack && track.IsVisible);
                 var stops = buttons.Children.OfType<Button>().ToArray();
-                var apply = typeof(DockWindow).GetMethod("OnAudioOutputClick", BindingFlags.Instance | BindingFlags.NonPublic)!
-                    .CreateDelegate<RoutedEventHandler>(audioWindow);
-                var requested = new List<object>();
-                foreach (var stop in stops)
-                {
-                    // 经过真实卡片的鼠标路由验证请求，测试不更改系统默认音频。
-                    stop.Click -= apply;
-                    stop.Click += (sender, _) => requested.Add(((Button)sender).Tag);
-                }
-                DockWindow.ShowAudioSelection(buttons, new([], null));
-                Require(buttons.DisplayedThumb.IsEmpty, "An unknown playback endpoint showed a false selection.");
-                Drag(buttons, buttons.ActualWidth * .75, () => requested.Count == 0, buttons.ActualWidth * .25);
-                Require(requested.SequenceEqual(new object[] { "headset" }) && buttons.DisplayedThumb.IsEmpty,
-                    "Dragging from an unselected audio track should route once and wait for confirmation.");
-                buttons.Select(stops[1]);
-                TaskbarEmbeddingChecks.Pump(330);
-                Require(buttons.DisplayedThumb.X > buttons.ActualWidth / 2 - 2, "The audio slider did not show the confirmed device.");
-                Capture((FrameworkElement)buttons.Parent, "headset-slider-after-confirmation");
-                Drag(buttons, buttons.ActualWidth * .25, () => requested.Count == 1);
-                Require(requested.Last().Equals("speaker") && requested.Count == 2, "Dragging the confirmed thumb back did not switch.");
+                Require(ReferenceEquals(buttons.SelectedStop, stops[0]), "Output must be selected before a device is chosen.");
+                Drag(buttons, buttons.ActualWidth * .75, () => stops[1].ContextMenu == null);
+                Require(ReferenceEquals(buttons.SelectedStop, stops[1]) && stops[1].ContextMenu is { IsOpen: true } inputMenu &&
+                    inputMenu.Items.OfType<MenuItem>().Any(item => Equals(item.Header, "没有可用的输入设备")),
+                    "Dragging to the microphone stop must open the input list, even if no inputs are available.");
+                stops[1].ContextMenu!.IsOpen = false;
+                Drag(buttons, buttons.ActualWidth * .25, () => stops[0].ContextMenu == null);
+                Require(ReferenceEquals(buttons.SelectedStop, stops[0]) && stops[0].ContextMenu is { IsOpen: true },
+                    "Dragging back must open the output list.");
+                stops[0].ContextMenu!.IsOpen = false;
                 Click(stops[0]);
-                Require(requested.Last().Equals("speaker") && requested.Count == 3, "Clicking the other audio stop did not switch.");
+                Require(stops[0].ContextMenu is { IsOpen: true }, "Clicking the selected output stop must reopen its list.");
+                Click(stops[1]);
+                Require(stops[0].ContextMenu == null && stops[1].ContextMenu is { IsOpen: true } &&
+                    ReferenceEquals(buttons.SelectedStop, stops[1]), "One click must switch directly to the input list.");
             }
             finally { audioWindow.Close(); }
         }

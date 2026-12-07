@@ -50,6 +50,7 @@ internal sealed class FluidSelectionGrid : UniformGrid
     public bool GlassHighlight { get; set; }
     public bool DragThumb { get; set; }
     public bool DragFromTrack { get; set; }
+    public bool ClickSelectedStop { get; set; }
 
     private Point? dragStart;
     private Rect dragOrigin;
@@ -75,6 +76,7 @@ internal sealed class FluidSelectionGrid : UniformGrid
     private RadioButton previousGlassChoice;
 
     private FrameworkElement selection;
+    internal FrameworkElement SelectedStop => selection;
     private Rect destination = Rect.Empty;
 
     public FluidSelectionGrid()
@@ -191,7 +193,7 @@ internal sealed class FluidSelectionGrid : UniformGrid
         CancelThumbDrag(notify: false);
         if (!moved)
         {
-            if (clicked != null && !ReferenceEquals(clicked, selection) && ReferenceEquals(clicked, StopAt(pointer)))
+            if (clicked != null && (ClickSelectedStop || !ReferenceEquals(clicked, selection)) && ReferenceEquals(clicked, StopAt(pointer)))
                 clicked.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent, clicked));
             return;
         }
@@ -214,7 +216,7 @@ internal sealed class FluidSelectionGrid : UniformGrid
         }
         else
         {
-            // 音频按钮会在两个端点确认后更新选中位置。
+            // 普通按钮由点击处理程序更新选中位置。
             closest.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent, closest));
         }
     }
