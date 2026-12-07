@@ -150,11 +150,11 @@ internal static class DeviceQuickActionsChecks
             context.Items.OfType<MenuItem>().Any(item => Equals(item.Header, "刷新设备")),
             "Headset right-click actions must keep device management without duplicate audio entries.");
         Require(Equals(output.Tag, "speaker") && Equals(input.Tag, "headset") &&
-            output.ContextMenu == null && input.ContextMenu == null, "Buttons should directly select playback targets.");
+            Equals(output.Content, "扬声器") && Equals(input.Content, "耳机") && output.ContextMenu == null && input.ContextMenu == null, "Buttons should directly select playback targets.");
 
         var track = (FluidSelectionGrid)output.Parent;
         Require(ReferenceEquals(track, input.Parent) && track.Columns == 2, "The choices need one shared slider.");
-        Require(track.Parent is Grid { Parent: Border { Parent: StackPanel audioSection } } &&
+        Require(track.Parent is Border { Parent: StackPanel audioSection } &&
             audioSection.Parent is StackPanel deviceSection &&
             deviceSection.Children[0] is Border { Name: "Row" } row &&
             audioSection.TranslatePoint(new Point(), row).Y - row.ActualHeight is >= 0 and <= 6 &&
@@ -191,24 +191,38 @@ internal static class DeviceQuickActionsChecks
 
         var outputMenuButton = FindButtons(dock).Single(button => button.Name == "OutputDevicesButton" && button.DataContext == headset);
         var inputMenuButton = FindButtons(dock).Single(button => button.Name == "InputDevicesButton" && button.DataContext == headset);
-        CheckSplitButton(output, outputMenuButton, "输出设备");
-        CheckSplitButton(input, inputMenuButton, "输入设备");
-
-        void CheckSplitButton(Button action, Button menu, string label)
+        foreach (string themeId in new[] { "cloud", "dusk" })
         {
-            var content = (StackPanel)action.Content;
-            var text = content.Children.OfType<TextBlock>().Single();
-            var divider = (Border)menu.ContentTemplate.FindName("Divider", FindPresenter(menu));
-            var arrow = (System.Windows.Shapes.Path)menu.ContentTemplate.FindName("Arrow", FindPresenter(menu));
+            var theme = ThemePreset.ById(themeId);
+            fixture.Set("Theme", theme);
+            dock.ApplyTheme(theme, false);
+            TaskbarEmbeddingChecks.Pump(150);
+            CheckDeviceButton(outputMenuButton, "输出设备");
+            CheckDeviceButton(inputMenuButton, "输入设备");
+            Require(outputMenuButton.TranslatePoint(new Point(outputMenuButton.ActualWidth, 0), inputMenuButton).X < 0 &&
+                Math.Abs(inputMenuButton.ActualWidth - outputMenuButton.ActualWidth) <= 1 &&
+                output.TabIndex == 0 && input.TabIndex == 1 && outputMenuButton.TabIndex == 2 && inputMenuButton.TabIndex == 3,
+                "The selectors must share a row, use equal hit areas, and follow the shortcuts in tab order.");
+            Require(ColorContrast.Ratio(((SolidColorBrush)outputMenuButton.Foreground).Color,
+                ((SolidColorBrush)outputMenuButton.Background).Color) >= 4.5,
+                "Endpoint selector text needs readable contrast in light and dark themes.");
+            SaveVisual((FrameworkElement)dock.Content, $"dock-headset-audio-{themeId}");
+        }
+
+        void CheckDeviceButton(Button menu, string label)
+        {
+            var presenter = FindPresenter(menu);
+            var text = (TextBlock)menu.ContentTemplate.FindName("DeviceLabel", presenter);
+            var icon = (System.Windows.Shapes.Path)menu.ContentTemplate.FindName("DeviceIcon", presenter);
+            var arrow = (System.Windows.Shapes.Path)menu.ContentTemplate.FindName("Arrow", presenter);
             Require(text.Text == label && Equals(menu.Content, label) && menu.IsVisible &&
-                content.Children[0] is System.Windows.Shapes.Path &&
-                divider.TranslatePoint(new Point(), text).X > text.ActualWidth &&
-                arrow.TranslatePoint(new Point(), divider).X > divider.ActualWidth &&
-                menu.TranslatePoint(new Point(menu.ActualWidth, 0), action).X <= action.ActualWidth,
-                $"{label} needs an icon and a trailing arrow separated by a vertical line inside its segment.");
-            Require(Hit(text) is DependencyObject textHit && action.IsAncestorOf(textHit) &&
+                menu.TranslatePoint(new Point(), track).Y >= track.ActualHeight &&
+                icon.TranslatePoint(new Point(icon.ActualWidth, 0), text).X <= 0 &&
+                arrow.TranslatePoint(new Point(), text).X >= text.ActualWidth,
+                $"{label} must have a leading icon and trailing chevron below the shortcut rail.");
+            Require(Hit(text) is DependencyObject textHit && menu.IsAncestorOf(textHit) &&
                 Hit(arrow) is DependencyObject arrowHit && menu.IsAncestorOf(arrowHit),
-                $"{label} must accept pointer input on both the label and the arrow.");
+                $"{label} must open from both its text and its chevron.");
         }
 
         IInputElement Hit(FrameworkElement element) => dock.InputHitTest(
@@ -226,18 +240,19 @@ internal static class DeviceQuickActionsChecks
             return button.ContextMenu!;
         }
 
-        Require(ArrowAngle(outputMenuButton) == 0 && ArrowAngle(inputMenuButton) == 0, "Closed arrows must point right.");
+        Require(ArrowAngle(outputMenuButton) == 0 && ArrowAngle(inputMenuButton) == 0, "Closed chevrons must point down.");
         var outputMenu = OpenMenu(outputMenuButton);
-        Require(ArrowAngle(outputMenuButton) == 90 && ArrowAngle(inputMenuButton) == 0 &&
+        Require(ArrowAngle(outputMenuButton) == 180 && ArrowAngle(inputMenuButton) == 0 &&
             outputMenu.Items.OfType<MenuItem>().Where(item => item.IsEnabled).Select(item => item.Header).SequenceEqual(outputs.Select(endpoint => (object)endpoint.Name)),
-            "The output menu must point down and list the active playback endpoints.");
+            "The open output chevron must point up and list the active playback endpoints.");
+        SaveVisual(outputMenu, "dock-headset-audio-output-menu");
         outputMenuButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         PumpUntil(() => !outputMenu.IsOpen && ArrowAngle(outputMenuButton) == 0);
 
         var inputMenu = OpenMenu(inputMenuButton);
-        Require(ArrowAngle(inputMenuButton) == 90 &&
+        Require(ArrowAngle(inputMenuButton) == 180 &&
             inputMenu.Items.OfType<MenuItem>().Where(item => item.IsEnabled).Select(item => item.Header).SequenceEqual(inputs.Select(endpoint => (object)endpoint.Name)),
-            "The input menu must point down and list the active recording endpoints.");
+            "The open input chevron must point up and list the active recording endpoints.");
         Find(inputMenu.Items, "USB Microphone").RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
         PumpUntil(() => inputMenuButton.IsEnabled && endpointsApplied.Count == 1 && ArrowAngle(inputMenuButton) == 0);
         Require(endpointsApplied.Single() == (DataFlow.Capture, "usb-mic") && currentOutput == "headset",

@@ -23,7 +23,8 @@ public partial class DockWindow
         if (wasOpen) return;
 
         DataFlow flow = Equals(button.Tag, "output") ? DataFlow.Render : DataFlow.Capture;
-        var menu = App.CreateThemedMenu(button);
+        var menu = App.CreateThemedMenu(button, themeBackground: true);
+        menu.MinWidth = button.ActualWidth;
         menu.Placement = PlacementMode.Bottom;
         var loading = new MenuItem { Header = "正在读取音频设备…", IsEnabled = false };
         menu.Items.Add(new MenuItem { Header = button.Content, IsEnabled = false, FontWeight = FontWeights.SemiBold });
