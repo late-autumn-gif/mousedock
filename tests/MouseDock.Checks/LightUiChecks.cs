@@ -143,6 +143,44 @@ internal static class LightUiChecks
                 "Checked state or check mark is not readable.");
             checkbox.IsChecked = false;
             Require(tick.Opacity == 0 && Equals(box.BorderBrush, window.Resources["ControlOutlineBrush"]), "Unchecking did not restore the theme boundary.");
+            window.SelectSection("battery"); window.UpdateLayout();
+            var thresholds = new[] { 0, 10, 20, 30, 40 }.Select(value => (Button)window.FindName($"Warn{value}")).ToArray();
+            var hover = ((System.Windows.Media.SolidColorBrush)window.Resources["WarningThresholdHover"]).Color;
+            foreach (var threshold in thresholds)
+            {
+                var ink = ((System.Windows.Media.SolidColorBrush)threshold.Foreground).Color;
+                var background = ((System.Windows.Media.SolidColorBrush)threshold.Background).Color;
+                Require(threshold.IsVisible && Ratio(ink, background) >= 4.5 && Ratio(ink, hover) >= 4.5 &&
+                    (!theme.IsLight || Ratio(background, System.Windows.Media.Colors.Black) >= 8),
+                    $"{theme.Id}: warning threshold {threshold.Content} loses contrast or retains its dark fill.");
+            }
+            var selection = thresholds.Single(button => System.Windows.Automation.AutomationProperties.GetItemStatus(button) == "已选中");
+            Require(Ratio(((System.Windows.Media.SolidColorBrush)selection.BorderBrush).Color,
+                ((System.Windows.Media.SolidColorBrush)selection.Background).Color) >= 3, "The selected threshold outline is not visible.");
+            if (theme.Id == "rose")
+            {
+                thresholds[3].RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                Require(fixture.Settings.LowBatteryWarn == 30 && thresholds.Single(button =>
+                    System.Windows.Automation.AutomationProperties.GetItemStatus(button) == "已选中") == thresholds[3],
+                    "Clicking a warning threshold did not select and persist it.");
+                var row = (FrameworkElement)thresholds[0].Parent;
+                var bitmap = new System.Windows.Media.Imaging.RenderTargetBitmap((int)Math.Ceiling(row.ActualWidth),
+                    (int)Math.Ceiling(row.ActualHeight), 96, 96, System.Windows.Media.PixelFormats.Pbgra32);
+                var drawing = new System.Windows.Media.DrawingVisual();
+                using (var dc = drawing.RenderOpen())
+                {
+                    var bounds = new Rect(row.RenderSize);
+                    dc.DrawRectangle(new System.Windows.Media.SolidColorBrush(painted), null, bounds);
+                    dc.DrawRectangle(new System.Windows.Media.VisualBrush(row), null, bounds);
+                }
+                bitmap.Render(drawing);
+                var encoder = new System.Windows.Media.Imaging.PngBitmapEncoder();
+                encoder.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(bitmap));
+                Directory.CreateDirectory("artifacts/light-controls");
+                using var output = File.Create("artifacts/light-controls/warning-thresholds.png");
+                encoder.Save(output);
+            }
+            window.SelectSection("behavior"); window.UpdateLayout();
             slider.Value = .8;
             Require(Math.Abs(fixture.Settings.Opacity - .8) < .001, "The visible slider no longer applies its value.");
             if (theme.Id == "rose")

@@ -395,6 +395,15 @@ namespace MouseDock.Views
             TransitionGlassBrush("AppearanceGlassFaceBrush", selected, animate);
             TransitionGlassBrush("AppearanceGlassThemeTint", theme.Accent, animate);
             Resources["ControlAccentBrush"] = new SolidColorBrush(controlAccent);
+            var warningFill = isLight ? Palette.Mix(Colors.White, controlFill, .75) : controlFill;
+            var warningSelection = Palette.Mix(warningFill, controlAccent, .16);
+            var warningHover = Palette.Mix(warningFill, primary, .12);
+            Color[] warningBackgrounds = [warningFill, warningSelection, warningHover];
+            Resources["WarningThresholdFill"] = new SolidColorBrush(warningFill);
+            Resources["WarningThresholdSelection"] = new SolidColorBrush(warningSelection);
+            Resources["WarningThresholdHover"] = new SolidColorBrush(warningHover);
+            Resources["WarningThresholdInk"] = new SolidColorBrush(ColorContrast.Legible(primary, warningBackgrounds));
+            Resources["WarningThresholdBorder"] = new SolidColorBrush(ColorContrast.Legible(controlAccent, warningBackgrounds, 3));
             Resources["AppearanceSunInk"] = new SolidColorBrush(ColorContrast.Legible(
                 ThemePreset.C(isLight ? "#754711" : "#FFD287"), [selected]));
             Resources["AppearanceMoonInk"] = new SolidColorBrush(ColorContrast.Legible(
@@ -852,9 +861,11 @@ namespace MouseDock.Views
             {
                 if (btn == null) continue;
                 bool on = pct == selected;
-                btn.Background = new SolidColorBrush(on ? Palette.Mix(App.Theme.Surface, App.Theme.Accent, .20) : App.Theme.Surface);
-                btn.BorderBrush = on ? AccentBrush : Brushes.Transparent;
-                btn.BorderThickness = new Thickness(on ? 1 : 0);
+                // 使用动态资源，主题切换时选中档位的颜色随其余控件一起刷新。
+                btn.SetResourceReference(BackgroundProperty, on ? "WarningThresholdSelection" : "WarningThresholdFill");
+                if (on) btn.SetResourceReference(BorderBrushProperty, "WarningThresholdBorder");
+                else btn.BorderBrush = Brushes.Transparent;
+                System.Windows.Automation.AutomationProperties.SetItemStatus(btn, on ? "已选中" : "");
                 btn.FontWeight = on ? FontWeights.SemiBold : FontWeights.Normal;
             }
         }
