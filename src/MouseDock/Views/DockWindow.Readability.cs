@@ -39,14 +39,16 @@ public partial class DockWindow
         TrackBrush = Solid(Palette.WithAlpha(controlOverlay, controlAlpha));
 
         // 同一文字颜色覆盖滑道和滑块经过的位置，避免拖动时发生闪白或看不清。
-        var audioTrack = ThemePreset.C(theme.IsLight ? "#FDFDFE" : "#0A0B10");
-        var audioThumb = Palette.Mix(ThemePreset.C(theme.IsLight ? "#8784A1" : "#6B678A"), theme.Accent, .06);
-        var audioInk = ThemePreset.C(theme.IsLight ? "#101118" : "#FFFFFF");
+        var audioTrack = theme.IsLight ? ThemePreset.C("#FDFDFE") : Palette.NightBackground;
+        var audioThumb = theme.IsLight ? Palette.Mix(ThemePreset.C("#8784A1"), theme.Accent, .06) :
+            ColorContrast.Legible(Palette.Mix(Palette.ElevatedSurface(theme), theme.Accent, .19), [audioTrack], 3);
+        var audioInk = theme.IsLight ? ThemePreset.C("#101118") :
+            ColorContrast.Legible(Palette.NightText, [audioTrack, audioThumb]);
         var low = (SolidColorBrush)AppearanceColors.LowBatteryBrush(App.Settings, text: true);
         var charging = (SolidColorBrush)AppearanceColors.BatteryState(ink, 50, 0, true, text: true);
         SetValue(ReadabilityProperty, new ReadabilityBrushes(glyphEdge,
             Solid(audioTrack), Solid(audioThumb), Solid(audioInk),
-            Solid(Palette.Mix(audioTrack, audioInk, .22)), Solid(Palette.Mix(audioTrack, audioInk, .62)), Ink(low.Color), Ink(charging.Color)));
+            Solid(theme.IsLight ? Palette.Mix(audioTrack, audioInk, .22) : Palette.NightBorder), Solid(Palette.Mix(audioTrack, audioInk, .62)), Ink(low.Color), Ink(charging.Color)));
     }
 
     private static SolidColorBrush Solid(Color color)

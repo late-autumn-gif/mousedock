@@ -999,16 +999,16 @@ namespace MouseDock
         {
             var theme = Theme;
             bool highContrast = SystemParameters.HighContrast;
-            var background = useThemeBackground ? theme.BgTop : theme.Surface;
+            var background = theme.IsLight ? (useThemeBackground ? theme.BgTop : theme.Surface) : Palette.ElevatedSurface(theme);
             var surface = highContrast ? SystemColors.MenuColor : Color.FromRgb(background.R, background.G, background.B);
             var hover = highContrast ? SystemColors.HighlightColor : Palette.Mix(surface, theme.Text, 0.09);
             var resources = menu.Resources;
             resources["PetMenuSurface"] = new SolidColorBrush(surface);
-            resources["PetMenuBorder"] = new SolidColorBrush(highContrast ? SystemColors.MenuTextColor : Palette.Mix(surface, theme.Text, 0.19));
+            resources["PetMenuBorder"] = new SolidColorBrush(highContrast ? SystemColors.MenuTextColor : theme.IsLight ? Palette.Mix(surface, theme.Text, 0.19) : Palette.NightBorder);
             resources["PetMenuText"] = new SolidColorBrush(highContrast ? SystemColors.MenuTextColor : ColorContrast.Legible(theme.Text, [surface]));
             resources["PetMenuHover"] = new SolidColorBrush(hover);
             resources["PetMenuHoverText"] = new SolidColorBrush(highContrast ? SystemColors.HighlightTextColor : ColorContrast.Legible(theme.Text, [hover]));
-            resources["PetMenuDisabled"] = new SolidColorBrush(highContrast ? SystemColors.GrayTextColor : ColorContrast.Legible(theme.TextDim, [surface], 3));
+            resources["PetMenuDisabled"] = new SolidColorBrush(highContrast ? SystemColors.GrayTextColor : ColorContrast.Legible(theme.TextDim, [surface], theme.IsLight ? 3 : 4.5));
         }
 
         public static void SetEdgeStyle(string style)

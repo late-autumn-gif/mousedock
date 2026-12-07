@@ -47,8 +47,8 @@ internal static class InteractionMotionChecks
             Require(night.IsChecked == true && fixture.Settings.AppearanceMode == "dark",
                 "The captured pointer did not select Night when released outside the track.");
             Drag(mix, mix.ActualWidth * .25, () => fixture.Settings.MixAppearanceWithTheme && BackgroundFollows());
-            Require(!fixture.Settings.MixAppearanceWithTheme && top.Color == Colors.Black,
-                "Returning to monochrome Night did not finish at the black background.");
+            Require(!fixture.Settings.MixAppearanceWithTheme && top.Color == ThemePreset.C("#121418"),
+                "Returning to monochrome Night did not finish at the charcoal background.");
 
             bool BackgroundFollows()
             {

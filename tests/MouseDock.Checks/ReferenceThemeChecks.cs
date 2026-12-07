@@ -73,6 +73,14 @@ internal static class ReferenceThemeChecks
             {
                 var mixed = new AppSettings { ThemeId = preset.Id, AppearanceMode = mode, MixAppearanceWithTheme = true };
                 var resolved = Palette.ResolveTheme(mixed);
+                if (!resolved.IsLight)
+                {
+                    Require(ColorContrast.Ratio(resolved.Accent, resolved.Hover) >= 4.5 &&
+                        ColorContrast.Ratio(resolved.Accent2, resolved.Hover) >= 4.5 &&
+                        ColorContrast.Ratio(resolved.TextDim, resolved.Hover) >= 4.5 &&
+                        resolved.BgTop.R < resolved.Surface.R && resolved.Surface.R < resolved.Hover.R,
+                        $"The {preset.Id} dark palette lost surface hierarchy or raised-surface contrast.");
+                }
                 Require(resolved.IsLight == variant.IsLight && resolved.BgTop == variant.BgTop &&
                     resolved.Surface == variant.Surface && Palette.InterfaceAccent(resolved, mixed) == variant.Accent,
                     $"The {preset.Id} mixed mode lost its {mode} variant.");
@@ -80,7 +88,7 @@ internal static class ReferenceThemeChecks
                     ColorContrast.Ratio(resolved.Text, surface) >= 4.5 && ColorContrast.Ratio(resolved.TextDim, surface) >= 4.5),
                     $"The {preset.Id} mixed mode has low contrast on {mode} surfaces.");
             }
-            Require(night.BgTop == Colors.Black && night.BgBottom == Colors.Black && night.Surface == ThemePreset.C("#191919") &&
+            Require(night.BgTop == ThemePreset.C("#121418") && night.BgBottom == ThemePreset.C("#121418") && night.Surface == ThemePreset.C("#1B1E24") &&
                 night.Accent == dark.Accent && day.BgTop == Colors.White && day.BgBottom == Colors.White &&
                 day.Surface == ThemePreset.C("#F3F3F3") &&
                 defaultTheme.BgTop == Palette.ResolvePreset(preset.Id, "theme").BgTop,
@@ -91,8 +99,8 @@ internal static class ReferenceThemeChecks
         custom.AppearanceMode = "light";
         Require(Palette.ResolveTheme(custom).BgTop == Colors.White, "A saved theme background replaced pure daytime white.");
         custom.AppearanceMode = "dark";
-        Require(Palette.ResolveTheme(custom).BgTop == Colors.Black, "A saved theme background replaced pure nighttime black.");
-        Require(Palette.ResolveTheme(custom).Surface == ThemePreset.C("#191919"), "A saved theme surface tinted explicit night mode.");
+        Require(Palette.ResolveTheme(custom).BgTop == ThemePreset.C("#121418"), "A saved theme background replaced the nighttime charcoal.");
+        Require(Palette.ResolveTheme(custom).Surface == ThemePreset.C("#1B1E24"), "A saved theme surface tinted explicit night mode.");
         using var fixture = new AppearanceFixture();
         fixture.Settings.ThemeId = "amber";
         fixture.Settings.ThemeColors["accent"] = "#289A88";
@@ -112,7 +120,7 @@ internal static class ReferenceThemeChecks
         var darkMenu = wpf.Items.OfType<MenuItem>().ToArray();
         Require(darkMenu[0].IsChecked, "The context menu did not reflect the settings selection.");
         darkMenu[1].RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
-        Require(!App.Theme.IsLight && App.Theme.BgTop == Colors.Black && App.Theme.BgBottom == Colors.Black &&
+        Require(!App.Theme.IsLight && App.Theme.BgTop == ThemePreset.C("#121418") && App.Theme.BgBottom == ThemePreset.C("#121418") &&
             Choice("dark").IsChecked == true &&
             SettingsStore.Load().AppearanceMode == "dark", "The context menu did not update Settings.");
         Capture("night");
@@ -143,7 +151,7 @@ internal static class ReferenceThemeChecks
             mixedControl.IsChecked == true, "Default did not retain the theme's native palette.");
         Choice("dark").IsChecked = true;
         single.IsChecked = true;
-        Require(App.Theme.BgTop == Colors.Black && !SettingsStore.Load().MixAppearanceWithTheme &&
+        Require(App.Theme.BgTop == ThemePreset.C("#121418") && !SettingsStore.Load().MixAppearanceWithTheme &&
             Choice("dark").IsChecked == true, "Returning to monochrome did not keep the nighttime choice.");
 
         if (Environment.GetEnvironmentVariable("MOUSEDOCK_GLASS_PREVIEW") == "1")

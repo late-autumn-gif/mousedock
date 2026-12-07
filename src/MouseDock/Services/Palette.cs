@@ -52,7 +52,40 @@ namespace MouseDock.Services
 
         internal static string NormalizeThemeMode(string mode) => mode is "light" or "dark" ? mode : "theme";
 
+        internal static readonly Color NightBackground = ThemePreset.C("#121418");
+        internal static readonly Color NightSurface = ThemePreset.C("#1B1E24");
+        internal static readonly Color NightRaised = ThemePreset.C("#252931");
+        internal static readonly Color NightBorder = ThemePreset.C("#363C46");
+        internal static readonly Color NightText = ThemePreset.C("#E6E8EC");
+        internal static readonly Color NightSecondary = ThemePreset.C("#A9B2BF");
+
         internal static ThemePreset ResolvePreset(string id, string mode)
+        {
+            var preset = ResolveVariant(id, mode);
+            if (preset.IsLight) return preset;
+            var theme = preset.Clone();
+            ApplyNightSurfaces(theme, preset.BgTop);
+            theme.Accent = ColorContrast.Legible(Mix(preset.Accent, NightText, .27), [theme.Surface, theme.Hover]);
+            theme.Accent2 = ColorContrast.Legible(Mix(preset.Accent2, NightText, .27), [theme.Surface, theme.Hover]);
+            return theme;
+        }
+
+        private static void ApplyNightSurfaces(ThemePreset theme, Color tint)
+        {
+            // 混合模式保留少量预设色相，窗口、卡片和浮层使用独立明度。
+            theme.BgTop = theme.BgBottom = Mix(NightBackground, tint, .10);
+            double strength = tint == NightBackground ? 0 : .10;
+            theme.Surface = Mix(NightSurface, tint, strength);
+            theme.Hover = Mix(NightRaised, tint, strength);
+            theme.Border = NightBorder;
+            theme.Text = NightText;
+            theme.TextDim = NightSecondary;
+        }
+
+        internal static Color ElevatedSurface(ThemePreset theme) =>
+            theme.IsLight ? theme.Surface : theme.Hover.A == 0 ? NightRaised : theme.Hover;
+
+        private static ThemePreset ResolveVariant(string id, string mode)
         {
             mode = NormalizeThemeMode(mode);
             if (ReferenceThemes.Resolve(id, mode) is { } reference) return reference;
@@ -78,15 +111,24 @@ namespace MouseDock.Services
             var theme = AppearanceColors.Apply(ResolvePreset(settings.ThemeId, mode), settings.ThemeColors);
             if (!UsesThemeColors(settings))
             {
-                bool light = mode == "light";
-                theme.BgTop = theme.BgBottom = light ? Colors.White : Colors.Black;
-                theme.Surface = ThemePreset.C(light ? "#F3F3F3" : "#191919");
-                theme.Hover = ThemePreset.C(light ? "#E6E6E6" : "#282828");
-                theme.Border = ThemePreset.C(light ? "#B8B8B8" : "#515151");
-                theme.Text = ThemePreset.C(light ? "#202020" : "#F2F2F2");
-                theme.TextDim = ThemePreset.C(light ? "#555555" : "#BDBDBD");
+                if (mode == "dark") ApplyNightSurfaces(theme, NightBackground);
+                else
+                {
+                    theme.BgTop = theme.BgBottom = Colors.White;
+                    theme.Surface = ThemePreset.C("#F3F3F3");
+                    theme.Hover = ThemePreset.C("#E6E6E6");
+                    theme.Border = ThemePreset.C("#B8B8B8");
+                    theme.Text = ThemePreset.C("#202020");
+                    theme.TextDim = ThemePreset.C("#555555");
+                }
             }
             Color[] backgrounds = [theme.BgTop, theme.BgBottom, theme.Surface];
+            if (!theme.IsLight)
+            {
+                backgrounds = [.. backgrounds, ElevatedSurface(theme)];
+                theme.Accent = ColorContrast.Legible(theme.Accent, backgrounds);
+                theme.Accent2 = ColorContrast.Legible(theme.Accent2, backgrounds);
+            }
             theme.Text = ColorContrast.Legible(theme.Text, backgrounds);
             theme.TextDim = ColorContrast.Legible(theme.TextDim, backgrounds);
             if (AppearanceColors.TryColor(AppearanceColors.LowBatteryOverride(settings), out var low))

@@ -220,6 +220,8 @@
             <Setter Property="CornerRadius" Value="12" />
             <Setter Property="Padding" Value="15,13" />
             <Setter Property="Background" Value="{DynamicResource CardBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource ThemeCardBorder}" />
+            <Setter Property="BorderThickness" Value="{DynamicResource ThemeCardBorderThickness}" />
             <Setter Property="Margin" Value="0,0,0,6" />
         </Style>
         <Style x:Key="GhostButton" TargetType="Button">

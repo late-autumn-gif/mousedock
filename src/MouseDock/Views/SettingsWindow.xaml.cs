@@ -354,7 +354,9 @@ namespace MouseDock.Views
             var selectionAccent = ColorContrast.Legible(interfaceAccent, new[] { theme.Surface }, 2);
             var selected = Palette.Mix(theme.Surface, selectionAccent, .17);
             var controlFill = Palette.Mix(theme.Surface, theme.Text, .06);
-            Resources["MenuSurfaceBrush"] = new SolidColorBrush(theme.Surface);
+            Resources["MenuSurfaceBrush"] = new SolidColorBrush(Palette.ElevatedSurface(theme));
+            Resources["ThemeCardBorder"] = new SolidColorBrush(theme.Border);
+            Resources["ThemeCardBorderThickness"] = new Thickness(isLight ? 0 : 1);
             Resources["ThemeChoiceBrush"] = new SolidColorBrush(selected);
             Resources["CardBrush"] = new SolidColorBrush(isLight
                 ? Color.FromArgb(0x14, 0x00, 0x00, 0x00)
@@ -376,6 +378,7 @@ namespace MouseDock.Views
             static Color Over(Color background, Color overlay) => Palette.Mix(background, overlay, overlay.A / 255d);
             Color[] surfaces = [theme.BgTop, theme.BgBottom, Over(theme.BgTop, cardColor), Over(theme.BgBottom, cardColor),
                 theme.Surface, controlFill, selected, Over(controlFill, hover), Over(selected, hover)];
+            if (!isLight) surfaces = [.. surfaces, Palette.ElevatedSurface(theme)];
             Color controlAccent = ReadableControl(interfaceAccent, theme.Text, surfaces);
             var glow = Palette.WithAlpha(controlAccent, 34);
             surfaces = [.. surfaces, Over(Over(theme.BgTop, cardColor), glow), Over(Over(theme.BgBottom, cardColor), glow)];
@@ -401,7 +404,7 @@ namespace MouseDock.Views
             accent.Freeze();
             AccentBrush = accent;
             RootShadow.Color = theme.IsLight ? Color.FromRgb(0x8B, 0x93, 0xA6) : Colors.Black;
-            RootShadow.Opacity = theme.IsLight ? 0.2 : 0.5;
+            RootShadow.Opacity = theme.IsLight ? 0.2 : 0.28;
 
             if (animate)
             {
