@@ -29,46 +29,68 @@ public partial class DockWindow
 
         SelectAudioDirection(track, button);
         DataFlow flow = AudioDirection(track);
-        if (AudioStatusFor(track) is { } status)
-        {
-            status.Text = flow == DataFlow.Render ? "正在读取当前输出…" : "正在读取当前输入…";
-            status.ToolTip = null;
-        }
         var menu = App.CreateThemedMenu(track, themeBackground: true);
         menu.MinWidth = track.ActualWidth;
         menu.Placement = PlacementMode.Bottom;
-        var loading = new MenuItem { Header = "正在读取音频设备…", IsEnabled = false };
         menu.Items.Add(new MenuItem { Header = button.Content, IsEnabled = false, FontWeight = FontWeights.SemiBold });
         menu.Items.Add(new Separator());
-        menu.Items.Add(loading);
         menu.Closed += (_, _) =>
         {
             if (ReferenceEquals(button.ContextMenu, menu)) button.ClearValue(ContextMenuProperty);
             if (ReferenceEquals(_audioDeviceMenu, menu)) _audioDeviceMenu = null;
         };
         button.ContextMenu = _audioDeviceMenu = menu;
-        menu.IsOpen = true;
+        // 输入和输出共用这次枚举。已有快照时先填好条目，再弹出菜单。
+        if (_audioInventory is { IsCompletedSuccessfully: true } cached &&
+            AudioSnapshot(cached.Result, flow).Error != null)
+            InvalidateAudioInventory();
 
-        InvalidateAudioInventory();
-        var inventory = await GetAudioInventoryAsync();
-        await Dispatcher.InvokeAsync(() =>
+        var pending = GetAudioInventoryAsync();
+        if (!pending.IsCompletedSuccessfully)
         {
-            if (_audioClosed || inventory == null || !menu.IsOpen) return;
-            ShowAudioSelection(track, inventory);
-            var snapshot = flow == DataFlow.Render ? inventory.Output : inventory.Input;
-            if (snapshot.Error != null || snapshot.Devices.Length == 0)
+            if (AudioStatusFor(track) is { } status)
             {
-                loading.Header = snapshot.Error ?? (flow == DataFlow.Render ? "没有可用的输出设备" : "没有可用的输入设备");
-                return;
+                status.Text = flow == DataFlow.Render ? "正在读取当前输出…" : "正在读取当前输入…";
+                status.ToolTip = null;
             }
-            menu.Items.Remove(loading);
-            foreach (var endpoint in snapshot.Devices)
+            menu.Items.Add(new MenuItem { Header = "正在读取音频设备…", IsEnabled = false });
+            menu.IsOpen = true;
+        }
+
+        var inventory = await pending;
+        if (_audioClosed || inventory == null || !ReferenceEquals(menu, _audioDeviceMenu)) return;
+        ShowAudioSelection(track, inventory);
+        UpdateAudioDeviceMenu(track, inventory);
+        if (!menu.IsOpen) menu.IsOpen = true;
+    }
+
+    private static WindowsAudioRouting.Snapshot AudioSnapshot(WindowsAudioRouting.AudioInventory inventory, DataFlow flow) =>
+        flow == DataFlow.Render ? inventory.Output : inventory.Input;
+
+    private void UpdateAudioDeviceMenu(FluidSelectionGrid track, WindowsAudioRouting.AudioInventory inventory)
+    {
+        if (_audioDeviceMenu is not { } menu || !ReferenceEquals(menu.PlacementTarget, track)) return;
+        DataFlow flow = AudioDirection(track);
+        var snapshot = AudioSnapshot(inventory, flow);
+        if (ReferenceEquals(menu.Tag, snapshot)) return;
+        menu.Tag = snapshot;
+        while (menu.Items.Count > 2) menu.Items.RemoveAt(menu.Items.Count - 1);
+
+        if (snapshot.Error != null || snapshot.Devices.Length == 0)
+        {
+            menu.Items.Add(new MenuItem
             {
-                var item = App.MenuAction(endpoint.Name, () => SelectAudioEndpoint(track, flow, endpoint));
-                item.IsChecked = WindowsAudioRouting.IsSame(endpoint.Id, snapshot.DefaultId);
-                menu.Items.Add(item);
-            }
-        });
+                Header = snapshot.Error ?? (flow == DataFlow.Render ? "没有可用的输出设备" : "没有可用的输入设备"),
+                IsEnabled = false
+            });
+            return;
+        }
+        foreach (var endpoint in snapshot.Devices)
+        {
+            var item = App.MenuAction(endpoint.Name, () => SelectAudioEndpoint(track, flow, endpoint));
+            item.IsChecked = WindowsAudioRouting.IsSame(endpoint.Id, snapshot.DefaultId);
+            menu.Items.Add(item);
+        }
     }
 
     internal static void SelectAudioDirection(FluidSelectionGrid track, Button selected)

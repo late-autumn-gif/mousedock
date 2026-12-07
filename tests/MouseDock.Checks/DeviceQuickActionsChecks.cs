@@ -242,6 +242,7 @@ internal static class DeviceQuickActionsChecks
             DockWindow.AudioStatusFor(track) is { Text: "当前输入 · 麦克风 (Air Plus Pro3)" } && endpointsApplied.IsEmpty &&
             inputMenu.Items.OfType<MenuItem>().Where(item => item.IsEnabled).Select(item => item.Header).SequenceEqual(inputs.Select(endpoint => (object)endpoint.Name)),
             "The open input menu must list the active recording endpoints.");
+        Require(Volatile.Read(ref enumerations) == 1, "Opening either direction reuses the shared inventory.");
         SaveVisual((FrameworkElement)dock.Content, "dock-headset-audio-input");
         SaveVisual(inputMenu, "dock-headset-audio-input-menu");
         Find(inputMenu.Items, "USB Microphone").RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
@@ -250,7 +251,8 @@ internal static class DeviceQuickActionsChecks
             DockWindow.AudioStatusFor(track) is { Text: "当前输入 · USB Microphone" },
             "Choosing an input closes its menu and changes recording only.");
         inputMenu = OpenMenu(inputMenuButton);
-        Require(Find(inputMenu.Items, "USB Microphone").IsChecked, "Reopening reads the new Windows microphone default.");
+        Require(Find(inputMenu.Items, "USB Microphone").IsChecked && Volatile.Read(ref enumerations) == 2,
+            "Reopening uses the refreshed inventory after changing the default.");
         outputMenu = OpenMenu(outputMenuButton);
         PumpUntil(() => !inputMenu.IsOpen && ArrowAngle(inputMenuButton) == 0 && ArrowAngle(outputMenuButton) == 90);
         Find(outputMenu.Items, "显示器 (HDMI)").RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
@@ -258,6 +260,18 @@ internal static class DeviceQuickActionsChecks
         Require(endpointsApplied.Last() == (DataFlow.Render, "monitor") && currentInput == "usb-mic" &&
             DockWindow.AudioStatusFor(track) is { Text: "当前输出 · 显示器 (HDMI)" },
             "Choosing an output changes playback only and refreshes the card's current output.");
+
+        outputMenu = OpenMenu(outputMenuButton);
+        Require(Find(outputMenu.Items, "显示器 (HDMI)").IsChecked && Volatile.Read(ref enumerations) == 3,
+            "The reopened output menu uses the latest confirmed default without enumerating again.");
+
+        Volatile.Write(ref currentOutput, "speaker");
+        typeof(DockWindow).GetMethod("InvalidateAudioInventory",
+            System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.Invoke(dock, null);
+        PumpUntil(() => Find(outputMenu.Items, outputs[0].Name).IsChecked);
+        Require(Volatile.Read(ref enumerations) == 4 && !Find(outputMenu.Items, "显示器 (HDMI)").IsChecked &&
+            DockWindow.AudioStatusFor(track) is { Text: "当前输出 · 扬声器 (Realtek(R) Audio)" },
+            "Invalidating the inventory updates both the open menu and card status.");
 
         var calls = new List<(string Output, string? Input)>();
         AudioActionResult Run(bool speaker, WindowsAudioRouting.Endpoint[] playback, WindowsAudioRouting.Endpoint[] capture,

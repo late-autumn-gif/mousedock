@@ -488,7 +488,10 @@ namespace MouseDock.Views
                 {
                     if (_audioClosed || inventory == null || revision != _audioSelectionRevision) return;
                     foreach (var grid in _audioSwitches.Where(grid => grid.IsVisible))
+                    {
                         ShowAudioSelection(grid, inventory);
+                        UpdateAudioDeviceMenu(grid, inventory);
+                    }
                 });
             }));
         }
