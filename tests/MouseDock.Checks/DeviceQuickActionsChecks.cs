@@ -152,7 +152,9 @@ internal static class DeviceQuickActionsChecks
         dock.Show();
         TaskbarEmbeddingChecks.Pump(100);
         fixture.Battery.VisibleDevices.Add(headset);
-        TaskbarEmbeddingChecks.Pump(450);
+        PumpUntil(() => FindButtons(dock).Any(button => button.Name == "OutputDevicesButton" &&
+            button.DataContext == headset && button.IsVisible && button.Parent is FluidSelectionGrid grid &&
+            DockWindow.AudioStatusFor(grid)?.Text == "当前输出 · 耳机 (2- Air Plus Pro3)"));
         var buttons = FindButtons(dock).Where(button => button.Name is "OutputDevicesButton" or "InputDevicesButton").ToArray();
         var outputMenuButton = buttons.Single(button => button.Name == "OutputDevicesButton" && button.DataContext == headset);
         var inputMenuButton = buttons.Single(button => button.Name == "InputDevicesButton" && button.DataContext == headset);
@@ -177,7 +179,8 @@ internal static class DeviceQuickActionsChecks
         Require(ReferenceEquals(track.SelectedStop, outputMenuButton) &&
             DockWindow.AudioStatusFor(track) is { Text: "当前输出 · 耳机 (2- Air Plus Pro3)" } &&
             Volatile.Read(ref enumerations) == 1 && endpointsApplied.IsEmpty,
-            "The output direction should initialize without changing any system defaults.");
+            $"The output direction should initialize without changing any system defaults. " +
+            $"Status={DockWindow.AudioStatusFor(track)?.Text}; reads={Volatile.Read(ref enumerations)}; changes={endpointsApplied.Count}.");
 
         foreach (string themeId in new[] { "cloud", "dusk" })
         {
