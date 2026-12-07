@@ -7,6 +7,11 @@ namespace MouseDock.Services.Detection;
 
 internal static class HeadsetExpansionIkf
 {
+    internal const string V11ProFamily = "IkfV11Pro";
+    internal const ushort V11ProVid = 0x38B1;
+    internal const ushort OriginalPid = 0x3411;
+    internal const ushort ProPlusPid = 0x3419;
+
     internal static ushort Crc(ReadOnlySpan<byte> b)
     {
         ushort crc = 0;
@@ -40,8 +45,26 @@ internal static class HeadsetExpansionIkf
         int size = U16(raw, 4);
         if (size is < 5 or > 58 || raw.AsSpan(6 + size).ContainsAnyExcept((byte)0)) return null;
         var app = raw.AsSpan(6, size);
-        if (app[0] != 255 || app[1] != sequence || app[^1] != 0xAA || app[2] != app.Length - 4) return null;
-        var payload = app[3..^1];
+        byte[] match = null;
+        while (!app.IsEmpty)
+        {
+            // A batch may include a LinkCodec acknowledgement or another response.
+            if (app[0] == 0xAA && app.Length >= 2) { app = app[2..]; continue; }
+            if (app.Length < 5 || app[0] != 0xFF) return null;
+            int end = 3 + app[2];
+            if (end >= app.Length || app[end] != 0xAA) return null;
+            if (app[1] == sequence && DecodeAppPayload(app[3..end], command) is { } body)
+            {
+                if (match != null) return null;
+                match = body;
+            }
+            app = app[(end + 1)..];
+        }
+        return match;
+    }
+
+    private static byte[] DecodeAppPayload(ReadOnlySpan<byte> payload, byte command)
+    {
         ReadOnlySpan<byte> body;
         if (command == 12 && payload.Length >= 2 && payload[0] == 0xFA && payload[1] == 12) body = payload[2..];
         else if (payload.Length > 0 && payload[0] == command) body = payload[1..];
@@ -59,11 +82,18 @@ internal static class HeadsetExpansionIkf
         var b = Packet(64, report, 0x55, 128, 0, (byte)(command.Length + 4), 0, 255, sequence, (byte)command.Length);
         command.CopyTo(b, 9); b[9 + command.Length] = 0xAA; return b;
     }
+
+    internal static bool IsV11ProQuery(byte[] packet) => packet is { Length: 64 } && packet[0] == 2 &&
+        (packet.AsSpan().SequenceEqual(StatusRequest(2)) ||
+         packet.AsSpan().SequenceEqual(AppRequest(2, packet[7], 0xEF, 1)) ||
+         packet.AsSpan().SequenceEqual(AppRequest(2, packet[7], 0xFA, 12)));
+
     internal static ReferenceBatteryProtocol.Reading Read(ExpansionWire wire, ushort pid)
     {
         bool featureOnly = pid == 0x3412;
+        bool v11Pro = pid is OriginalPid or ProPlusPid;
         byte report = featureOnly ? (byte)3 : (byte)2;
-        ushort mid = pid == 0x3412 ? (ushort)0x3411 : pid == 0x3411 ? (ushort)0x3412 : pid;
+        ushort mid = pid == 0x3412 ? OriginalPid : pid == OriginalPid ? (ushort)0x3412 : pid;
         byte[] expected = [0x1F, 0x38, (byte)mid, (byte)(mid >> 8)];
         byte sequence = (byte)RandomNumberGenerator.GetInt32(256);
         byte[] Get(byte[] packet, Func<byte[], byte[]> parse)
@@ -107,11 +137,12 @@ internal static class HeadsetExpansionIkf
         {
             byte seq = sequence++;
             var data = Get(AppRequest(report, seq, 0xFA, 12), b => AppReply(b, seq, 12));
-            Require(data[0] <= 100, "Invalid iKF battery percentage"); level = data[0];
+            Require(data[0] <= 100 && (!v11Pro || data[0] > 0), "iKF battery percentage unavailable");
+            level = data[0];
         }
         Identity(); Online();
         string model = mid switch { 0x3411 => "iKF King G", 0x3412 => "iKF V11 Pro", 0x3418 => "iKF Yingci Pro",
-            0x3419 => "iKF V11 Pro+", _ => null };
+            ProPlusPid => "iKF V11 Pro 2.0", _ => null };
         return Value(level) with { Model = model, Identity = $"381F:{mid:X4}" };
     }
 }

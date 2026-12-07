@@ -7,8 +7,6 @@ namespace MouseDock.Services.Detection;
 
 internal static partial class VendorProtocol
 {
-    internal static bool ExtraHeadsetCandidate(ushort vid, ushort pid, string product) =>
-        HeadsetExpansionProfiles.Find(vid, pid, product) != null;
     internal static string ExtraHeadsetFamily(ushort vid, ushort pid, string product) =>
         HeadsetExpansionProfiles.Find(vid, pid, product);
     internal static ReferenceBatteryProtocol.Reading ReadExtraHeadset(ushort vid, ushort pid, string product,
@@ -17,9 +15,11 @@ internal static partial class VendorProtocol
         string family = ExtraHeadsetFamily(vid, pid, product);
         if (family == null || string.IsNullOrEmpty(InstanceScope.Current) || channels == null)
             return ReferenceBatteryProtocol.Reading.Failed("No scoped headset profile");
+        bool v11Pro = family == HeadsetExpansionIkf.V11ProFamily;
         var selected = channels.Where(c => c != null && c.Vid == vid && c.Pid == pid &&
-            InstanceScope.Allows(c.Path) && HeadsetExpansionProfiles.Matches(family, c)).ToArray();
-        if (selected.Length == 0 || selected.Length > (family == "Cloud3S" ? 1 : 16) ||
+            InstanceScope.Allows(c.Path) && HeadsetExpansionProfiles.Matches(family, c) &&
+            (!v11Pro || InstanceScope.MatchesUsbInstance(InstanceScope.Current, c.Path, vid, pid))).ToArray();
+        if (selected.Length == 0 || selected.Length > (v11Pro || family == "Cloud3S" ? 1 : 16) ||
             selected.Select(c => c.Path).Distinct(StringComparer.OrdinalIgnoreCase).Count() != selected.Length)
             return ReferenceBatteryProtocol.Reading.Failed("Missing/ambiguous headset collection snapshot");
         return ReferenceQueryGate.Run(InstanceScope.Current + ":headset-expansion", () =>
@@ -29,7 +29,8 @@ internal static partial class VendorProtocol
             {
                 var rules = new ExpansionHidRules(family, c => HeadsetExpansionProfiles.Matches(family, c),
                     (c, m) => HeadsetExpansionProfiles.Validate(family, c, m),
-                    family is "AulaG9" or "Jbl" or "SonyH9Serial" or "AtkN9Serial");
+                    family is "AulaG9" or "Jbl" or "SonyH9Serial" or "AtkN9Serial",
+                    OutputAllowed: v11Pro ? HeadsetExpansionIkf.IsV11ProQuery : null);
                 foreach (var c in selected)
                 {
                     if (family == "V9Pro")
@@ -92,7 +93,7 @@ internal static partial class VendorProtocol
                     "Dailing" or "IkfLegacy" => HeadsetExpansionDailing.Read(wire),
                     "Moondrop" => HeadsetExpansionMoondrop.Read(wire),
                     "Epos" => HeadsetExpansionEpos.Read(wire),
-                    "Ikf" => HeadsetExpansionIkf.Read(wire, pid),
+                    "Ikf" or HeadsetExpansionIkf.V11ProFamily => HeadsetExpansionIkf.Read(wire, pid),
                     "Razer2020" => HeadsetExpansionRazerFeature.Read2020(wire),
                     "RazerControl" => HeadsetExpansionRazerFeature.Read2023(wire),
                     "BlacksharkPa" or "BarracudaPa" => HeadsetExpansionRazerPa.Read(wire, family == "BlacksharkPa"),
