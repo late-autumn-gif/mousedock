@@ -10,6 +10,7 @@
 
 - 适配 iKF V11 Pro 自研驱动版和 Pro⁺ 的 2.4G 电量及 Windows 耳机端点识别。离线测试通过，电量待 Windows 实机验证，充电状态待核验。
 - 新增兰族 LAMZU Paro Aurora 的有线、1K 与 8K 接收器电量及充电状态读取。无线查询前后确认配对型号。离线测试通过，待 Windows 实机验证。
+- 新增五款 Corsair VOID／HS70 无线耳机的 2.4G 电量查询，按接收器实例读取电量和可确认的充电状态。离线测试通过，待 Windows 实机复测。
 - 新增 Sprime PM1 2.4G 接收器（`1915:AC1C`）的配对型号校验、电量、充电及充满状态读取。离线测试通过，待 Windows 实机复测。
 - 新增赛睿 Arctis 7+、Nova 3P Wireless、Nova 7、Nova Pro Omni 与 GameBuds 的 2.4G 电量适配。区分设备百分比和档位换算，离线测试通过，待实机验证。
 

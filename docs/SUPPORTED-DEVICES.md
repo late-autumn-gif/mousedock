@@ -58,12 +58,19 @@ Sprime PM1 先接入 `1915:AC1C` 接收器。只读取本实例唯一匹配的 `
 
 ## USB 耳机
 
+Corsair 仅在本接收器唯一的 `MI_03 FFC5:0001` 集合上发送 `C9 64` 状态查询。断连报告不提供新电量。百分比按设备上报显示，VOID 充电时读数可能偏高。HS70 两款的状态 `04` 只显示电量，充电状态待实机确认。[Linux 驱动](https://github.com/torvalds/linux/blob/292ac9b693fa0ccb541abb54c60a8507507ce364/drivers/hid/hid-corsair-void.c) · [HeadsetControl](https://github.com/Sapd/HeadsetControl/blob/4303f5744de9cbeaee87c5ba85e8f37968865b5a/lib/devices/corsair_void_rich.hpp)
+
 | 设备 | VID:PID | 识别 | 电量 | 备注 |
 |---|---|---|---|---|
 | iKF V11 Pro 自研驱动版／V11 Pro 2.0（Pro⁺） | `38B1:3411`／`38B1:3419` | 2.4G，无线连接状态与实时型号分别校验 | 离线测试通过，待实机验证 | 同一 USB 接收器的唯一 `FF00/0001` 集合，64 字节 Output `02`、Input `03`。读取 LinkCodec 电量属性 `0C`，拒绝 0 占位及错误身份。充电状态未知。见 [iKF 自研驱动](https://www.ikeepfun.com/h-col-126.html)、[官方型号表](https://app.ikeepfun.com/app/pcGameProduct/list)及 [Pro⁺ 接收器实测描述符](https://github.com/wushuai0802/myfinder-device-battery/issues/1219)。 |
 | HyperX Cloud III S Wireless | 历史候选编号不单独确认型号 | 系统音频原名 | ❌ 按用户选择关闭 | 与Cloud III分开；NGENUITY的Cloud3S分支证据不能证明旧回复第7字节为百分比，猜测解析已停用 |
 | HyperX Cloud III Wireless（飓风3无线） | Windows实际音频端点 | 系统音频原名 | ❌ 按用户选择关闭 | 保留III与III S名称区别；支持扬声器形式的完整端点名，不复用S型号电量协议 |
 | HyperX Cloud II / Alpha / Flight等 | Windows实际音频端点 | 按Windows耳机类型与名称 | ❌ 按用户选择关闭 | 不宣称所有型号/所有端点形式均经实机验证 |
+| Corsair VOID RGB Wireless | `1B1C:0A2B` | 2.4G 接收器与在线报告 | ⚠️ 待实机验证 | 电量、充电、充满 |
+| Corsair VOID PRO RGB Wireless | `1B1C:0A14` | 2.4G 接收器与在线报告 | ⚠️ 待实机验证 | 电量、充电、充满 |
+| Corsair VOID RGB ELITE Wireless | `1B1C:0A51` / `0A55` | 2.4G 接收器与在线报告 | ⚠️ 待实机验证 | 电量、充电、充满 |
+| Corsair HS70 Wireless | `1B1C:0A38` | 2.4G 接收器与在线报告 | ⚠️ 待实机验证 | 电量与已确认的充电状态 |
+| Corsair HS70 PRO Wireless | `1B1C:0A4F` | 2.4G 接收器与在线报告 | ⚠️ 待实机验证 | 电量与已确认的充电状态 |
 | 竹林鸟玄武及共享USB音频设备 | `4C4A:4155` 不确认品牌 | 系统音频原名 | ❌ 按用户选择关闭 | 删除公共编号的无条件品牌命名，不把其他人的耳机改名为竹林鸟 |
 | 赛睿 Arctis 7+ | `1038:220E` 2.4G | 专用接收器 | 五档换算，待实机验证 | 以约 0%、25%、50%、75%、100% 显示。 |
 | 赛睿 Arctis Nova 3P Wireless | `1038:2269` 2.4G | 专用接收器 | 百分比，待实机验证 | 须有在线状态和有效百分比。 |
