@@ -40,6 +40,7 @@ internal static partial class ExtraDeviceRoutes
         FindKeyboard(vid, pid, product, ref route);
         FindController(vid, pid, product, ref route);
         FindHeadset(vid, pid, product, ref route);
+        route ??= HeadsetExpansionSteelSeries.FindRoute(vid, pid);
         return route;
     }
 
