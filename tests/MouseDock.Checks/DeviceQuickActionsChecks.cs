@@ -181,7 +181,8 @@ internal static class DeviceQuickActionsChecks
             var arrow = (System.Windows.Shapes.Path)menu.ContentTemplate.FindName("Arrow", presenter);
             Require(text.Text == label && Equals(menu.Content, label) && menu.IsVisible &&
                 icon.TranslatePoint(new Point(icon.ActualWidth, 0), text).X <= 0 &&
-                arrow.TranslatePoint(new Point(), text).X >= text.ActualWidth,
+                arrow.TranslatePoint(new Point(), text).X >= text.ActualWidth &&
+                arrow.Data.Bounds.Height > arrow.Data.Bounds.Width,
                 $"{label} must have a leading icon and trailing chevron inside its stop.");
             Require(Hit(text) is DependencyObject textHit && menu.IsAncestorOf(textHit) &&
                 Hit(arrow) is DependencyObject arrowHit && menu.IsAncestorOf(arrowHit),
@@ -204,20 +205,22 @@ internal static class DeviceQuickActionsChecks
             return button.ContextMenu!;
         }
 
-        Require(ArrowAngle(outputMenuButton) == 0 && ArrowAngle(inputMenuButton) == 0, "Closed chevrons must point down.");
+        Require(ArrowAngle(outputMenuButton) == 0 && ArrowAngle(inputMenuButton) == 0, "Closed chevrons must point right.");
         var outputMenu = OpenMenu(outputMenuButton);
-        Require(ArrowAngle(outputMenuButton) == 180 && ArrowAngle(inputMenuButton) == 0 &&
-            outputMenu.Items.OfType<MenuItem>().Where(item => item.IsEnabled).Select(item => item.Header).SequenceEqual(outputs.Select(endpoint => (object)endpoint.Name)),
-            "The open output chevron must point up and list the active playback endpoints.");
+        PumpUntil(() => ArrowAngle(outputMenuButton) == 90 && ArrowAngle(inputMenuButton) == 0);
+        Require(outputMenu.Items.OfType<MenuItem>().Where(item => item.IsEnabled).Select(item => item.Header).SequenceEqual(outputs.Select(endpoint => (object)endpoint.Name)),
+            "The open output menu must list the active playback endpoints.");
+        SaveVisual((FrameworkElement)dock.Content, "dock-headset-audio-output-open");
         SaveVisual(outputMenu, "dock-headset-audio-output-menu");
         outputMenuButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         PumpUntil(() => !outputMenu.IsOpen && ArrowAngle(outputMenuButton) == 0);
 
         var inputMenu = OpenMenu(inputMenuButton);
-        Require(ArrowAngle(inputMenuButton) == 180 && ReferenceEquals(track.SelectedStop, inputMenuButton) &&
+        PumpUntil(() => ArrowAngle(inputMenuButton) == 90 && ArrowAngle(outputMenuButton) == 0);
+        Require(ReferenceEquals(track.SelectedStop, inputMenuButton) &&
             DockWindow.AudioStatusFor(track) is { Text: "当前输入 · 麦克风 (Air Plus Pro3)" } && endpointsApplied.IsEmpty &&
             inputMenu.Items.OfType<MenuItem>().Where(item => item.IsEnabled).Select(item => item.Header).SequenceEqual(inputs.Select(endpoint => (object)endpoint.Name)),
-            "The open input chevron must point up and list the active recording endpoints.");
+            "The open input menu must list the active recording endpoints.");
         SaveVisual((FrameworkElement)dock.Content, "dock-headset-audio-input");
         SaveVisual(inputMenu, "dock-headset-audio-input-menu");
         Find(inputMenu.Items, "USB Microphone").RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
@@ -228,7 +231,7 @@ internal static class DeviceQuickActionsChecks
         inputMenu = OpenMenu(inputMenuButton);
         Require(Find(inputMenu.Items, "USB Microphone").IsChecked, "Reopening reads the new Windows microphone default.");
         outputMenu = OpenMenu(outputMenuButton);
-        Require(!inputMenu.IsOpen && ArrowAngle(inputMenuButton) == 0, "Opening the other menu closes the first.");
+        PumpUntil(() => !inputMenu.IsOpen && ArrowAngle(inputMenuButton) == 0 && ArrowAngle(outputMenuButton) == 90);
         Find(outputMenu.Items, "显示器 (HDMI)").RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
         PumpUntil(() => outputMenuButton.IsEnabled && endpointsApplied.Count == 2 && ArrowAngle(outputMenuButton) == 0);
         Require(endpointsApplied.Last() == (DataFlow.Render, "monitor") && currentInput == "usb-mic" &&

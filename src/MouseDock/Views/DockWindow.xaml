@@ -59,7 +59,7 @@
             <Setter Property="ContentTemplate">
                 <Setter.Value>
                     <DataTemplate>
-                        <Grid>
+                        <Grid x:Name="AudioStop" Tag="{DynamicResource {x:Static SystemParameters.ClientAreaAnimationKey}}">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="14"/>
                                 <ColumnDefinition Width="Auto"/>
@@ -72,12 +72,12 @@
                                   Data="M2,6 H5 L9,3 V13 L5,10 H2 Z M11,6 Q14,8 11,10 M13,4 Q18,8 13,12"/>
                             <TextBlock x:Name="DeviceLabel" Grid.Column="1" Text="{Binding}" FontSize="12"
                                        VerticalAlignment="Center" Margin="7,0,7,0"/>
-                            <Path x:Name="Arrow" Grid.Column="2" Width="9" Height="5"
+                            <Path x:Name="Arrow" Grid.Column="2" Width="5" Height="9" Tag="0"
                                   HorizontalAlignment="Center" VerticalAlignment="Center" RenderTransformOrigin="0.5,0.5"
-                                  Stretch="Uniform" Data="M1,1 L5,5 L9,1" StrokeThickness="1.4"
+                                  Stretch="Uniform" Data="M1,1 L5,5 L1,9" StrokeThickness="1.4"
                                   StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
                                   Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}">
-                                <Path.RenderTransform><RotateTransform Angle="0"/></Path.RenderTransform>
+                                <Path.RenderTransform><RotateTransform Angle="{Binding Tag, ElementName=Arrow}"/></Path.RenderTransform>
                             </Path>
                         </Grid>
                         <DataTemplate.Triggers>
@@ -86,10 +86,32 @@
                                         Value="M6,4 A2.5,2.5 0 0 1 11,4 V8 A2.5,2.5 0 0 1 6,8 Z M3.5,7.5 V8 A5,5 0 0 0 13.5,8 V7.5 M8.5,13 V16 M6,16 H11"/>
                             </DataTrigger>
                             <DataTrigger Binding="{Binding ContextMenu.IsOpen, RelativeSource={RelativeSource AncestorType=Button}}" Value="True">
-                                <Setter TargetName="Arrow" Property="RenderTransform">
-                                    <Setter.Value><RotateTransform Angle="180"/></Setter.Value>
-                                </Setter>
+                                <Setter TargetName="Arrow" Property="Tag" Value="90"/>
                             </DataTrigger>
+                            <MultiDataTrigger>
+                                <MultiDataTrigger.Conditions>
+                                    <Condition Binding="{Binding ContextMenu.IsOpen, RelativeSource={RelativeSource AncestorType=Button}}" Value="True"/>
+                                    <Condition Binding="{Binding Tag, ElementName=AudioStop}" Value="True"/>
+                                </MultiDataTrigger.Conditions>
+                                <MultiDataTrigger.EnterActions>
+                                    <BeginStoryboard>
+                                        <Storyboard>
+                                            <DoubleAnimation Storyboard.TargetName="Arrow"
+                                                             Storyboard.TargetProperty="(UIElement.RenderTransform).(RotateTransform.Angle)"
+                                                             From="0" To="90" Duration="0:0:0.14" FillBehavior="Stop"/>
+                                        </Storyboard>
+                                    </BeginStoryboard>
+                                </MultiDataTrigger.EnterActions>
+                                <MultiDataTrigger.ExitActions>
+                                    <BeginStoryboard>
+                                        <Storyboard>
+                                            <DoubleAnimation Storyboard.TargetName="Arrow"
+                                                             Storyboard.TargetProperty="(UIElement.RenderTransform).(RotateTransform.Angle)"
+                                                             From="90" To="0" Duration="0:0:0.14" FillBehavior="Stop"/>
+                                        </Storyboard>
+                                    </BeginStoryboard>
+                                </MultiDataTrigger.ExitActions>
+                            </MultiDataTrigger>
                         </DataTemplate.Triggers>
                     </DataTemplate>
                 </Setter.Value>
