@@ -94,7 +94,12 @@ internal sealed class ExpansionWire
             CheckTime();
             if (b is not { Length: > 0 }) continue;
             CheckInput?.Invoke(b);
-            bool ok = accept(b); Trace?.Add("expansion-input", ok, raw: TraceInput?.Invoke(b) ?? b, keep: true);
+            bool ok = accept(b);
+            if (Trace != null)
+            {
+                var captured = TraceInput?.Invoke(b) ?? b;
+                if (captured.Length != 0) Trace.Add("expansion-input", ok, raw: captured, keep: true);
+            }
             if (ok) return b;
         }
         throw new IOException("Fresh matching device response not received");

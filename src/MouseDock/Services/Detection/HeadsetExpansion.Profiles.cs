@@ -11,7 +11,8 @@ internal static class HeadsetExpansionProfiles
             m.HasInput(0x55, 64) && m.OutputIds.Count == 0 && m.FeatureIds.Count == 0,
             "V9 Pro input-only report55 layout not proven");
 
-    internal static string Find(ushort vid, ushort pid, string product) => (vid, pid) switch
+    internal static string Find(ushort vid, ushort pid, string product) =>
+        HeadsetExpansionHyperX.Find(vid, pid).Family ?? ((vid, pid) switch
     {
         (0x373B, 0x1262 or 0x12D6) => "AtkN9V2",
         (0x3837, 0x600A) => "Bolutek",
@@ -20,10 +21,6 @@ internal static class HeadsetExpansionProfiles
         (0x372E, 0x10BB) => "Zhou",
         (0x35BB, 0xA00B or 0xA220) => "Hecate",
         (0x35BB, 0xA217) => "HecateTws",
-        (0x03F0, 0x05B7 or 0x0C9D or 0x0FCC or 0x069F or 0x0995) => "Cloud3",
-        (0x03F0, 0x018B) => "Cloud2",
-        (0x03F0, 0x08BE) => "Alpha2",
-        (0x03F0, 0x02CC or 0x06BE) => "Cloud3S",
         (0x0B05, 0x1AFA or 0x1B84) => "Rog",
         (0x35D8, 0x012D or 0x0133) => "Moondrop",
         (0x36F9, 0xF001 or 0xF002 or 0xF008 or 0xF010) => "Xiberia",
@@ -45,7 +42,7 @@ internal static class HeadsetExpansionProfiles
         (0x054C, 0x0E53) => "SonyH9Serial",
         (0x373B, 0x11CB or 0x1204) => "AtkN9Serial",
         _ => null
-    };
+    });
 
     internal static bool Matches(string family, HidDiscovery.VendorCollectionInfo c)
     {
@@ -64,10 +61,15 @@ internal static class HeadsetExpansionProfiles
             "Cloud3" => c.UsagePage == 0xFF13 && c.Usage == 1 && c.Input is >= 62 and <= 64 &&
                 (c.Output is >= 62 and <= 64 || c.Feature is >= 62 and <= 64) &&
                 (c.Pid is not (0x0FCC or 0x069F or 0x0995) || Mi(c, 3)),
-            "Cloud2" => c.UsagePage == 0xFF90 && c.Usage == 0x303 && c.Input == 20 && c.Output == 52,
+            "Cloud2" or "Stinger2" => c.UsagePage == 0xFF90 && c.Usage == 0x0303 &&
+                c.Input == 20 && c.Output is 20 or 52 &&
+                (family != "Stinger2" || Mi(c, 3) && Col(c, 3)),
+            "Alpha" => Mi(c, 3) && Col(c, 1) && c.UsagePage == 0xFF43 && c.Usage == 0x0202 &&
+                c.Input == 31 && c.Output == 31,
             "Alpha2" => c.UsagePage == 0xFF13 && c.Usage == 0xFF00 && io64,
-            "Cloud3S" => Mi(c, 3) && c.UsagePage == 0x01C0 && c.Usage == 1 &&
-                io64 && c.Feature == 0,
+            "Flight2" => c.UsagePage == 0xFF90 && c.Usage == 0xFF00 && io64,
+            "Cloud3S" or "Stinger3" or "Mix2" => Mi(c, 3) && c.UsagePage == 0x01C0 && c.Usage == 1 &&
+                io64 && c.Feature == 0 && (family != "Mix2" || Col(c, 6)),
             "Rog" => c.UsagePage == 0xFF00 && c.Output == 64 && c.Input is >= 9 and <= 64 &&
                 (c.Pid != 0x1AFA || Mi(c, 3) && c.Usage == 1 && io64),
             "Moondrop" => c.Input is >= 10 and <= 1024 && c.Output is >= 4 and <= 1024,
@@ -125,13 +127,17 @@ internal static class HeadsetExpansionProfiles
                 if (c.Pid is 0x069F or 0x0995 && c.Feature is >= 62 and <= 64)
                     Require(m.HasFeature(0x66, c.Feature), "Core Feature66 mismatch");
                 break;
-            case "Cloud2": Pair(6, 20, 52); break;
-            case "Alpha2": Require(m.HasInput(0x51, 64) && m.HasOutput(0x50, 64), "Alpha2 report51/50 missing"); break;
-            case "Cloud3S":
+            case "Cloud2": case "Stinger2": Pair(6, 20, c.Output); break;
+            case "Alpha": Pair(0x21, 31, 31); break;
+            case "Alpha2": case "Flight2":
+                Require(Matches(family, c) && m.InputIds.Contains(0x51) && m.OutputIds.Contains(0x50) &&
+                    m.InputIds.Contains(0x53) && m.OutputIds.Contains(0x52), "HyperX battery/link reports missing");
+                break;
+            case "Cloud3S": case "Stinger3": case "Mix2":
                 Require(Matches(family, c) && m.InputIds.Contains(0x0C) && m.OutputIds.Contains(0x0C) &&
                     m.InputIds.All(id => id is 0x0C or 0x0D) &&
                     m.OutputIds.All(id => id is 0x0C or 0x0D) && m.FeatureIds.Count == 0,
-                    "Cloud III S control report0C missing or unexpected report layout");
+                    "HyperX control report0C missing or unexpected report layout");
                 break;
             case "Rog": Pair(0xCC, c.Input, 64); break;
             case "Moondrop": Pair(0x4B, c.Input, c.Output); break;

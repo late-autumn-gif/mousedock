@@ -25,6 +25,11 @@ if (args.Contains("--verify-logitech-paired-mouse"))
     Console.WriteLine($"PASS {LogitechPairedMouseRegression.Run()} Logitech paired mouse checks.");
     return;
 }
+if (args.Contains("--verify-hyperx-headsets"))
+{
+    Console.WriteLine($"PASS {HyperXHeadsetRegression.Run()} HyperX headset checks; no hardware I/O.");
+    return;
+}
 if (args.Contains("--verify-cloud3s"))
 {
     Console.WriteLine($"PASS {Cloud3SRegression.Run()} Cloud III S checks.");
@@ -443,6 +448,7 @@ assertions += LogitechG603Regression.Run();
 assertions += InphicStylesRegression.Run();
 assertions += G7V9Regression.Run();
 assertions += HeadsetExpansionRegression.Run();
+assertions += HyperXHeadsetRegression.Run();
 assertions += HeadsetExpansionSerialRegression.Run();
 assertions += HeadsetExpansionTransactions.Run();
 assertions += SonyInzoneH9IiRegression.Run();
@@ -478,10 +484,7 @@ assertions += KeyboardExpansionTransactions.Run();
 assertions += ExtraDiscoveryRegression.Run();
 assertions += StandardBatteryRegression.Run();
 
-// ── HyperX（飓风 3）：03F0:06BE 的六个集合原来全被判成 usage 跳过 ──
-Check(HidDiscovery.TryDeviceKind(0x03F0, 0x06BE, 0xFF13, 0x0001, out var hxKind1) && hxKind1 == DeviceKind.Headset,
-    "HyperX private page resolves to a headset");
-// 反馈包里 03F0:06BE 就是这六个集合，逐个过一遍，一个都不许再落成「usage 跳过」。
+// 反馈包里的六个集合都应参与接收器归并。只有专用通道回复才让 Bucket 升级为耳机。
 foreach (var (page, usage) in new (ushort, ushort)[]
 {
     (0x01C0, 0x0001), (0x170F, 0x0202), (0x000C, 0x0001),
@@ -489,13 +492,9 @@ foreach (var (page, usage) in new (ushort, ushort)[]
 })
 {
     Check(HidDiscovery.TryDeviceKind(0x03F0, 0x06BE, page, usage, out DeviceKind hxKind) &&
-        hxKind == DeviceKind.Headset,
-        $"HyperX 0x{page:X4}/0x{usage:X4} resolves to a headset");
+        hxKind == DeviceKind.Other,
+        $"HyperX 0x{page:X4}/0x{usage:X4} belongs to an unconfirmed receiver");
 }
-Check(HidDiscovery.TryDeviceKind(0x03F0, 0x06BE, 0x01C0, 0x0001, out var hxKind2) && hxKind2 == DeviceKind.Headset,
-    "HyperX vendor-defined page resolves to a headset");
-Check(HidDiscovery.TryDeviceKind(0x03F0, 0x06BE, 0x000C, 0x0001, out var hxKind3) && hxKind3 == DeviceKind.Headset,
-    "HyperX consumer control resolves to a headset");
 Check(!HidDiscovery.TryDeviceKind(0x03F0, 0x1234, 0xFF13, 0x0001, out _),
     "An unknown 03F0 product is not claimed as a headset");
 Check(VendorProtocol.IsHyperXHeadset(0x03F0, 0x06BE) && !VendorProtocol.IsHyperXHeadset(0x03F0, 0x1234),
@@ -505,11 +504,11 @@ Check(VendorMap.TryUsbHeadset(0x03F0, 0x06BE, out string hxName) && hxName.Conta
 Check(!VendorMap.TryUsbHeadset(0x03F0, 0x1234, out _), "Unknown 03F0 stays unknown");
 Check(VendorProtocol.IsCloud3SControlCollection(0xFF13, 0x0001, 62, 62) &&
     !VendorProtocol.IsCloud3SControlCollection(0xFFC0, 0x0202, 32, 32),
-    "Cloud III S only uses the FF13 control collection");
+    "Legacy FF13 research signature remains distinct from the scoped report0C reader");
 var cloudRequest = VendorProtocol.BuildCloud3SRequest(62, VendorProtocol.Cloud3SBatteryCommand);
 Check(cloudRequest.Length == 62 &&
     cloudRequest.Take(6).SequenceEqual(new byte[] { 0x0C, 0x02, 0x03, 0x01, 0x00, 0x1D }),
-    "Cloud III S battery command is Airoha GET_BATTERY_INFO 0x1D");
+    "Legacy 0x1D research capture remains recognizable");
 var cloudReply = new byte[62];
 cloudReply[0] = 0x0C; cloudReply[1] = 0x02; cloudReply[2] = 0x03; cloudReply[3] = 1; cloudReply[5] = 0x1D;
 cloudReply[6] = 64; cloudReply[7] = 1;

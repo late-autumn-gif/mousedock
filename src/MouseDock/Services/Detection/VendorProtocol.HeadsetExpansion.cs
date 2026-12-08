@@ -16,10 +16,12 @@ internal static partial class VendorProtocol
         if (family == null || string.IsNullOrEmpty(InstanceScope.Current) || channels == null)
             return ReferenceBatteryProtocol.Reading.Failed("No scoped headset profile");
         bool v11Pro = family == HeadsetExpansionIkf.V11ProFamily;
+        string hyperXModel = HeadsetExpansionHyperX.Find(vid, pid).Model;
+        bool uniqueUsb = v11Pro || hyperXModel != null;
         var selected = channels.Where(c => c != null && c.Vid == vid && c.Pid == pid &&
             InstanceScope.Allows(c.Path) && HeadsetExpansionProfiles.Matches(family, c) &&
-            (!v11Pro || InstanceScope.MatchesUsbInstance(InstanceScope.Current, c.Path, vid, pid))).ToArray();
-        if (selected.Length == 0 || selected.Length > (v11Pro || family == "Cloud3S" ? 1 : 16) ||
+            (!uniqueUsb || InstanceScope.MatchesUsbInstance(InstanceScope.Current, c.Path, vid, pid))).ToArray();
+        if (selected.Length == 0 || selected.Length > (uniqueUsb ? 1 : 16) ||
             selected.Select(c => c.Path).Distinct(StringComparer.OrdinalIgnoreCase).Count() != selected.Length)
             return ReferenceBatteryProtocol.Reading.Failed("Missing/ambiguous headset collection snapshot");
         return ReferenceQueryGate.Run(InstanceScope.Current + ":headset-expansion", () =>
@@ -30,7 +32,8 @@ internal static partial class VendorProtocol
                 var rules = new ExpansionHidRules(family, c => HeadsetExpansionProfiles.Matches(family, c),
                     (c, m) => HeadsetExpansionProfiles.Validate(family, c, m),
                     family is "AulaG9" or "Jbl" or "SonyH9Serial" or "AtkN9Serial",
-                    OutputAllowed: v11Pro ? HeadsetExpansionIkf.IsV11ProQuery : null);
+                    OutputAllowed: v11Pro ? HeadsetExpansionIkf.IsV11ProQuery : hyperXModel != null
+                        ? packet => HeadsetExpansionHyperX.AllowsOutput(family, packet) : null);
                 foreach (var c in selected)
                 {
                     if (family == "V9Pro")
@@ -50,14 +53,8 @@ internal static partial class VendorProtocol
                     catch (Exception ex)
                     {
                         trace?.Add("expansion-channel-rejected", false, result: ex.Message);
-                        if (selected.Length == 1 || family is "Cloud3S" or "Xiberia") throw;
+                        if (selected.Length == 1 || family == "Xiberia") throw;
                     }
-                }
-                if (family == "Cloud3S")
-                {
-                    Require(links.Count == 1, "Cloud III S control collection ambiguous");
-                    var control = links[0].Wire();
-                    return HeadsetExpansionCloud3S.Read(control, new[] { control });
                 }
                 if (family == "Xiberia")
                 {
@@ -80,12 +77,12 @@ internal static partial class VendorProtocol
                 }
                 Require(links.Count == 1, "No unique verified headset battery collection");
                 var wire = links[0].Wire(family == "Epos" ? 14000 : 10000);
+                if (hyperXModel != null) return HeadsetExpansionHyperX.Read(wire, family) with { Model = hyperXModel };
                 if (family == "V9Pro" && links[0].Metadata.OutputIds.Count == 0)
                     return HeadsetExpansionBolutek.ReadV9Reported(wire);
                 return family switch
                 {
                     "AtkN9V2" or "Bolutek" or "Mhub" or "V9Pro" or "Zhou" => HeadsetExpansionBolutek.Read(wire, family),
-                    "Cloud3" or "Cloud2" or "Alpha2" => HeadsetExpansionHyperX.Read(wire, family),
                     "Rog" => HeadsetExpansionRog.Read(wire),
                     "Hecate" or "HecateTws" => HeadsetExpansionHecate.Read(wire, family == "HecateTws"),
                     "AulaG9" or "Jbl" => HeadsetExpansionPassive.Read(wire, family),

@@ -8,6 +8,7 @@
 
 ### 设备兼容性
 
+- 扩充十款 HyperX 无线耳机的 2.4G 电量支持。新增 Cloud Alpha、Stinger 2、Stinger 3、MIX 2 和 Flight 2 Xbox，复核或补强飓风 III、III S、Cloud II、II Core 和 Alpha 2。匹配专用接收器与有效应答后才确认在线，另修正 Alpha 2 的充电字段。离线验证通过，待实机验证。见[型号和通道](docs/SUPPORTED-DEVICES.md#hyperx-cloud-无线耳机)。
 - 适配瓦尔基里 VK M2 1K 和 VK M3 黑白单色版的有线和 2.4G 电量、充电状态和 DPI。共享接收器按鼠标实时型号识别，DPI 保存后回读验证。
 - 扩充瓦尔基里十个鼠标硬件版本。VK M1 PRO 接入电量、充电状态及 DPI；九个 VK HUB 版本接入指定 2.4G 接收器的电量，以及有线和 2.4G 的 DPI 设置。VK HUB 充电字段仍待取证。见[具体型号与通道](docs/SUPPORTED-DEVICES.md#瓦尔基里第二批鼠标)。
 - 适配瓦尔基里 VK M2、VK M2 PRO、VK M3、VK M3 PRO 与 VK M5 PRO 的指定有线和 2.4G 产品编号。读取电量与充电状态，支持回读、切换及编辑 DPI 档位。无线接收器须确认配对鼠标在线及型号一致。当前证据范围见[支持设备](docs/SUPPORTED-DEVICES.md#瓦尔基里鼠标)。

@@ -40,7 +40,7 @@ internal static class HeadsetExpansionRegression
             "Cloud III rejects empty connection payload");
         Check(Read("Cloud2", Frame(20, (0, 6), (1, 255), (2, 187), (3, 2), (7, 62))).Level == 62,
             "Cloud II exact twenty-byte response");
-        Check(Read("Alpha2", Frame(64, (0, 0x51), (1, 2), (2, 56), (6, 128))) is
+        Check(Read("Alpha2", Frame(64, (0, 0x51), (1, 2), (2, 56), (3, 1))) is
             { Level: 56, Charging: true }, "Cloud Alpha2 power flags");
         Check(Read("Rog", Frame(64, (0, 0xCC), (1, 0x12), (2, 7), (6, 48))).Level == 48,
             "ROG report CC battery");

@@ -130,9 +130,7 @@ Corsair 仅在本接收器唯一的 `MI_03 FFC5:0001` 集合上发送 `C9 64` �
 | Logitech ASTRO A50 Gen 5 | `046D:0B1C` USB 基座 | MI_08 `FF32:0074`，64 字节双向 Report `02`，两次有效电量应答 | 离线验证，待 MouseDock 实机验证 | 读取耳机百分比及在座/充电标志。未在基座上且报零时等待新数据。仅覆盖此基座在 Windows 上的 USB 通道，休眠、唤醒和重插待复测。[Logitech 官方规格](https://support.logi.com/hc/en-001/articles/23905995438231-Specification-Logitech-G-A50) · [公开实机验证](https://github.com/ferloom/Wireless-Device-Battery-Monitor/pull/174) |
 | Sony INZONE H9 II（WH-G910N） | `054C:0FA8` 原装 2.4G 接收器 | MI_05 `FF04:0001`，64 字节双向 Report `02`，两次序号匹配的在线回复 | 离线验证，待 MouseDock 实机验证 | 显示精确型号。接收器单独插入、无回复或回复电量字段 `FF` 时等待有效应答。充电、休眠唤醒与重插待实机核对。[Sony 官方型号](https://www.sony.com/electronics/support/headphones-gaming-headphones/wh-g910n) · [Windows 实机样本](https://github.com/ferloom/Wireless-Device-Battery-Monitor/issues/797) |
 | iKF V11 Pro 自研驱动版／V11 Pro 2.0（Pro⁺） | `38B1:3411`／`38B1:3419` | 2.4G，无线连接状态与实时型号分别校验 | 离线测试通过，待实机验证 | 同一 USB 接收器的唯一 `FF00/0001` 集合，64 字节 Output `02`、Input `03`。读取 LinkCodec 电量属性 `0C`，拒绝 0 占位及错误身份。充电状态未知。见 [iKF 自研驱动](https://www.ikeepfun.com/h-col-126.html)、[官方型号表](https://app.ikeepfun.com/app/pcGameProduct/list)及 [Pro⁺ 接收器实测描述符](https://github.com/wushuai0802/myfinder-device-battery/issues/1219)。 |
-| HyperX Cloud III S Wireless | 历史候选编号不单独确认型号 | 系统音频原名 | ❌ 按用户选择关闭 | 与Cloud III分开；NGENUITY的Cloud3S分支证据不能证明旧回复第7字节为百分比，猜测解析已停用 |
-| HyperX Cloud III Wireless（飓风3无线） | Windows实际音频端点 | 系统音频原名 | ❌ 按用户选择关闭 | 保留III与III S名称区别；支持扬声器形式的完整端点名，不复用S型号电量协议 |
-| HyperX Cloud II / Alpha / Flight等 | Windows实际音频端点 | 按Windows耳机类型与名称 | ❌ 按用户选择关闭 | 不宣称所有型号/所有端点形式均经实机验证 |
+| HyperX 飓风与其他 Cloud 无线耳机 | [型号与接收器编号](#hyperx-cloud-无线耳机) | 原装接收器的专用电量集合 | 十款离线通过，待 MouseDock 实机验证 | 读取真实百分比，部分型号支持充电或充满状态。 |
 | Corsair VOID RGB Wireless | `1B1C:0A2B` | 2.4G 接收器与在线报告 | ⚠️ 待实机验证 | 电量、充电、充满 |
 | Corsair VOID PRO RGB Wireless | `1B1C:0A14` | 2.4G 接收器与在线报告 | ⚠️ 待实机验证 | 电量、充电、充满 |
 | Corsair VOID RGB ELITE Wireless | `1B1C:0A51` / `0A55` | 2.4G 接收器与在线报告 | ⚠️ 待实机验证 | 电量、充电、充满 |
@@ -147,7 +145,26 @@ Corsair 仅在本接收器唯一的 `MI_03 FFC5:0001` 集合上发送 `C9 64` �
 
 赛睿五款使用接收器同一 USB 实例的唯一 MI_03、`FFC0/0001` 集合，每轮仅发一条 `B0` 状态查询。Omni 用报告 `01`，其余用无编号报告 `00`。离线或报文无效时本轮电量未知。协议依据 [HeadsetControl 设备实现](https://github.com/Sapd/HeadsetControl/tree/4303f5744de9cbeaee87c5ba85e8f37968865b5a/lib/devices)、[Nova 7 的 USB 抓包](https://aarol.dev/posts/arctis-hid/)、[Omni 的 Windows 实机记录](https://github.com/Sapd/HeadsetControl/pull/584)和 [Arctis Sound Manager 设备描述](https://github.com/loteran/Arctis-Sound-Manager/tree/main/src/arctis_sound_manager/devices)。
 
-耳机音频功能为名称、播放音量与对应麦克风静音/恢复。仅在所选实际端点操作，关联证据不足时手动选择麦克风。V11 Pro 的 2.4G 电量通过上表的专用 HID 通道读取。早期报告中的某个03F0:06BE接口集合现象不能推广到全部HyperX型号。历史私有HID电量说明不代表当前启用范围。
+耳机音频功能包括端点名称、播放音量与麦克风静音。音频操作使用实际选中的 Windows 端点，关联证据不足时可手动选择麦克风。V11 Pro 和下列 HyperX 设备从各自的专用 HID 通道读取 2.4G 电量。
+
+### HyperX Cloud 无线耳机
+
+| 型号 | 2.4G 接收器 | 本次改动 | 电量与充电 |
+| --- | --- | --- | --- |
+| Cloud III Wireless（飓风 III） | 03F0:05B7 / 0C9D / 0FCC | 补强 | 报告 66 百分比。Output 通道另查 8A 充电状态。 |
+| Cloud III S Wireless（飓风 III S） | 03F0:02CC / 06BE | 复核原有路由 | 保留 MI_03 的 01C0:0001 集合与 0C 查询，校验真实应答并回放电量及已知充电状态。 |
+| Cloud II Wireless（HP 版） | 03F0:018B / 0696 | 扩充接收器 | 报告 06 百分比与充电状态。 |
+| Cloud II Core Wireless | 03F0:069F / 0995 | 补强 | 报告 66 百分比。Output 通道另查充电状态，Feature 专用通道读取电量。 |
+| Cloud Alpha Wireless | 03F0:098D | 新增 | 报告 21 先查连接，再读百分比与充电状态。 |
+| Cloud Alpha 2 Wireless | 03F0:08BE | 修正 | 底座控制集合先确认无线耳机在线，以 51 02 回复的状态字节区分放电、充电、充满和未知。 |
+| Cloud Stinger 2 Wireless | 03F0:0D93 | 新增 | 报告 06 先查连接，再读百分比、充电或充满状态。 |
+| Cloud Stinger 3 Wireless | 03F0:01C6（PC）/ 03C6（PlayStation）/ 0DC5（Xbox） | 新增 | 报告 0C 读取在线百分比。同一轮收到明确的 0D 充电事件才显示充电状态。 |
+| Cloud MIX 2 | 03F0:0FAE | 新增 | MI_03/COL_06 读取在线百分比，充电状态保留未知。 |
+| Cloud Flight 2（Xbox） | 03F0:0CC1 | 新增 | 专用接收器先查连接，再读百分比、充电或充满状态。 |
+
+仅在同一物理 USB 实例上匹配唯一控制集合。接收器无有效应答、明确报告离线或安全模式跳过查询时，本轮不生成已确认的耳机电量。表中未列出的接收器、直连、蓝牙与共享接收器没有接入这批私有协议。Cloud Flight 2 标准接收器 03F0:0AC1 有独立的被动上报证据，当前仍走 Windows 音频端点。全部十款通过离线测试，MouseDock 实机充放电和固件差异仍需验证。
+
+协议依据和公开实测可见 [HyperBatteryMonitor Windows 设备实现](https://github.com/davidsantanaalves/HyperBatteryMonitor/tree/9571f6b/Devices) · [HeadsetControl 设备实现](https://github.com/Sapd/HeadsetControl/tree/4303f57/lib/devices) · [Stinger 3 PlayStation 电量实机记录](https://github.com/ferloom/Wireless-Device-Battery-Monitor/issues/313) · [Flight 2 标准版被动上报](https://github.com/ferloom/Wireless-Device-Battery-Monitor/issues/1014)。
 
 ## 蓝牙
 | 设备 | 识别 | 电量 | 备注 |

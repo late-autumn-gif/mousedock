@@ -68,12 +68,13 @@ internal static class HeadsetExpansionTransactions
         int cloud3Samples = 0;
         var cloud3Output = new Input(packet =>
         {
-            Check(packet.Length == 62 && packet[0] == 0x66 && packet[1] == 0x89 &&
-                packet.AsSpan(2).IndexOfAnyExcept((byte)0) < 0, "Cloud III sends only a battery query");
-            return [Frame(62, (0, 0x66), (1, 0x0d), (3, 1), (4, (byte)(40 + ++cloud3Samples)))];
+            Check(packet.Length == 62 && packet[0] == 0x66 && packet[1] is 0x89 or 0x8A &&
+                packet.AsSpan(2).IndexOfAnyExcept((byte)0) < 0, "Cloud III sends only power queries");
+            return packet[1] == 0x8A ? [Frame(62, (0, 0x66), (1, 0x8A), (2, 1))]
+                : [Frame(62, (0, 0x66), (1, 0x0d), (3, 1), (4, (byte)(40 + ++cloud3Samples)))];
         });
         Check(HeadsetExpansionHyperX.Read(Wire(cloud3Output, 62, 62), "Cloud3")
-            is { Level: 42, ChargingKnown: false }, "Cloud III event uses the second valid reading");
+            is { Level: 42, Charging: true }, "Cloud III uses the second battery event and a separate charge reply");
         Check(Reject(() => HeadsetExpansionHyperX.DecodeCloud3(Frame(62, (0, 0x66), (1, 0x0d), (4, 88)))),
             "Cloud III status bytes both zero reject stale percentage");
 
@@ -102,8 +103,10 @@ internal static class HeadsetExpansionTransactions
         int cloud2Samples = 0;
         var cloud2 = new Input(packet =>
         {
-            Check(packet.Length == 52 && packet.AsSpan().StartsWith(new byte[] { 6, 255, 187, 2 }) &&
-                packet.AsSpan(4).IndexOfAnyExcept((byte)0) < 0, "Cloud II sends the padded level query");
+            Check(packet.Length == 52 && packet.AsSpan().StartsWith(new byte[] { 6, 255, 187 }) &&
+                packet[3] is 2 or 3 && packet.AsSpan(4).IndexOfAnyExcept((byte)0) < 0,
+                "Cloud II sends the padded power queries");
+            if (packet[3] == 3) return [];
             return [Frame(20, (0, 6), (1, 255), (2, 187), (3, 2), (5, 1), (7, (byte)(48 + ++cloud2Samples)))];
         });
         Check(HeadsetExpansionHyperX.Read(Wire(cloud2, 20, 52), "Cloud2") is
@@ -114,11 +117,13 @@ internal static class HeadsetExpansionTransactions
         int alpha2Samples = 0;
         var alpha2 = new Input(packet =>
         {
+            if (packet.AsSpan().StartsWith(new byte[] { 0x52, 1 }))
+                return [Frame(64, (0, 0x53), (1, 1), (2, 1))];
             Check(packet.Length == 64 && packet[0] == 0x50 && packet[1] == 0x02 &&
                 packet.AsSpan(2).IndexOfAnyExcept((byte)0) < 0, "Cloud Alpha 2 sends the captured NGENUITY battery query");
             // Preserve only battery-related fields from the two public captures.
             byte[] reply = ++alpha2Samples == 1 ? Frame(64, (0, 0x51), (1, 2), (2, 51))
-                : Frame(64, (0, 0x51), (1, 2), (2, 67), (6, 0x86));
+                : Frame(64, (0, 0x51), (1, 2), (2, 67), (3, 1), (6, 0x86));
             return [Frame(64, (0, 0x61), (1, 2), (2, 90)), reply];
         });
         Check(HeadsetExpansionHyperX.Read(Wire(alpha2), "Alpha2") is { Level: 67, Charging: true } &&
@@ -127,7 +132,7 @@ internal static class HeadsetExpansionTransactions
         var cloud = new Input(packet => [Frame(64,(0,12),(1,2),(2,3),(3,1),(5,packet[5]),
             (6,packet[5] == 6 ? (byte)(70 + ++cloudReads) : (byte)1))]);
         var cloudWire = Wire(cloud);
-        Check(HeadsetExpansionCloud3S.Read(cloudWire, [cloudWire]) is { Level:72,Charging:true },
+        Check(HeadsetExpansionCloud3S.Read(cloudWire) is { Level:72,Charging:true },
             "Cloud III S commands correlate to fresh percentage and optional charging");
         var aula = Frame(8,(0,0xAB),(1,0x47),(2,0x4D),(3,0x86),(4,3),(5,1),(6,1),(7,57));
         Check(HeadsetExpansionPassive.DecodeAula(aula).Level == 57, "AULA GM86 is three-byte binary magic");

@@ -127,7 +127,9 @@ internal static partial class BatteryReplay
                         "ExtraMouse:vxe-r1se-plus" or SprimePm1Battery.Reader or "ExtraMouse:RapooVt3Max" or "ExtraMouse:mchose-g3a" or "ExtraMouse:rapoo-vt7" or
                         ScyroxLegacyProtocol.Reader or VendorProtocol.A7UltraRoute or VendorProtocol.MonsGeekRoute or
                         LogitechAstroA50Protocol.Gen5Reader or LogitechAstroA50Protocol.XReader => true,
-                    _ => false
+                    _ => query.Protocol?.StartsWith("ExtraHeadset:", StringComparison.Ordinal) == true &&
+                        HeadsetExpansionHyperX.IsFamily(query.Protocol["ExtraHeadset:".Length..]) &&
+                        Replay(query, includedCollections).Charging == false
                 }));
             return new(1, typeof(BatteryReplay).Assembly.GetName().Version.ToString(),
                 typeof(BatteryReplay).Module.ModuleVersionId, Environment.OSVersion.Version.ToString(), ScanError,
@@ -347,6 +349,10 @@ internal static partial class BatteryReplay
         if (MsiWirelessMouseProtocol.FindReader(query.Protocol) is { } msi) return ReplayMsiWirelessMouse(query, collections, msi);
         if (query.Protocol == BeitongKp70Protocol.Reader) return ReplayBeitongKp70(query, collections);
         if (query.Protocol == HyperXPulsefireSagaProProtocol.Reader) return ReplayHyperXPulsefireSagaPro(query, collections);
+        const string headsetPrefix = "ExtraHeadset:";
+        if (query.Protocol?.StartsWith(headsetPrefix, StringComparison.Ordinal) == true &&
+            HeadsetExpansionHyperX.IsFamily(query.Protocol[headsetPrefix.Length..]))
+            return ReplayHyperXHeadset(query, collections, query.Protocol[headsetPrefix.Length..]);
         if (query.Protocol is IoAuroraProtocol.ReceiverReader or IoAuroraProtocol.WiredReader)
             return ReplayIoAurora(query, collections);
         if (CompxPairedMouseProtocol.FindReader(query.Protocol) is { } paired) return ReplayCompxPairedMouse(query, collections, paired);

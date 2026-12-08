@@ -100,7 +100,7 @@ internal static class Cloud3SRegression
             return [new byte[] { 13, 2, 3, 1, 0, 6, 99 }, reply];
         });
         var wire = new ExpansionWire(input, 64, 64, metadata: Metadata([12, 13], [12, 13]));
-        Check(HeadsetExpansionCloud3S.Read(wire, [wire]) is { Level: 42, Charging: true } && samples == 2,
+        Check(HeadsetExpansionCloud3S.Read(wire) is { Level: 42, Charging: true } && samples == 2,
             "report0D notifications do not replace the second fresh report0C battery response");
         return count;
     }
