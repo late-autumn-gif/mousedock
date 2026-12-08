@@ -140,7 +140,7 @@ internal static class DpiProfiles
 
     internal static DpiProfile Find(ushort vid, ushort pid) =>
         All.FirstOrDefault(p => p.Vid == vid && p.Pid == pid) ??
-        ValkyrieMouseProtocol.Find(vid, pid)?.Dpi ??
+        ValkyrieMouseProtocol.Find(vid, pid)?.Dpi ?? ValkyrieRongyuanProtocol.Find(vid, pid)?.Dpi ??
         (vid == 0x3710 && pulsarPids.Contains(pid) ? new(vid, pid, 0xFF02, 2, "Pulsar cMouse", DpiFamily.Pulsar) : null);
 
     // Sora's per-ID feature layout is not proven by Windows value caps.

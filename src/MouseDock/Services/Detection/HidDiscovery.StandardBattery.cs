@@ -117,8 +117,12 @@ public static partial class HidDiscovery
     internal static void QueryStandardBattery(Bucket bucket, IReadOnlyList<StandardBatteryChannel> channels,
         bool safeMode, DevicePreferences preferences, Func<StandardBatteryChannel, int> read)
     {
-        if (bucket.Battery >= 0 || bucket.HandledBy != HandledBy.None || bucket.ExtraRoute != null ||
-            DeviceRoutes.IsKnown(bucket.Vid, bucket.Pid, bucket.Product) || bucket.Counts.Count != 1)
+        bool confirmedValkyrieUsb = bucket.ExtraModel != null &&
+            ValkyrieRongyuanProtocol.Find(bucket.Vid, bucket.Pid) is { Wired: true } vk &&
+            bucket.ExtraModel == vk.Model.Name && bucket.Kind == Models.DeviceKind.Mouse;
+        if (bucket.Battery >= 0 || bucket.Charging || (!confirmedValkyrieUsb &&
+            (bucket.HandledBy != HandledBy.None || bucket.ExtraRoute != null ||
+            DeviceRoutes.IsKnown(bucket.Vid, bucket.Pid, bucket.Product) || bucket.Counts.Count != 1)))
             return;
 
         var matching = channels.Where(channel =>

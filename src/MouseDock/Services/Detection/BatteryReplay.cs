@@ -119,7 +119,8 @@ internal static partial class BatteryReplay
             bool HasConfirmedNotCharging(string receiver) => queries.Any(query =>
                 query.Receiver == receiver && query.ObservedPercent.HasValue && (query.Protocol switch
                 {
-                    HyperXPulsefireSagaProProtocol.Reader or IoAuroraProtocol.ReceiverReader or IoAuroraProtocol.WiredReader =>
+                    HyperXPulsefireSagaProProtocol.Reader or IoAuroraProtocol.ReceiverReader or IoAuroraProtocol.WiredReader or
+                        ValkyrieMouseProtocol.Reader =>
                         Replay(query, includedCollections).Charging == false,
                     "Sc580Receiver" or "Neon75Feature" or "Zg4" or "ExtraKeyboard:MchoseBy" or KeyboardExpansionK87By.Reader or
                         KeyboardExpansionNotifications.RapooV700Reader or CompxPairedMouseProtocol.AtkReader or MsiWirelessMouseProtocol.Gm31Reader or
@@ -336,6 +337,7 @@ internal static partial class BatteryReplay
         if (query.Protocol == "XInputBatteryDiagnostics") return ReplayXInputBattery(query);
         if (query.Protocol == KeyboardExpansionK87By.Reader) return ReplayK87By(query, collections);
         if (query.Protocol == KeyboardExpansionNotifications.RapooV700Reader) return ReplayRapooV700(query, collections);
+        if (query.Protocol == ValkyrieRongyuanProtocol.Reader) return ReplayValkyrieRongyuan(query, collections);
         if (query.Protocol == ValkyrieMouseProtocol.Reader) return ReplayValkyrieMouse(query, collections);
         if (query.Protocol == RapooVt3SeProtocol.Reader) return ReplayRapooVt3Se(query, collections);
         if (RapooMouseStatusProtocol.FindReader(query.Protocol) is { } rapoo) return ReplayRapooMouseStatus(query, collections, rapoo);

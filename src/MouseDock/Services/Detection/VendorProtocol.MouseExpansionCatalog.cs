@@ -100,7 +100,6 @@ internal static partial class VendorProtocol
         if (vid == 0x1B1C && pid == 0x1B62) return "bragi";
         if (vid == 0x372E && pid == 0x10F9) return "ipi-uni";
         if (FindS9Profile(vid, pid, product) != null) return "s9";
-        if (vid == 0x374A && pid == 0xA329) return "vk-m5";
         if (vid == 0x3151 && pid == 0x5045) return "royuan-mouse";
         if (vid == 0x3151 && pid == 0x4027) return "aj159-pro";
         if ((vid is 0x248A or 0x249A && pid == 0x5C2F ||
@@ -166,7 +165,7 @@ internal static partial class VendorProtocol
             "delux-pro" => At(2,0xA,0), "x7" => At(3,0xFF0A,1),
             "aula-x5" => At(-1,0xFFA8,2), "bragi" => At(1,0xFF42,1),
             "ipi-uni" => At(3,0xFF04,1),
-            "vk-m5" => At(2,0xFFFF,2), "royuan-mouse" => At(-1,0xFFFF,2),
+            "royuan-mouse" => At(-1,0xFFFF,2),
             "get10" => MouseExpansionMi(c.Path,2) && c.Usage == 0 && c.UsagePage is 1 or 0xFFEF,
             "exx" => At(2,0xFF01,0x10), "x23-pro" => At(1,0xA,0),
             "mchose4d" => At(-1,0xFF01,1) || At(-1,0xFF0B,0xC4),
@@ -228,7 +227,6 @@ internal static partial class VendorProtocol
             "infinity97" => l.Channel.UsagePage==0xFF13&&F(62,20) ||
                 l.Channel.UsagePage==0xFF14&&(l.Feature is >=62 and <=65&&l.Features.SetEquals(new byte[]{20}) ||
                     l.Feature==0&&l.Input==64&&l.Output==64&&l.Inputs.SetEquals(new byte[]{7})&&l.Outputs.SetEquals(new byte[]{6})),
-            "vk-m5" => l.Feature is >=10 and <=65 && l.Features.Count == 1,
             "keychron" => l.Input == 64 && F(64,0xB3) && l.Inputs.SetEquals(new byte[]{0xB4}),
             "nzxt" => Io(64,0x4E), "aula-x5" => l.Input == 64 && l.Output == 64 &&
                 l.Inputs.Count == 1 && l.InputId is 10 or 11 && l.Outputs.SetEquals(new byte[]{11}),

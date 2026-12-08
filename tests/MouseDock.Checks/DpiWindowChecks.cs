@@ -50,6 +50,14 @@ internal static class DpiWindowChecks
             Require(window.SaveButton.ToolTip as string == "保存并切到此档" && window.ValueEditor.Text == "1600" &&
                 window.SwitchButton.IsEnabled && window.CurrentText.Text == "800 DPI" && backend.Applies == 0,
                 "Valkyrie previews the selected slot without a write and discloses activation on save.");
+
+            var max = DpiProfiles.Find(0x374A, 0xA340)!;
+            window.RenderSnapshot(new DpiSnapshot(max, 0, [new(800, 850), new(65000, 65000)],
+                "vk-hub", 1, 65000, 1));
+            window.StageSelector.SelectedIndex = 1;
+            Require(window.SaveButton.ToolTip as string == "保存此档数值" && window.ValueEditor.Text == "65000" &&
+                window.SwitchButton.IsEnabled && window.CurrentText.Text == "X 800 / Y 850 DPI" && backend.Applies == 0,
+                "VK HUB preserves the active stage until a separate switch and displays a high-DPI value.");
         }
         finally{window.Close();}
     }

@@ -28,6 +28,8 @@ internal static class ValkyrieMouseProtocol
     // Valkyrie VK 1.0.4.5 config.xml. The M5 PRO A328/A329 generation uses a different protocol.
     private static readonly Profile[] profiles =
     [
+        new(0xA301, "VK M1 PRO", 0x090000000009, true, true),
+        new(0xA302, "VK M1 PRO", 0x090000000009, false, true),
         new(0xA304, "VK M2",     0x09000000000D, true),
         new(0xA305, "VK M2",     0x09000000000D, false),
         new(0xA307, "VK M2 PRO", 0x090000000003, true, true),

@@ -127,7 +127,7 @@ internal static partial class VendorProtocol
         string product, MouseExpansionLink link) => family switch
     {
         "feature83" or "lamzu83" or "luna83" or "ko83" or "wl83" or "gwolves" or "gwolves-old" or
-        "ipi" or "mchose-a5" or "dareu" or "sora-v3" or "sora-v2" or "vaxee" or "vk-m5" or "royuan-mouse" or
+        "ipi" or "mchose-a5" or "dareu" or "sora-v3" or "sora-v2" or "vaxee" or "royuan-mouse" or
         "razer" or "razer-carbon" or LamzuParoBattery.Family => MouseExpansionReadFeature(family, vid, pid, link),
         "hechi" or "ausdom" or "sc525" or "scyrox" or "zynoo" or "waizowl" or "nordic54" or "nk" or
         "compx" or "hitscan" or "hts" or "steel" or "akko" or "cube" or "rog-standard" or

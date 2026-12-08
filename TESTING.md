@@ -1,5 +1,12 @@
 # 测试
 
+## 瓦尔基里第二批十个鼠标硬件版本（2026-12-08）
+
+- `dotnet build MouseDock.sln -c Release -v quiet` 通过，0 警告、0 错误。两个测试项目均编译通过，协议测试项目保留 12 条既有警告。
+- 隐藏桌面运行 `MouseDock.ProtocolTests.dll`，41,165 条离线协议与集成断言通过，较上一批增加 123 条。`--verify-feedback-report` 通过 43 项。覆盖 20 个产品编号、低于满电的充电百分比、无线在线及型号校验、未知充电状态、标准 HID 回退、双轴 DPI、配置切换、错误通道、超时和写后回读。
+- 隐藏桌面运行 `MouseDock.Checks.dll --filter DPI`（10/10）和 `--filter battery`（29/29）。DPI 用例验证 VK M5 MAX 的 65000 档位选择和独立切档入口。
+- 本机没有枚举到目标设备。VK HUB 九个版本仍需用插线前、充电中、拔线后的同一鼠标应答核对充电字段。专用有线电量以及真实 DPI 写入亦待目标硬件验证。[适配证据](docs/SUPPORTED-DEVICES.md#瓦尔基里第二批鼠标)
+
 ## 瓦尔基里五款鼠标（2026-12-08）
 
 - `dotnet build MouseDock.sln -c Release -v quiet` 通过，0 警告、0 错误。两套测试项目分别用 `dotnet build` 编译。

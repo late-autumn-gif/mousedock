@@ -81,7 +81,7 @@ internal static partial class VendorProtocol
             Read(16);
             return MouseExpansionValue(level*5,"VAXEE coarse 5% battery steps");
         }
-        if(family is "vk-m5" or "royuan-mouse")
+        if(family == "royuan-mouse")
         {
             int level=-1;
             for(int i=0;i<2;i++)
@@ -92,7 +92,6 @@ internal static partial class VendorProtocol
                     if(b.Length!=l.Feature||b[0]!=l.FeatureId)return false;
                     var body=b.AsSpan(1);
                     if(body.Length<9||body[0]>1||body[4]>1||body[5]>1||body[2]>100||body[4]!=0)return false;
-                    if(family=="vk-m5")return body[8]==0&&body[6] is 2 or 3;
                     return body.Length==64&&body[3]<=1&&body.ToArray().Any(v=>v!=0);
                 },2,10);
                 if(raw==null)return ReferenceBatteryProtocol.Reading.Failed("Mouse receiver F7 state unavailable");

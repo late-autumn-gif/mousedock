@@ -11,6 +11,7 @@ internal static partial class ExtraDeviceRoutes
         internal CompxPairedMouseProtocol.Profile PairedCompx { get; init; }
         internal bool RequiresPairedIdentity => PairedCompx != null;
         internal string LiveSampleName { get; init; }
+        internal string MouseIdentityName { get; init; }
         internal DeviceKind DiscoveredKind => RequiresPairedIdentity || LiveSampleName != null ? DeviceKind.Other : Kind;
         internal System.Func<ushort, ushort, string, IReadOnlyList<HidDiscovery.VendorCollectionInfo>,
             BatteryReplay.Trace, ReferenceBatteryProtocol.Reading> Query { get; init; }
@@ -27,7 +28,11 @@ internal static partial class ExtraDeviceRoutes
 
         if (ValkyrieMouseProtocol.Find(vid, pid) is { } vk)
             return new(DeviceKind.Mouse, ValkyrieMouseProtocol.Family, vk.Wired ? "USB" : "2.4G")
-            { Query = ValkyrieMouseProtocol.ReadDevice, LiveSampleName = vk.Wired ? null : vk.Model };
+            { Query = ValkyrieMouseProtocol.ReadDevice, LiveSampleName = vk.Wired ? null : vk.Model, MouseIdentityName = vk.Model };
+        if (ValkyrieRongyuanProtocol.Find(vid, pid) is { } vkHub)
+            return new(DeviceKind.Mouse, ValkyrieRongyuanProtocol.Family, vkHub.Wired ? "USB" : "2.4G")
+            { Query = ValkyrieRongyuanProtocol.ReadDevice, LiveSampleName = vkHub.Wired ? null : vkHub.Model.Name,
+                MouseIdentityName = vkHub.Model.Name };
 
         if (FnaticBoltProtocol.IsReceiver(vid, pid))
             return new(DeviceKind.Mouse, FnaticBoltProtocol.Family, "2.4G")

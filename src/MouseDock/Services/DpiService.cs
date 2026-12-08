@@ -70,6 +70,8 @@ public sealed class DpiService
     {
         if (ValkyrieMouseProtocol.Find(vid, pid) is { } vk)
             return !device.IsStale && (vk.Wired || device.PeripheralConfirmed && device.ConfirmedModel == vk.Model);
+        if (ValkyrieRongyuanProtocol.Find(vid, pid) is { } vkHub)
+            return !device.IsStale && device.PeripheralConfirmed && device.ConfirmedModel == vkHub.Model.Name;
         if (VendorProtocol.IsVkM3Receiver(vid,pid)) return IsLiveVkM3Lite(device);
         if (vid == 0x046D && pid == 0xC53F) return !device.IsStale && OriginalGpwProtocol.IsG304DpiName(device.Name);
         if (vid == 0x046D && pid == 0xC547)

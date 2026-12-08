@@ -12,6 +12,16 @@ Feature `03` 的配置块使用 `0A–0F / 4F / 40–45` 查询，每块校验�
 
 原厂 `DeviceDriver.exe` SHA-256 为 `040663E7F10722C55AB5B3198D13A834C67355D180E4A5D8492C97675DAB29D2`。读表构造位于 `0x410620`，档位数、数值及颜色分别在 `0x410A49`、`0x411349` 和 `0x411D71` 开始解析，单档写入位于 `0x417DFB`。离线使用按这些字段构造的档位页验证，真实固件应答及保存效果待实机复测。[原厂驱动](https://www.valkyrie.com.cn/) · [开源 Legacy64 交叉参考](https://github.com/IoriMaboroshi/vkdriver-winui3-unofficial/blob/8692126e158186928320110b69d4661dfd1821c8/VkDriver.Core/Protocols/RongYuanProtocol.cs)
 
+## 瓦尔基里 VK HUB 鼠标
+
+VK M1 PRO `A301`／`A302` 使用上一节的 Feature `03` 方案。其余九个版本使用 65 字节 Feature `00`。具体产品编号、鼠标内部编号和范围见[第二批鼠标清单](SUPPORTED-DEVICES.md#瓦尔基里第二批鼠标)。
+
+按 `8F` 确认内部编号，`9F` 读取当前配置，`90` 读取该配置的活动档位、档数、X/Y 及 RGB。无线经在线 `F7` 状态、`F6/05` 鼠标通道选择和 `FC` 应答读取。Windows 缓冲区第一字节是报告 ID，它后面的 64 字节才是原厂帧。鼠标命令在原厂帧字节 7 填写校验值。
+
+保存档值时保持活动档。切档使用单独的按钮。`10` 原厂档位写入保留另行保存的 RGB 和其他档位。活动配置、型号或档位数据变化时取消写入。配置读回应答需要匹配命令和配置编号，保存后回读并核对档位、双轴及颜色。全黑颜色表只能读取，原厂未开放该配置的写入。
+
+原厂设备表位于 [VK HUB 主文件](https://vkhub.valkyrie.com.cn/js/index.8358f9f9.js)，其 SHA-256 为 `740E7F42DA9E3FA9BA3EABBB83551FF7E96638672D6BC488E7984DFF666FBB40`。DPI 布局见[原厂容源鼠标模块](https://vkhub.valkyrie.com.cn/js/e922006e.js)及[公开实现及测试](https://github.com/Xunflash/valkyrie-driver-linux/blob/d2eb61ad52c698b2ff7ceb9f4c1100698c6e0d2c/hid/protocol.go)。MouseDock 的 USB 和接收器设置以合成应答验证，待实机复测。
+
 ## 狼蛛 SC580 2.4G
 
 从主面板的「DPI 设置」或设备右键菜单的「DPI 调节」打开窗口。接收器 `089D:062F` 需要同一物理实例唯一的 `FF02/0000` 集合，输入和输出均为 33 字节、报告 ID 0。通过 `0x30` 核对在线的 `M137`、固件和传感器。SC580 与 SC580X 共用 `M137`，该标记可以排除共享接收器上的 M230 和 M138，无法细分 SC580 与 SC580X。

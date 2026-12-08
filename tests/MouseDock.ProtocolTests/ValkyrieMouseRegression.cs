@@ -28,6 +28,7 @@ internal static class ValkyrieMouseRegression
 
         (string Model, ushort Wired, ushort[] Wireless, ulong Uuid)[] cases =
         [
+            ("VK M1 PRO", 0xA301, [0xA302], 0x090000000009),
             ("VK M2", 0xA304, [0xA305], 0x09000000000D),
             ("VK M2 PRO", 0xA307, [0xA308], 0x090000000003),
             ("VK M3", 0xA312, [0xA313], 0x09000000001E),
@@ -52,9 +53,9 @@ internal static class ValkyrieMouseRegression
             var state = DpiProtocol.Read(native, simulated);
             Check(state is { Active: 0, Writable: true } && state.Current.X == 400, "per-transport DPI read");
         }
-        foreach (ushort pid in new ushort[] { 0xA301, 0xA302, 0xA306, 0xA314, 0xA328, 0xA329, 0xA263 })
+        foreach (ushort pid in new ushort[] { 0xA306, 0xA314, 0xA263 })
             Check(Find(Vid, pid) == null && DpiProfiles.Native(Vid, pid) == null, "adjacent PID outside the route");
-        Check(VendorProtocol.ExtraMouseFamily(Vid, 0xA329, "") == "vk-m5" && Find(0x372E, 0xA308) == null,
+        Check(ValkyrieRongyuanProtocol.Find(Vid, 0xA329) != null && Find(Vid, 0xA329) == null && Find(0x372E, 0xA308) == null,
             "separate generation and wrong VID");
         Check(Convert.ToHexString(BatteryRequest()[..7]) == "03225000024F81" &&
             Convert.ToHexString(IdentityRequest()[..7]) == "03985000014700" &&
@@ -79,6 +80,22 @@ internal static class ValkyrieMouseRegression
             "public charging frame");
         var discharge = new Link(m2); discharge.Battery[6] = 0x64;
         Check(ReadBattery(m2, discharge) is { Level: 100, Charging: false, ChargingKnown: true }, "public discharging frame");
+        var m1 = Find(Vid, 0xA302)!;
+        var m1Link = new Link(m1);
+        m1Link.Battery[6] = 0xB9;
+        Check(ReadBattery(m1, m1Link) is { Level: 57, Charging: true, ChargingKnown: true, Model: "VK M1 PRO" },
+            "charge bit does not obscure a non-full charging percentage");
+        var m1Trace = new BatteryReplay.Trace();
+        m1Link.Battery[6] = 57;
+        var m1Reading = ReadBattery(m1, m1Link, m1Trace);
+        var scan = new BatteryReplay.Scan();
+        const string m1Path = @"\\?\hid#vid_374a&pid_a302&mi_02#fixture";
+        scan.AddCollection("m1", m1Path, Vid, m1.Pid, m1.Model, 0xFF00, 1, 0, 0, 64,
+            false, reportIds: "IN[] OUT[] FEATURE[03]");
+        scan.AddQuery("m1", m1Path, Reader, m1Reading.Status.ToString(), m1Reading.Model, m1Reading.Level, m1Trace);
+        scan.Detected.Add(new() { Id = "m1", Name = m1.Model, ConfirmedModel = m1.Model, Transport = "2.4G", Level = 57 });
+        Check(scan.Finish(null).Observations.Single() is { Percent: 57, Charging: false },
+            "diagnostic snapshot distinguishes verified not-charging from an unknown charging state");
         var wrong = new Link(m2); wrong.Identity[12] = 0x0D;
         Check(Reject(() => ReadBattery(m2, wrong)) && wrong.Sent.Count == 1, "wrong model receives no battery query");
         var offline = new Link(m2) { DropAfterBattery = true };

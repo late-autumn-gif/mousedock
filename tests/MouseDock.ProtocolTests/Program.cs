@@ -409,6 +409,7 @@ assertions += DpiDeviceRegression.Run();
 assertions += LamzuParoRegression.Run();
 assertions += VkM3LiteDpiRegression.Run();
 assertions += ValkyrieMouseRegression.Run();
+assertions += ValkyrieRongyuanRegression.Run();
 assertions += KeychronDpiRegression.Run();
 assertions += VgnF2DpiRegression.Run();
 assertions += DpiReviewRegression.Run();

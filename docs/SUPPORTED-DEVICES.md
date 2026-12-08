@@ -27,6 +27,27 @@
 - `A308` 固件 v111 的 2.4G 电量和充电位已用公开 Windows 实机样本回放。其余产品编号、全部 USB 有线读数及五款 DPI 写入仍待 MouseDock 实机复测。范围限表内 USB 通道。`A328`、`A329` 和蓝牙使用其他通道。
 - [原厂驱动](https://www.valkyrie.com.cn/) · [VK M2 PRO 实机报文](https://github.com/wushuai0802/myfinder-device-battery/pull/1440) · [DPI 帧与验证](MOUSE-DPI.md#瓦尔基里-vk-m2-m2-pro-m3-m3-pro-m5-pro)
 
+## 瓦尔基里第二批鼠标
+
+VID 均为 `374A`。VK M5 PRO 新版沿用产品名称，USB 和接收器编号与前一批的旧版不同。
+
+| 型号 | USB PID | 2.4G PID | 鼠标内部编号 | DPI 可设置范围 |
+| --- | --- | --- | --- | --- |
+| VK M1 PRO | `A301` | `A302` | `090000000009` | 50–26000，确认高档传感器模式时 50–42000 |
+| VK M5 Lite | `A318` | `A319` | 3090 | 50–24000 |
+| VK M5 | `A321` | `A322` | 2914 | 50–26000 |
+| VK M5 PRO 新版 | `A328` | `A329` | 3395、3572 | 50–42000 |
+| VK M5 EVO | `A333` | `A334` | 3855 | 50–42000 |
+| VK M5 Super | `A336` | `A337` | 3857 | 50–42000 |
+| VK M5 MAX | `A339` | `A340` | 4099 | 1–65000 |
+| VK M4 | `A345` | `A346` | 4155 | 50–42000 |
+| VK M5 Ultra | `A351` | `A352` | 4118 | 50–65000 |
+| VK M7 PRO | `A354` | `A355` | 3941 | 50–65000 |
+
+VK M1 PRO 沿用原厂桌面驱动的 Feature `03` 电量帧，百分比和充电位同时读取，充电中的百分比取同一帧的低七位。`A301`／`A302` 待实机验证。[原厂下载](https://www.valkyrie.com.cn/) · [VK M1 PRO 规格](https://www.my-valkyrie.com/products/valkyrie-m1-pro-gaming-mouse)
+
+九个 VK HUB 硬件版本使用同一 USB 父实例下的唯一 `MI_02/FFFF:0002` 65 字节 Feature `00` 集合。先读鼠标本体的内部编号，接收器的 `F7` 状态仅在该鼠标在线时提供实际百分比。读取前后身份须一致。充电状态及充电中百分比的专用字段待取证。有线状态中原厂界面使用的固定 100% 不进入应用；若同一已确认鼠标提供标准 HID 电量字段，应用取该字段。此路径目前采用离线验证，未覆盖蓝牙、替换接收器或充电仓备用电池。[原厂 VK HUB](https://vkhub.valkyrie.com.cn/) · [容源公开实现](https://github.com/Xunflash/valkyrie-driver-linux/tree/d2eb61ad52c698b2ff7ceb9f4c1100698c6e0d2c) · [DPI 验证](MOUSE-DPI.md#瓦尔基里-vk-hub-鼠标)
+
 ## 2.4G
 
 Sprime PM1 先接入 `1915:AC1C` 接收器。只读取本实例唯一匹配的 `FFA0/0001` 集合，使用 HID Feature Report `05`。命令 `22` 在电量查询前后确认同一配对型号（`AC11`、`AC12` 或 `AC13`），命令 `15` 的 Windows 报文第 9–12 字节分别给出百分比、充电、充满和在线状态，索引含报告 ID，从 0 开始。离线或应答无效时本轮电量未知。其他接收器和有线通道待核验。依据 [Sprime 官方设备列表](https://sprime.pro/assets/index-1cf1415d.js)、[官方状态查询](https://sprime.pro/assets/customization-e7cb74d8.js)、[官方宏报文布局](https://sprime.pro/assets/macro-48bacb48.js)及 [BatteryHub 的 2.4G 实机记录](https://github.com/maoleng/Wireless-Device-Battery-Monitor/blob/22e3e8528f8415e656d4ef7830213a7c4ec0b594/README.md)。MouseDock 已通过 29 条离线断言，待 Windows 实机复测。
