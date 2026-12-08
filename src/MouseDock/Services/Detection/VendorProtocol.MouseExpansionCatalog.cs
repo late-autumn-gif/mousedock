@@ -88,7 +88,6 @@ internal static partial class VendorProtocol
         if (vid == 0x24AE && MouseExpansionPid(pid,0x1870,0x1871,0x1872,0x1874,0x1876,0x186C)) return "rapoo-office";
         if (IsRapooVt7(vid, pid)) return "rapoo-vt7";
         if (vid == 0x24AE && pid == 0x1423) return "rapoo-short";
-        if (vid == 0x24AE && pid == 0x14A5) return "rapoo-active";
         if (vid == 0x24AE && MouseExpansionPid(pid,0x1470,0x1412,0x14A2,0x14A7,0x1B0D,0x14A1,0x1B20,0x1B21)) return "rapoo";
         if (vid == 0x3434 && MouseExpansionPid(pid,0xD028,0xD048)) return "keychron";
         if (vid == 0x1E71 && MouseExpansionPid(pid,0x2101,0x2129)) return "nzxt";
@@ -161,7 +160,7 @@ internal static partial class VendorProtocol
             "rapoo-vt7" => IsRapooVt7(c.Vid, c.Pid) && At(1,0xFF00,2) && c.Input == 19 && c.Output == 19 && c.Feature == 0,
             "mchose-g3a" => IsMchoseG3A(c.Vid, c.Pid, c.Product) && At(2,0xFF01,0x10) &&
                 c.Input == 65 && c.Output == 65 && c.Feature == 0,
-            "rapoo" or "rapoo-short" or "rapoo-active" => At(1,0xFF00,c.Usage) && c.Usage is 2 or 0x14,
+            "rapoo" or "rapoo-short" => At(1,0xFF00,c.Usage) && c.Usage is 2 or 0x14,
             "rapoo-office" => At(1,0xFF00,0xE),
             "keychron" => MouseExpansionMi(c.Path,4), "nzxt" => At(-1,0xFFCA,1),
             "hecate" or "delux" => At(1,0xFF1C,0x92), "aula-v9" => At(1,0xFF60,0x61),
@@ -243,8 +242,6 @@ internal static partial class VendorProtocol
             "rapoo-short" => l.Input == 13 && l.Inputs.SetEquals(new byte[]{7}),
             "rapoo" => l.Input is 7 or 19 or 20 && l.Inputs.Count == 1 &&
                 (l.Channel.Pid is not (0x1B20 or 0x1B21) || l.Input is 19 or 20 && l.InputId == 7),
-            "rapoo-active" => l.Channel.Usage==2&&l.Input==19&&l.Inputs.SetEquals(new byte[]{7})&&l.Output==0&&l.Feature==0 ||
-                l.Channel.Usage==14&&l.Output==33&&l.Outputs.SetEquals(new byte[]{6})&&l.Input==0&&l.Feature==0,
             "rapoo-office" => l.Output is >=3 and <=65 && l.Outputs.SetEquals(new byte[]{0xBA}),
             "delux-pro" => l.Input is >=5 and <=64 && l.Inputs.SetEquals(new byte[]{3}),
             "x23-pro" => l.Input == 32 && l.Inputs.SetEquals(new byte[]{4}),

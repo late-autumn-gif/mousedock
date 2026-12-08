@@ -22,7 +22,9 @@ namespace MouseDock.Services.Detection
                     if (pid == 0x102E || pid == 0x1A2A || pid == 0x1037 || pid == 0x1A29)
                         return ReadVgnLd(vid, pid);
                     return ReadTwoStep(vid, pid);
-                case 0x24AE: return pid == 0x1423 ? ReadRapooVt2(vid, pid) : ReadRapooV2(vid, pid);
+                case 0x24AE:
+                    if (RapooMouseStatusProtocol.Find(vid, pid) != null) return -1;
+                    return pid == 0x1423 ? ReadRapooVt2(vid, pid) : ReadRapooV2(vid, pid);
             }
             return -1;
         }
@@ -188,7 +190,7 @@ namespace MouseDock.Services.Detection
             return -1;
         }
 
-        /// <summary>雷柏 0x14A5：写 33 字节 06 A5 AA，读 19 字节，b[7] 状态、b[8] 百分比。</summary>
+        /// <summary>旧款雷柏的 33 字节电量查询。已收录的状态上报型号由独立路由读取。</summary>
         private static int ReadRapooV2(ushort vid, ushort pid)
         {
             foreach (var path in Paths(vid, pid))

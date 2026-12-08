@@ -926,7 +926,7 @@ Xlite V3、X2 V2、X2H 和 X2A 的 USB 直连身份分别为 `3710:1401` 至 `37
 | VT4 V2 0x24AE:0x145B | 接收器 | 该行仅列 DPI | 待核对 |
 | VT2S V2 0x24AE:0x145D | 接收器 | 该行仅列 DPI | 待核对 |
 | VT7 V2 0x24AE:0x1460 | 接收器 | 该行仅列 DPI | 待核对 |
-| VT3 V2 0x24AE:0x1462 | 接收器 | 该行仅列 DPI | 待核对 |
+| VT3 V2 0x24AE:0x1462 | 2.4G 接收器 | Input 07，确认本体 4662 与无线在线 | DPI 待核对 |
 | VT3S V2 0x24AE:0x1464 | 接收器 | 该行仅列 DPI | 当前 X/Y 只读，公开实机帧离线解析通过 |
 | VT9 V2 0x24AE:0x1466 | 接收器 | 该行仅列 DPI | 待核对 |
 | VT2 V2 0x24AE:0x1468 | 接收器 | 该行仅列 DPI | 待核对 |
@@ -940,7 +940,7 @@ Xlite V3、X2 V2、X2H 和 X2A 的 USB 直连身份分别为 `3710:1401` 至 `37
 | VT0Air MAX 0x24AE:0x14A1 | 接收器 | 该行仅列 DPI | 待核对 |
 | VT3SAir MAX 0x24AE:0x14A2 | 接收器 | 该行仅列 DPI | 待核对 |
 | VT2K MAX 0x24AE:0x14A4 | 接收器 | 该行仅列 DPI | 待核对 |
-| VT3PRO V2 0x24AE:0x14A5 | 接收器 | 该行仅列 DPI | 待核对 |
+| VT3 PRO V2 0x24AE:0x14A5 | 2.4G 接收器 | Input 07，确认本体 46A5、在线、电量及充电 | DPI 待核对 |
 | VT3S PRO V2 0x24AE:0x14A6 | 接收器 | 该行仅列 DPI | 待核对 |
 | VT7PRO V2 0x24AE:0x14A7 | 接收器 | 该行仅列 DPI | 待核对 |
 | VT7S PRO V2 0x24AE:0x14A8 | 接收器 | 该行仅列 DPI | 待核对 |
@@ -1796,6 +1796,8 @@ Xlite V3、X2 V2、X2H 和 X2A 的 USB 直连身份分别为 `3710:1401` 至 `37
 | 达尔优 COL98（官网 COOL98） | 未启用读取 | 待研究 | 未开放 |
 | 达尔优 A98 普通版（05AC:024F 分支） | 未启用读取 | 待研究 | 未开放 |
 | 雷柏 VT9 PRO 1K 0x24AE:0x185A | 2.4G 接收器 | 电量已实现，离线验证，待实机确认 | DPI 未开放。GameDev 将普通 VT9S 无线映射为 0x1851。见[证据](RAPOO-VT9-PRO-1K.md) |
+| 雷柏 VT9 PRO 4K 0x24AE:0x1601 | 2.4G 接收器 | Input BB，帧标记 43，电量离线验证 | DPI 待核对 |
+| 雷柏 VT9 PRO 4K 0x24AE:0x1211 | 2.4G 接收器 | Input BB，帧标记 51，电量离线验证 | DPI 待核对 |
 | LAMZU Atlantis Mini 54H20 / 共享 F517 DPI | 未启用读取 | 待研究 | 未开放 |
 | 罗技板载 DPI 档位编辑 | 未启用读取 | 待研究 | 未开放 |
 | 雷蛇 Mouse Dock Pro / HyperPolling DPI | 未启用读取 | 待研究 | 未开放 |

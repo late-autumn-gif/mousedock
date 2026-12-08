@@ -81,7 +81,6 @@ internal static partial class VendorProtocol
                     }
                     catch (IOException) { }
                 }
-                if(family=="rapoo-active")return MouseExpansionRapooActive(links);
                 if (links.Count != 1)
                     return ReferenceBatteryProtocol.Reading.Failed("Mouse expansion: no unique descriptor-validated battery channel");
                 var link = links[0];

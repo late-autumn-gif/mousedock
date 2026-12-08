@@ -54,7 +54,9 @@ Sony INZONE H9 II 的 `054C:0FA8` 报告保留同一接收器上两次只读 Pow
 
 雷柏 VT3S V2 的报告保留 3.5 秒内收到的 Input `07`，仅导出鼠标 PID、连接方式、在线位、状态值和电量所需字段。回放先核对物理接收器和 HID 接口，再复算百分比。充电状态留空。[报文布局](https://github.com/pedro3z0/rapoo-software-linux/blob/main/docs/PROTOCOL.md#live-status-report-input-report-id-7-experimental)
 
-雷柏 VT9 PRO 的 1K 接收器 `24AE:185A` 报告保留监听时间、帧头 `BB B0` 和末字节百分比。回放核对同一物理接收器的唯一匹配集合、Input `BB` 描述符及 3.5 秒监听窗，再复算电量。型号来自已核对的 GameDev 映射，充电状态留空。[型号与报文证据](RAPOO-VT9-PRO-1K.md)
+雷柏 VT9 PRO 的 1K 接收器 `185A` 和 4K 接收器 `1601`、`1211` 报告保留监听时间、帧头、型号校验所需的标记及电量字段。回放核对同一物理接收器的唯一匹配集合、Input `BB` 描述符及 3.5 秒监听窗。`185A` 回放可复算充电状态，旧版脱敏报告仍可复算百分比。[1K 型号与证据](RAPOO-VT9-PRO-1K.md) · [4K 实机样本](https://github.com/ferloom/Wireless-Device-Battery-Monitor/issues/11)
+
+雷柏 VT3 V2、VT3 PRO V2 复用 VT3S V2 的 Input `07` 诊断格式，分别要求帧内 PID `4662`、`46A5` 及有效的无线在线位。VT3 PRO V2 的 100% 按帧内状态保留充电。`14A5` 旧主动查询不再用于这些设备的日常扫描。[VT3 V2 实机样本](https://github.com/ferloom/Wireless-Device-Battery-Monitor/issues/890) · [VT3 PRO V2 实机样本](https://github.com/ferloom/Wireless-Device-Battery-Monitor/pull/1146/files)
 
 ATK CompX 8K `373B:111A` 回放要求同一物理接收器及其唯一的 MI_01 电量接口，以及 `03 → 10 → 04 → 10 → 03` 的完整请求与响应。报告保留在线位、CID/MID、百分比和充电位，并重算脱敏响应的校验和。运行时会对比回包提供的无线标识，导出时将其清除。只插接收器或身份读取失败时，接口和失败原因仍可在诊断中查看。[公开电量实机报文](https://github.com/ferloom/Wireless-Device-Battery-Monitor/issues/1040) · [ATK HUB 设备与命令清单](https://bpcdn.atkgear.com/hub-v3/production/3.2.29/static/filter-BRWy5Cag.js)
 

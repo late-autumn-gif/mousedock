@@ -21,9 +21,9 @@ internal static partial class ExtraDeviceRoutes
         if (CompxPairedMouseProtocol.Find(vid, pid) is { } paired)
             return new(DeviceKind.Mouse, paired.Family, "2.4G", SharedReceiver: true)
             { Query = CompxPairedMouseProtocol.ReadDevice, PairedCompx = paired };
-        if (RapooVt9Pro1kProtocol.IsReceiver(vid, pid))
-            return new(DeviceKind.Mouse, RapooVt9Pro1kProtocol.Family, "2.4G")
-            { Query = RapooVt9Pro1kProtocol.ReadDevice, LiveSampleName = RapooVt9Pro1kProtocol.Model };
+        if (RapooMouseStatusProtocol.Find(vid, pid) is { } rapoo)
+            return new(DeviceKind.Mouse, rapoo.Family, "2.4G")
+            { Query = RapooMouseStatusProtocol.ReadDevice, LiveSampleName = rapoo.Model };
 
         if (FnaticBoltProtocol.IsReceiver(vid, pid))
             return new(DeviceKind.Mouse, FnaticBoltProtocol.Family, "2.4G")

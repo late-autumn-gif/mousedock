@@ -432,6 +432,7 @@ assertions += RapooVt3SeRegression.Run();
 assertions += RapooV700Regression.Run();
 assertions += RapooVt3sV2Regression.Run();
 assertions += RapooVt9Pro1kRegression.Run();
+assertions += RapooStatusExpansionRegression.Run();
 assertions += CompxPairedMouseRegression.Run();
 assertions += OfficialIntegrationRegression.Run();
 assertions += LogitechGpwRegression.Run();

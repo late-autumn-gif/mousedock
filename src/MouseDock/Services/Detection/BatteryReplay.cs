@@ -337,8 +337,7 @@ internal static partial class BatteryReplay
         if (query.Protocol == KeyboardExpansionK87By.Reader) return ReplayK87By(query, collections);
         if (query.Protocol == KeyboardExpansionNotifications.RapooV700Reader) return ReplayRapooV700(query, collections);
         if (query.Protocol == RapooVt3SeProtocol.Reader) return ReplayRapooVt3Se(query, collections);
-        if (query.Protocol == RapooVt3sV2Protocol.Reader) return ReplayRapooVt3sV2(query, collections);
-        if (query.Protocol == RapooVt9Pro1kProtocol.Reader) return ReplayRapooVt9Pro1k(query, collections);
+        if (RapooMouseStatusProtocol.FindReader(query.Protocol) is { } rapoo) return ReplayRapooMouseStatus(query, collections, rapoo);
         if (query.Protocol == SonyInzoneH9IiProtocol.Reader) return ReplaySonyInzoneH9Ii(query, collections);
         if (LogitechAstroA50Protocol.FindReader(query.Protocol) is { } astro) return ReplayLogitechAstroA50(query, collections, astro);
         if (query.Protocol == FnaticBoltProtocol.Reader) return ReplayFnaticBolt(query, collections);
