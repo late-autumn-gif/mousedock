@@ -484,6 +484,7 @@ internal static partial class DpiProtocol
         DpiFamily.VkM3Lite=>ReadVkDpi(profile,link),
         DpiFamily.ValkyrieLegacy64 => ValkyrieMouseDpi.Read(profile, link),
         DpiFamily.ValkyrieRongyuan => ValkyrieRongyuanDpi.Read(profile, link),
+        DpiFamily.ArbiterAkitsu => ArbiterAkitsuProtocol.ReadDpi(profile, link),
         DpiFamily.AulaSc580=>ReadSc580Dpi(profile,link),
         DpiFamily.LogitechG304=>OriginalGpwProtocol.ReadG304Dpi(profile,link),
         DpiFamily.LogitechG304X=>OriginalGpwProtocol.ReadG304XDpi(profile,link),
@@ -531,6 +532,11 @@ internal static partial class DpiProtocol
                 ValkyrieRongyuanProtocol.PrepareWrite(device, link);
                 Write(ValkyrieRongyuanDpi.BuildWrite(target), feature: true);
                 link.Delay(100);
+            }
+            else if (profile.Family == DpiFamily.ArbiterAkitsu)
+            {
+                if (target.SameSettings(fresh)) return fresh;
+                Write(ArbiterAkitsuProtocol.DpiWrite(target, value.HasValue), feature: true);
             }
             else if (profile.Family == DpiFamily.AulaSc580)
                 Write(AulaSc580Dpi.BuildWrite(target));

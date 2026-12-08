@@ -74,6 +74,8 @@ public sealed class DpiService
             return !device.IsStale && (vk.Wired || device.PeripheralConfirmed && device.ConfirmedModel == vk.Model);
         if (ValkyrieRongyuanProtocol.Find(vid, pid) is { } vkHub)
             return !device.IsStale && device.PeripheralConfirmed && device.ConfirmedModel == vkHub.Model.Name;
+        if (ArbiterAkitsuProtocol.Find(vid, pid) is { } akitsu)
+            return device.PeripheralConfirmed && !device.IsStale && device.ConfirmedModel == akitsu.Model;
         if (ValkyrieGet10Protocol.IsPort(vid, pid))
             return device.PeripheralConfirmed && !device.IsStale &&
                 ValkyrieGet10Protocol.SupportsModel(vid, pid, device.ConfirmedModel);

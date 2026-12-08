@@ -34,6 +34,9 @@ internal sealed record DpiSignature(ushort Page, ushort Usage, int Input, int Ou
         if (profile.Family == DpiFamily.ValkyrieRongyuan)
             return ValkyrieRongyuanProtocol.MatchesCollection(usbInterface, Page, Usage, Feature) &&
                 FeatureIds.SetEquals([ValkyrieRongyuanProtocol.ReportId]);
+        if (profile.Family == DpiFamily.ArbiterAkitsu)
+            return ArbiterAkitsuProtocol.MatchesCollection(Page, Usage, Feature) &&
+                FeatureIds.SetEquals([ArbiterAkitsuProtocol.ReportId]);
         if(Page!=profile.Page||Usage!=profile.Usage)return false;
         return profile.Family switch
         {
@@ -81,7 +84,7 @@ internal sealed record DpiConnection(DpiProfile Profile,string InstanceId,DpiCha
             return matches.Length==1?matches[0]:optional?null:throw new InvalidOperationException("没有满足报告能力的 DPI 接口");
         }
         var main=One(c=>c.Signature.Main(profile,c.Interface));
-        if (profile.Family is DpiFamily.ValkyrieLegacy64 or DpiFamily.ValkyrieRongyuan)
+        if (profile.Family is DpiFamily.ValkyrieLegacy64 or DpiFamily.ValkyrieRongyuan or DpiFamily.ArbiterAkitsu)
             return new(profile, instance, main, null, main);
         if(profile.Family!=DpiFamily.Rapoo)return new(profile,instance,main,main,main);
         var output=One(c=>c.Interface==main.Interface&&c.Signature.RapooOutput,true);
@@ -130,7 +133,8 @@ public static partial class HidDiscovery
                     var ancestors=ReadAncestors(info.DevInst,out bool integrated);
                     if(ExclusionReason(ancestors,integrated)!=null)continue;
                     string instance=InstanceScope.Register(path,ancestors);
-                    if ((vid == ValkyrieMouseProtocol.Vid || ValkyrieGet10Protocol.IsPort(vid, pid)) &&
+                    if ((vid == ValkyrieMouseProtocol.Vid || ValkyrieGet10Protocol.IsPort(vid, pid) ||
+                        ArbiterAkitsuProtocol.Find(vid, pid) != null) &&
                         !InstanceScope.MatchesUsbInstance(instance, path, vid, pid)) continue;
                     if(!ancestors.Any(a=>a.InstanceId.StartsWith("USB\\VID_",StringComparison.OrdinalIgnoreCase)&&
                         !a.InstanceId.Contains("&MI_",StringComparison.OrdinalIgnoreCase)))continue;
@@ -174,9 +178,10 @@ internal sealed class DpiNativeLink : IDpiLink,IDisposable
                 // 雷蛇的系统鼠标集合只接受 dwDesiredAccess=0 的零权限句柄（读写权限会被 Win32=5 拒绝），
                 // 但 SetFeature/GetFeature 在该句柄上照常工作；打开时必须带 OVERLAPPED 才能稳定拿到句柄。
                 bool razer=connection.Profile.Family is DpiFamily.Razer or DpiFamily.RazerV4Stages;
-                bool featureOnly = razer || connection.Profile.Family is DpiFamily.SoraV3 or DpiFamily.ValkyrieLegacy64 or DpiFamily.ValkyrieRongyuan ||
+                bool akitsu = connection.Profile.Family == DpiFamily.ArbiterAkitsu;
+                bool featureOnly = razer || akitsu || connection.Profile.Family is DpiFamily.SoraV3 or DpiFamily.ValkyrieLegacy64 or DpiFamily.ValkyrieRongyuan ||
                     channel == connection.Feature && connection.Profile.Family == DpiFamily.Rapoo;
-                uint access=razer?0u:connection.Profile.Family==DpiFamily.Rapoo&&channel==connection.Main?ReadAccess:ReadAccess|WriteAccess;
+                uint access=razer||akitsu?0u:connection.Profile.Family==DpiFamily.Rapoo&&channel==connection.Main?ReadAccess:ReadAccess|WriteAccess;
                 uint flags=razer?Overlapped:featureOnly?0:Overlapped;
                 IntPtr h=CreateFile(channel.Path,access,3,IntPtr.Zero,3,flags,IntPtr.Zero);
                 if(h==IntPtr.Zero||h==new IntPtr(-1))throw new IOException("DPI 接口打开失败 Win32="+Marshal.GetLastWin32Error());
@@ -203,7 +208,7 @@ internal sealed class DpiNativeLink : IDpiLink,IDisposable
     {
         guard();
         // 只用 Feature 报文的设备不从输入集合读取 DPI。
-        if(connection.Profile.Family is DpiFamily.Razer or DpiFamily.RazerV4Stages or DpiFamily.SoraV3 or DpiFamily.ValkyrieLegacy64 or DpiFamily.ValkyrieRongyuan)return null;
+        if(connection.Profile.Family is DpiFamily.Razer or DpiFamily.RazerV4Stages or DpiFamily.SoraV3 or DpiFamily.ValkyrieLegacy64 or DpiFamily.ValkyrieRongyuan or DpiFamily.ArbiterAkitsu)return null;
         var channel=connection.Main;
         if(channel.Signature.Input<=0)return null;
         var target=handles[channel.Path];var b=new byte[channel.Signature.Input];
@@ -240,6 +245,9 @@ internal sealed class DpiNativeLink : IDpiLink,IDisposable
         if (connection.Profile.Family == DpiFamily.ValkyrieRongyuan &&
             ValkyrieRongyuanProtocol.AllowedFeature(ValkyrieRongyuanProtocol.Find(channel.Vid, channel.Pid), packet))
             return HidD_SetFeature(handles[channel.Path].Handle, packet, packet.Length);
+        if (connection.Profile.Family == DpiFamily.ArbiterAkitsu &&
+            ArbiterAkitsuProtocol.AllowsDpiFeature(ArbiterAkitsuProtocol.Find(channel.Vid, channel.Pid), packet))
+            return HidD_SetFeature(handles[channel.Path].Handle, packet, packet.Length);
         throw new IOException("DPI Feature 写入尚未取得精确报告布局，未开放原生控制");
     }
     public byte[] GetFeature(byte reportId,int length)
@@ -258,11 +266,13 @@ internal sealed class DpiNativeLink : IDpiLink,IDisposable
             reportId == ValkyrieMouseProtocol.ReportId && length == ValkyrieMouseProtocol.FeatureLength;
         bool vkHub = connection.Profile.Family == DpiFamily.ValkyrieRongyuan &&
             reportId == ValkyrieRongyuanProtocol.ReportId && length == ValkyrieRongyuanProtocol.FeatureLength;
-        if (!rapoo && !sora && !valkyrie && !vkHub) throw new IOException("此 DPI Feature 读取未开放");
+        bool akitsu = connection.Profile.Family == DpiFamily.ArbiterAkitsu &&
+            reportId == ArbiterAkitsuProtocol.ReportId && length == ArbiterAkitsuProtocol.ReportLength;
+        if (!rapoo && !sora && !valkyrie && !vkHub && !akitsu) throw new IOException("此 DPI Feature 读取未开放");
         var b=new byte[channel.Signature.Feature];b[0]=reportId;
         if (!HidD_GetFeature(handles[channel.Path].Handle, b, b.Length))
         {
-            if (sora || valkyrie || vkHub) return null;
+            if (sora || valkyrie || vkHub || akitsu) return null;
             throw new IOException("DPI Feature 读取失败 Win32=" + Marshal.GetLastWin32Error());
         }
         return b.AsSpan(0,Math.Min(length,b.Length)).ToArray();

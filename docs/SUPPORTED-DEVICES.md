@@ -59,6 +59,20 @@ VK M1 PRO 沿用原厂桌面驱动的 Feature `03` 电量帧，百分比和充�
 
 离线测试通过。`M183` 和 `E023` 样本依据原厂字段构造，两款均待实机验证。当前范围覆盖表内通道。 [原厂驱动](https://www.valkyrie.com.cn/) · [DPI 与协议证据](MOUSE-DPI.md#瓦尔基里-vk-m2-1k-与-vk-m3-单色版)
 
+## Arbiter Studio Akitsu 三款鼠标
+
+| 型号 | USB 有线 | 原装 8K 接收器 | DPI |
+| --- | --- | --- | --- |
+| Akitsu 3395（知雨 3395） | 373E:0009 | 373E:000A | 50–26,000，50 步进，最多五档 |
+| Akitsu 3950（知雨 3950） | 373E:0038 | 373E:0039 | 50–30,000，50 步进，最多五档 |
+| Akitsu Medium 3950 | 373E:0066 | 373E:0067 | 50–30,000，50 步进，最多五档 |
+
+三款在有线和 2.4G 通道均接入百分比、已确认的充电状态、DPI 档位读取、切换与编辑。查询在物理 USB 实例的唯一 FFFF:0000、65 字节 Feature 00 集合上进行。读取电量或 DPI 前后都检查鼠标自身 PID。接收器返回的 0% 可能是离线占位，本轮显示未知。有线 0% 在设备身份和应答均有效时可显示。遇到缺少鼠标型号字段的旧固件时，本轮无法确认身份。
+
+编辑 DPI 只改所选档位，切档单独修改激活档位，均重新读取完整档位表确认。按 Windows 实例保留同型号的多只鼠标。若有线与接收器同时返回同型号，仍需共同的实例证据才能合并。
+
+MouseDock 离线回归覆盖六个产品编号。Medium 3950 的公开有线和无线样本来自实机，另有改值回读记录。3395 与 3950 使用官方 Web HUB 的设备表与共用 DPI 请求，三款仍待 MouseDock Windows 实机验证。 [官方设备表](https://webapp.arbiterstudio.com/Config/env-models.json) · [官方 Web HUB](https://webapp.arbiterstudio.com/) · [Medium 公开实机记录](https://github.com/OpenMouse-Project/mouse-protocol/blob/7b3b6579d557b912c2c70e6e2217491784c7b1c5/docs/vancer-akitsu.md)
+
 ## 2.4G
 
 Sprime PM1 先接入 `1915:AC1C` 接收器。只读取本实例唯一匹配的 `FFA0/0001` 集合，使用 HID Feature Report `05`。命令 `22` 在电量查询前后确认同一配对型号（`AC11`、`AC12` 或 `AC13`），命令 `15` 的 Windows 报文第 9–12 字节分别给出百分比、充电、充满和在线状态，索引含报告 ID，从 0 开始。离线或应答无效时本轮电量未知。其他接收器和有线通道待核验。依据 [Sprime 官方设备列表](https://sprime.pro/assets/index-1cf1415d.js)、[官方状态查询](https://sprime.pro/assets/customization-e7cb74d8.js)、[官方宏报文布局](https://sprime.pro/assets/macro-48bacb48.js)及 [BatteryHub 的 2.4G 实机记录](https://github.com/maoleng/Wireless-Device-Battery-Monitor/blob/22e3e8528f8415e656d4ef7830213a7c4ec0b594/README.md)。MouseDock 已通过 29 条离线断言，待 Windows 实机复测。

@@ -34,6 +34,10 @@ internal static partial class ExtraDeviceRoutes
             { Query = ValkyrieRongyuanProtocol.ReadDevice, LiveSampleName = vkHub.Wired ? null : vkHub.Model.Name,
                 MouseIdentityName = vkHub.Model.Name };
 
+        if (ArbiterAkitsuProtocol.Find(vid, pid) is { } akitsu)
+            return new(DeviceKind.Mouse, ArbiterAkitsuProtocol.Family, akitsu.Wired ? "USB" : "2.4G")
+            { Query = ArbiterAkitsuProtocol.ReadDevice, LiveSampleName = akitsu.Model, MouseIdentityName = akitsu.Model };
+
         if (FnaticBoltProtocol.IsReceiver(vid, pid))
             return new(DeviceKind.Mouse, FnaticBoltProtocol.Family, "2.4G")
             { Query = FnaticBoltProtocol.ReadDevice, LiveSampleName = FnaticBoltProtocol.Model };

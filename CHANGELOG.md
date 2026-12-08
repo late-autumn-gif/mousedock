@@ -8,6 +8,7 @@
 
 ### 设备兼容性
 
+- 适配 Arbiter Studio Akitsu 3395、Akitsu 3950 和 Akitsu Medium 3950 的有线及 8K 接收器电量、充电与 DPI 档位。校验鼠标本体型号，DPI 写入后回读整张档位表。六个产品编号离线通过，待 MouseDock 实机验证。见[型号与通道](docs/SUPPORTED-DEVICES.md#arbiter-studio-akitsu-三款鼠标)。
 - 新增 Alienware AW920H、Audeze Maxwell、FIFINE HT6 Wireless、JBL Quantum 800 和 Lenovo Wireless VoIP Headset 的 USB 接收器电量读取。AW920H 与 HT6 另支持可确认的充电状态。按物理实例验证 HID 集合并回放脱敏诊断，离线通过，待 MouseDock 实机验证。见[型号和通道](docs/SUPPORTED-DEVICES.md#五款品牌无线耳机)。
 - 扩充十款 HyperX 无线耳机的 2.4G 电量支持。新增 Cloud Alpha、Stinger 2、Stinger 3、MIX 2 和 Flight 2 Xbox，复核或补强飓风 III、III S、Cloud II、II Core 和 Alpha 2。匹配专用接收器与有效应答后才确认在线，另修正 Alpha 2 的充电字段。离线验证通过，待实机验证。见[型号和通道](docs/SUPPORTED-DEVICES.md#hyperx-cloud-无线耳机)。
 - 适配瓦尔基里 VK M2 1K 和 VK M3 黑白单色版的有线和 2.4G 电量、充电状态和 DPI。共享接收器按鼠标实时型号识别，DPI 保存后回读验证。
