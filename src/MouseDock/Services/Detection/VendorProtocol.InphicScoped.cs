@@ -13,7 +13,7 @@ internal static partial class VendorProtocol
     internal static bool IsScopedInphicChannel(ushort vid,ushort pid,string product,string path,ushort page,ushort usage,int input,int output) =>
         IsScopedInphic(vid,pid,product) && (IsInphicSplitReceiver(vid,pid)
             ? page==0x000A && usage==0 && input==5 && output==0
-            : (page>=0xFF00 || (IsVkM3Receiver(vid,pid) && page==1 && usage==0 && !LooksLikeDeluxReceiver(product))) && input==33 && output==33 && path.Contains("&mi_02",StringComparison.OrdinalIgnoreCase));
+            : (page>=0xFF00 || (ValkyrieGet10Protocol.IsPort(vid,pid) && page==1 && usage==0 && !LooksLikeDeluxReceiver(product))) && input==33 && output==33 && path.Contains("&mi_02",StringComparison.OrdinalIgnoreCase));
     internal static bool IsInphicWakeCollection(ushort vid, ushort pid, string product, ushort page, ushort usage, int feature) =>
         vid == 0x1D57 && pid == 0xFA60 && IsInphicDevice(vid, pid, product) &&
         page == 0x000B && usage == 0 && feature == 262;
@@ -51,19 +51,9 @@ internal static partial class VendorProtocol
             int level=raw[3]==2?100:raw[4];bool charging=raw[3]==3;
             reading=new(level,charging,true,raw[3]==2?ReferenceBatteryProtocol.State.Full:charging?ReferenceBatteryProtocol.State.Charging:ReferenceBatteryProtocol.State.Online,"IN9 Pro 精确5字节状态","英菲克 IN9 Pro","I149");return true;
         }
-        // M220 与其他品牌共用接收器号段，必须先核对本实例及实时身份。
-        ReadOnlySpan<byte> frame = raw;
-        if (frame.Length == 33 && frame[0] == 0) frame = frame[1..];
-        if (frame.Length == 32 && frame.Slice(4, 4).SequenceEqual("M220"u8))
-        {
-            if (!IsVkM3Receiver(vid, pid) || frame[..4] is not [0x10, 0, 1, 11] ||
-                frame[14] != 1 || frame[12] > 2 || frame[13] > 100 ||
-                MouseExpansionSum(frame.Slice(4, 27)) != frame[31]) return false;
-            bool charging = frame[12] == 1;
-            reading = new(frame[13], charging, true, charging ? ReferenceBatteryProtocol.State.Charging :
-                ReferenceBatteryProtocol.State.Online, "M220 实时身份与电量", VkM3LiteName, "M220");
-            return true;
-        }
+        // 这些型号与其他品牌共用编号。只接受本型号在原厂列出的 USB 路径和实时身份。
+        if (ValkyrieGet10Protocol.Identity(ValkyrieGet10Protocol.Payload(raw)) != null)
+            return ValkyrieGet10Protocol.TryDecode(raw, vid, pid, out reading);
         if(raw is not {Length:32 or 33} || (raw.Length==33 && raw[0]!=0) || raw[raw.Length==33?3:2]!=1 ||
             !TryParseInphicLegacy(raw,out int pct,out bool chg,out string model) || model=="M900")return false;
         // M900 是 A9 的代号，结构合法也不归 IN9；收录过的型号沿用原 IN9 抬头，新串按「英菲克 + 型号」上屏。
@@ -72,7 +62,10 @@ internal static partial class VendorProtocol
     }
     internal static ReferenceBatteryProtocol.Reading ReadScopedInphic(string path,ushort vid,ushort pid, string wakePath = null, BatteryReplay.Trace trace = null)
     {
-        if(InstanceScope.Current==null || !InstanceScope.Allows(path))return ReferenceBatteryProtocol.Reading.Failed("实例不匹配");
+        bool sharedGet10 = ValkyrieGet10Protocol.IsPort(vid, pid);
+        if (InstanceScope.Current == null || !InstanceScope.Allows(path) ||
+            sharedGet10 && !InstanceScope.MatchesUsbInstance(InstanceScope.Current, path, vid, pid))
+            return ReferenceBatteryProtocol.Reading.Failed("实例不匹配");
         bool initialize = wakePath != null && InstanceScope.Allows(wakePath) && IsInphicWakeSibling(path, wakePath);
         return ReferenceQueryGate.Run(path,()=>
         {
@@ -85,6 +78,19 @@ internal static partial class VendorProtocol
                 var a=new HIDD_ATTRIBUTES {Size=Marshal.SizeOf<HIDD_ATTRIBUTES>()};var c=Caps(h);
                 if(!HidD_GetAttributes(h,ref a) || a.VendorID!=vid || a.ProductID!=pid ||
                     !IsScopedInphicChannel(vid,pid,HidDiscovery.ReadHidProduct(h,path),path,c.UsagePage,c.Usage,c.InputReportByteLength,c.OutputReportByteLength))throw new IOException("实际属性/集合不符");
+                if (sharedGet10)
+                {
+                    if (!HidD_GetPreparsedData(h, out var prep)) throw new IOException("读取 USB 报告能力失败");
+                    try
+                    {
+                        var inputs = ReadDescriptorReportIds(prep, 0, c.NumberInputValueCaps, c.NumberInputButtonCaps);
+                        var outputs = ReadDescriptorReportIds(prep, 1, c.NumberOutputValueCaps, c.NumberOutputButtonCaps);
+                        if (!ValkyrieGet10Protocol.MatchesDpiCollection(2, c.UsagePage, c.Usage,
+                            c.InputReportByteLength, c.OutputReportByteLength, inputs, outputs))
+                            throw new IOException("不是 MI_02 的双向无编号身份报告");
+                    }
+                    finally { HidD_FreePreparsedData(prep); }
+                }
                 trace?.Add("open-and-validate", true);
                 ev=CreateEvent(IntPtr.Zero,true,false,IntPtr.Zero);if(ev==IntPtr.Zero)throw new IOException("无法创建异步事件");
                 ReferenceBatteryProtocol.Reading first=null;
@@ -115,8 +121,9 @@ internal static partial class VendorProtocol
                     {
                         var b=new byte[pro?5:33];
                         if(!Transfer(h,ev,b,false,(int)Math.Max(1,Math.Min(150,until-Environment.TickCount64)),out int n) || n<=0)continue;
-                        var raw=b.AsSpan(0,n).ToArray();last=Convert.ToHexString(raw);
+                        var raw = b.AsSpan(0, n).ToArray();
                         bool decoded = TryScopedInphicFrame(raw, pro, out current, vid, pid);
+                        last = sharedGet10 ? (decoded ? "身份应答有效" : "身份应答无效") : Convert.ToHexString(raw);
                         if (trace != null)
                         {
                             int offset = raw.Length == 33 && raw[0] == 0 ? 1 : 0;
@@ -129,11 +136,11 @@ internal static partial class VendorProtocol
                                 raw.AsSpan(0, offset + 8).CopyTo(evidence);
                                 raw.AsSpan(offset + 12, 3).CopyTo(evidence.AsSpan(offset + 12));
                             }
-                            // 导出的是脱敏回放帧。原始校验通过后，为掩码后的数据重新生成校验字节。
-                            bool redactedM220 = decoded && current.Identity == "M220";
-                            if (redactedM220) evidence[^1] = (byte)MouseExpansionSum(evidence.AsSpan(offset + 4, 27));
+                            // 型号、电量和状态之外的字段不导出。脱敏后为已校验的瓦尔基里帧重算校验和。
+                            bool redactedVk = decoded && ValkyrieGet10Protocol.IsIdentity(current.Identity);
+                            if (redactedVk) evidence[^1] = ValkyrieGet10Protocol.Checksum(evidence.AsSpan(offset));
                             trace.Add("input", decoded, raw: evidence, keep: batteryHeader,
-                                result: redactedM220 ? "accepted-redacted" : decoded ? "accepted" : "rejected");
+                                result: redactedVk ? "accepted-redacted" : decoded ? "accepted" : "rejected");
                         }
                         if (decoded) break;
                         current=null;
@@ -142,7 +149,7 @@ internal static partial class VendorProtocol
                     if(first!=null && first.Identity!=current.Identity)return ReferenceBatteryProtocol.Reading.Failed("两次身份不同");
                     first=current;
                 }
-                return first with {Diagnostic=(pro?"IN9 Pro状态（"+wakeStatus+"）":first.Identity == "M220" ? "VK M3 Lite 身份命令10" : "IN9身份命令10")+"；两次本轮有效响应；最近RX="+last};
+                return first with {Diagnostic=(pro?"IN9 Pro状态（"+wakeStatus+"）":ValkyrieGet10Protocol.IsIdentity(first.Identity) ? first.Model + " 身份命令10" : "IN9身份命令10")+"；两次本轮有效响应；最近RX="+last};
             }
             finally{if(ev!=IntPtr.Zero)CloseHandle(ev);CloseHandle(h);}
         },4500);

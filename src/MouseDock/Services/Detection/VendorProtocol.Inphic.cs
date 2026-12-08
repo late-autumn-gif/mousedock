@@ -147,7 +147,7 @@ namespace MouseDock.Services.Detection
             if (report.Length < at + 15 || report[at] != 0x10 || report[at + 1] != 0 || report[at + 2] != 1 ||
                 report[at + 12] > 1 || report[at + 13] > 100 || report[at + 14] != 1) return false;
             string id = System.Text.Encoding.ASCII.GetString(report.Slice(at + 4, 4));
-            if (id == "M220" || !LooksLikeInphicModel(id)) return false;
+            if (ValkyrieGet10Protocol.IsIdentity(id) || !LooksLikeInphicModel(id)) return false;
             model = id; level = report[at + 13]; charging = report[at + 12] == 1;
             return true;
         }

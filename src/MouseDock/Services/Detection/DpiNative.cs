@@ -18,8 +18,7 @@ internal sealed record DpiSignature(ushort Page, ushort Usage, int Input, int Ou
     internal bool Main(DpiProfile profile, int usbInterface)
     {
         if (profile.Family == DpiFamily.VkM3Lite)
-            return usbInterface == 2 && (Page >= 0xFF00 || (Page == 1 && Usage == 0)) &&
-                Input == 33 && Output == 33 && InputIds.SetEquals([0]) && OutputIds.SetEquals([0]);
+            return ValkyrieGet10Protocol.MatchesDpiCollection(usbInterface, Page, Usage, Input, Output, InputIds, OutputIds);
         if (profile.Family == DpiFamily.KeychronM5)
             return usbInterface == 4 && Page is 0xFF0A or 0xFFC1 && Usage == 1 && Input == 64 && Output == 64 &&
                 InputIds.IsSupersetOf([0xB4, 0xB6]) && OutputIds.IsSupersetOf([0xB3, 0xB5]);
@@ -131,7 +130,8 @@ public static partial class HidDiscovery
                     var ancestors=ReadAncestors(info.DevInst,out bool integrated);
                     if(ExclusionReason(ancestors,integrated)!=null)continue;
                     string instance=InstanceScope.Register(path,ancestors);
-                    if (vid == ValkyrieMouseProtocol.Vid && !InstanceScope.MatchesUsbInstance(instance, path, vid, pid)) continue;
+                    if ((vid == ValkyrieMouseProtocol.Vid || ValkyrieGet10Protocol.IsPort(vid, pid)) &&
+                        !InstanceScope.MatchesUsbInstance(instance, path, vid, pid)) continue;
                     if(!ancestors.Any(a=>a.InstanceId.StartsWith("USB\\VID_",StringComparison.OrdinalIgnoreCase)&&
                         !a.InstanceId.Contains("&MI_",StringComparison.OrdinalIgnoreCase)))continue;
                     IntPtr handle=CreateFile(path,0,FILE_SHARE_READ|FILE_SHARE_WRITE,IntPtr.Zero,OPEN_EXISTING,0,IntPtr.Zero);
@@ -219,6 +219,8 @@ internal sealed class DpiNativeLink : IDpiLink,IDisposable
             ? 21 : channel.Signature.Output;
         if(packet==null||packet.Length!=length||!channel.Signature.OutputIds.Contains(packet[0]))
             throw new IOException("DPI 输出报告编号或长度未获批准");
+        if (connection.Profile.Family == DpiFamily.VkM3Lite && !DpiProtocol.IsVkDpiCommand(packet))
+            throw new IOException("瓦尔基里 DPI 报告未获批准");
         var target=handles[channel.Path];
         return VendorProtocol.Transfer(target.Handle,target.Event,packet,true,timeoutMs,out int got)&&got==packet.Length;
     }

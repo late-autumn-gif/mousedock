@@ -48,6 +48,17 @@ VK M1 PRO 沿用原厂桌面驱动的 Feature `03` 电量帧，百分比和充�
 
 九个 VK HUB 硬件版本使用同一 USB 父实例下的唯一 `MI_02/FFFF:0002` 65 字节 Feature `00` 集合。先读鼠标本体的内部编号，接收器的 `F7` 状态仅在该鼠标在线时提供实际百分比。读取前后身份须一致。充电状态及充电中百分比的专用字段待取证。有线状态中原厂界面使用的固定 100% 不进入应用；若同一已确认鼠标提供标准 HID 电量字段，应用取该字段。此路径目前采用离线验证，未覆盖蓝牙、替换接收器或充电仓备用电池。[原厂 VK HUB](https://vkhub.valkyrie.com.cn/) · [容源公开实现](https://github.com/Xunflash/valkyrie-driver-linux/tree/d2eb61ad52c698b2ff7ceb9f4c1100698c6e0d2c) · [DPI 验证](MOUSE-DPI.md#瓦尔基里-vk-hub-鼠标)
 
+## 瓦尔基里 VK M2 1K 与 VK M3 单色版
+
+| 型号 | 鼠标实时型号 | USB 有线 | 2.4G |
+| --- | --- | --- | --- |
+| VK M2 1K | `M183` | `248A:5C2E`、`248A:5D2E`、`248A:5E2E` | `248A:5C2F`、`249A:5C2F` |
+| VK M3 黑白单色版 | `E023` | `248A:5C2E`、`248A:5D2E`、`248A:5E2E` | `249A:5C2F` |
+
+原厂配置列出的产品编号只用于筛选通道。读取限定在同一物理 USB 实例的唯一 `MI_02`，要求双向 33 字节无编号报告。两轮 `10` 应答须校验通过并具有相同的在线鼠标型号。去掉 Windows 的报告 ID 后，索引 12 是状态，值 `1` 表示充电中。索引 13 是设备报告的百分比，充电中沿用该读数。通用接收器单独插入或鼠标离线时不生成鼠标卡片。其他共用编号的设备须通过它们自身的识别逻辑。
+
+离线测试通过。`M183` 和 `E023` 样本依据原厂字段构造，两款均待实机验证。当前范围覆盖表内通道。 [原厂驱动](https://www.valkyrie.com.cn/) · [DPI 与协议证据](MOUSE-DPI.md#瓦尔基里-vk-m2-1k-与-vk-m3-单色版)
+
 ## 2.4G
 
 Sprime PM1 先接入 `1915:AC1C` 接收器。只读取本实例唯一匹配的 `FFA0/0001` 集合，使用 HID Feature Report `05`。命令 `22` 在电量查询前后确认同一配对型号（`AC11`、`AC12` 或 `AC13`），命令 `15` 的 Windows 报文第 9–12 字节分别给出百分比、充电、充满和在线状态，索引含报告 ID，从 0 开始。离线或应答无效时本轮电量未知。其他接收器和有线通道待核验。依据 [Sprime 官方设备列表](https://sprime.pro/assets/index-1cf1415d.js)、[官方状态查询](https://sprime.pro/assets/customization-e7cb74d8.js)、[官方宏报文布局](https://sprime.pro/assets/macro-48bacb48.js)及 [BatteryHub 的 2.4G 实机记录](https://github.com/maoleng/Wireless-Device-Battery-Monitor/blob/22e3e8528f8415e656d4ef7830213a7c4ec0b594/README.md)。MouseDock 已通过 29 条离线断言，待 Windows 实机复测。

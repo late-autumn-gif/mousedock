@@ -58,8 +58,8 @@ internal static partial class VendorProtocol
             chars[i] = (char)b;
         }
         string id = new string(chars).Trim();
-        // M220 的校验和及三态充电字段由 MI_02 身份查询专门验证。
-        if (id.Length < 2 || id == "M220") return false;
+        // 瓦尔基里型号由 MI_02 路线验证校验和及充电字段。
+        if (id.Length < 2 || ValkyrieGet10Protocol.IsIdentity(id)) return false;
 
         model = id;
         isAula = head == 0x30;

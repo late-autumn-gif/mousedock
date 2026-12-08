@@ -22,6 +22,17 @@ VK M1 PRO `A301`／`A302` 使用上一节的 Feature `03` 方案。其余九个�
 
 原厂设备表位于 [VK HUB 主文件](https://vkhub.valkyrie.com.cn/js/index.8358f9f9.js)，其 SHA-256 为 `740E7F42DA9E3FA9BA3EABBB83551FF7E96638672D6BC488E7984DFF666FBB40`。DPI 布局见[原厂容源鼠标模块](https://vkhub.valkyrie.com.cn/js/e922006e.js)及[公开实现及测试](https://github.com/Xunflash/valkyrie-driver-linux/blob/d2eb61ad52c698b2ff7ceb9f4c1100698c6e0d2c/hid/protocol.go)。MouseDock 的 USB 和接收器设置以合成应答验证，待实机复测。
 
+## 瓦尔基里 VK M2 1K 与 VK M3 单色版
+
+`M183` 和 `E023` 的 `MI_02` 控制接口与 VK M3 Lite 共用 `10` 身份页、`13` 档位页和 `03 00 01 25` 写档位。写入前重读完整档位配置并确认原型号、固件字段、传感器及连接未变。保存指定档位保留当前档，切档保留 X/Y 值。写入后检查所有启用档位和保留槽。
+
+- `M183` 针对已核对的 `11/05/04/10/12/35` 传感器路径设置范围。旧版驱动的 `11` 高区读写编码不一致，当前开放至 11800 DPI。
+- `E023` 依据在线传感器选择编码，`95`、`96` 最高分别为 26000、38000 DPI，`19` 最高 30000 DPI。未知传感器不开放设置。
+- `Valkyrie VK M2.exe` 1.0.0.6 SHA-256 为 `985CB3077566C6BAD9D7F7D560F1BB5E1BEDEF8CAC3C97A0EA1CE842C33BCAD0`，型号及电量页在 `0x449468`／`0x431ABE`，档位读取和写入分别在 `0x430D2B`／`0x4336F4`，DPI 编码和解码从 `0x41DB20`／`0x41DC50` 开始。
+- `VK M3 Series.exe` 1.0.0.5 SHA-256 为 `4EFBF149DCA16EBE2B6177C2726286A5DB328AC67AD874BE0D57D9C87D9EFD3B`，电量调用在 `0x4322C1`，档位读写分别在 `0x432494`／`0x435014`，DPI 编码和解码从 `0x41DC70`／`0x41DE00` 开始。
+
+上述两款用合成回复验证，真实固件的双向收发和保存效果待实机。 [原厂下载](https://www.valkyrie.com.cn/) · [同协议 M220 实机样本](https://github.com/yeiloo/valkey-mouse-macos/blob/3e34243e34dc722eebf72ced760dc2694a515df7/Tests/ValkyrieMouseCoreTests/ValkyrieProtocolTests.swift)
+
 ## 狼蛛 SC580 2.4G
 
 从主面板的「DPI 设置」或设备右键菜单的「DPI 调节」打开窗口。接收器 `089D:062F` 需要同一物理实例唯一的 `FF02/0000` 集合，输入和输出均为 33 字节、报告 ID 0。通过 `0x30` 核对在线的 `M137`、固件和传感器。SC580 与 SC580X 共用 `M137`，该标记可以排除共享接收器上的 M230 和 M138，无法细分 SC580 与 SC580X。

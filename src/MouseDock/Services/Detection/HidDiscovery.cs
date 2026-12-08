@@ -1518,6 +1518,12 @@ namespace MouseDock.Services.Detection
             {
                 if (Kind == DeviceKind.Other) return null;
                 string clean = VendorMap.CleanName(Product, out bool dongle);
+                if (HandledBy == HandledBy.Inphic && !AulaOnline && ValkyrieGet10Protocol.IsReceiver(Vid, Pid) &&
+                    (string.IsNullOrWhiteSpace(Product) || dongle ||
+                     Product.Contains("receiver", StringComparison.OrdinalIgnoreCase) ||
+                     Product.Contains("dongle", StringComparison.OrdinalIgnoreCase) ||
+                     Product.Contains("接收器", StringComparison.Ordinal)))
+                    return null;
                 string brand = VendorMap.Brand(Vid);
                 string name = clean ?? brand ?? Product ?? Vendor;
                 if (string.IsNullOrWhiteSpace(name)) name = "未知设备";

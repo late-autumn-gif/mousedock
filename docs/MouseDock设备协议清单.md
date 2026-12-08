@@ -23,6 +23,10 @@ VK M2、VK M2 PRO、VK M3、VK M3 PRO 与 VK M5 PRO 的指定 USB 与 2.4G 通�
 
 VK M1 PRO 与九个 VK HUB 硬件版本已接入指定的 USB／2.4G 设备身份、经核对的电量读取与 DPI 设置。VK HUB 的有线电量须有标准 HID 描述符，充电字段待取证。[型号、通道及证据](SUPPORTED-DEVICES.md#瓦尔基里第二批鼠标)
 
+### 瓦尔基里 VK M2 1K 与 VK M3 单色版
+
+`M183`、`E023` 的指定 USB 与 2.4G 通道接入实时型号、电量、充电及 DPI。两款均完成离线测试，待 Windows 实机复测。[产品编号和验证范围](SUPPORTED-DEVICES.md#瓦尔基里-vk-m2-1k-与-vk-m3-单色版)
+
 ### 前行者 S7／S9 系列
 
 适用范围为 VID 372E 下列出的七个型号。有线及 2.4G 电量须通过 HID 产品名称、Feature Report 3 描述符和连续型号 UUID 校验。接收器还须报告在线。充电状态未知，电量待实机。S9 Ultra 的部分接收器响应格式仍需取证，当前会拒绝格式不匹配的报文。DPI 读数、切档和写档均待研究。

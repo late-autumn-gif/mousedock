@@ -73,6 +73,60 @@ internal static class VkM3LiteDpiRegression
             link=new Link(); state=Read(); link.Identity[field.Item1]=field.Item2; Link.Checksum(link.Identity);
             Check(Rejects(()=>Apply(state,0,800)) && link.Edits==0, "changed model, sensor or online state");
         }
+        foreach (var (vid, pid) in new (ushort, ushort)[] { (0x248A, 0x5C2E), (0x248A, 0x5D2E),
+            (0x248A, 0x5E2E), (0x248A, 0x5C2F), (0x249A, 0x5C2F) })
+        {
+            var shared = DpiProfiles.Native(vid, pid)!;
+            link = Link.For("M183", 0x11);
+            state = DpiProtocol.Read(shared, link);
+            Check(state.Model == ValkyrieGet10Protocol.M2Name && state.Current.X == 2600 &&
+                state.Maximum == 11800 && shared.Wired == (pid != 0x5C2F), "M183 resolves from live identity on each port");
+            var before = state;
+            state = DpiProtocol.Apply(state.Profile, link, state, 1, 11800, () => { });
+            Check(state.Stages[1].X == 11800 && state.Active == 0 && link.Edits == 1 && link.Page[10] == 219 - 1,
+                "M183 high-range edit uses the reversible section of its own codec");
+            Check(Rejects(() => DpiProtocol.Apply(state.Profile, link, state, 0, 11900, () => { })) && link.Edits == 1,
+                "M183 excludes ambiguous high-range encodings");
+            Check(Rejects(() => DpiProtocol.Apply(before.Profile, link, before, 0, 800, () => { })) && link.Edits == 1,
+                "M183 changed page is rejected before writing");
+        }
+
+        foreach (var (sensor, highest, raw) in new[] { ((byte)0x19, 30000, 174),
+            ((byte)0x95, 26000, 519), ((byte)0x96, 38000, 759) })
+        {
+            link = Link.For("E023", sensor);
+            state = Read();
+            Check(state.Model == ValkyrieGet10Protocol.M3Name && state.Maximum == highest,
+                "E023 selects its live sensor codec");
+            var saved = DpiProtocol.Apply(state.Profile, link, state, 1, highest, () => { });
+            Check(saved.Stages[1] == new DpiStage(highest, highest) && saved.Active == 0 && link.Edits == 1 &&
+                (link.Page[10] | link.Page[11] << 8) == raw, "E023 exact edit and readback");
+            var switched = DpiProtocol.Apply(saved.Profile, link, saved, 1, null, () => { });
+            Check(switched.Active == 1 && switched.Stages.SequenceEqual(saved.Stages), "E023 switch preserves values");
+        }
+        var unsupportedPort = DpiProfiles.Native(0x248A, 0x5C2F)!;
+        Check(Rejects(() => DpiProtocol.Read(unsupportedPort, link)) && DpiProfiles.Native(0x249A, 0x5D2E) == null,
+            "unconfirmed E023 receiver and unsupported VID/PID excluded");
+        link = Link.For("E023", 0xFF);
+        Check(Rejects(() => Read()) && link.Edits == 0, "unrecognized E023 sensor is not writable");
+        link = Link.For("M183", 5);
+        state = Read();
+        var oldState = state;
+        link = Link.For("E023", 5);
+        Check(Rejects(() => DpiProtocol.Apply(oldState.Profile, link, oldState, 0, 800, () => { })) && link.Edits == 0,
+            "hot swap between two valid VK models prevents writing to the newly paired mouse");
+
+        device.ConfirmedModel = ValkyrieGet10Protocol.M3Name;
+        Check(service.Supports(device), "live E023 opens DPI on its receiver");
+        device.Detail = "248A:5C2F";
+        Check(!service.Supports(device), "unconfirmed E023 receiver channel cannot open DPI");
+        device.ConfirmedModel = ValkyrieGet10Protocol.M2Name;
+        Check(service.Supports(device), "live M183 opens DPI on its other receiver");
+        device.ConfirmedModel = "英菲克 J315";
+        Check(!service.Supports(device), "unrelated mouse on the very same PID cannot open VK DPI");
+        Check(DpiProtocol.IsVkDpiCommand([0, 0x10, ..new byte[31]]) &&
+            !DpiProtocol.IsVkDpiCommand([0, 0x12, ..new byte[31]]) &&
+            !DpiProtocol.IsVkDpiCommand([0, 0x13, 1, ..new byte[30]]), "native command policy limits queries to exact frames");
         return checks;
     }
 
@@ -83,6 +137,15 @@ internal static class VkM3LiteDpiRegression
         internal byte[] Page=Convert.FromHexString("00130001190234003400500050003400340064006400A000A000DC00DC00000032");
         internal int Edits;
         internal bool Silent, IgnoreWrite;
+        internal static Link For(string code, byte sensor)
+        {
+            var link = new Link();
+            System.Text.Encoding.ASCII.GetBytes(code).CopyTo(link.Identity, 5);
+            link.Identity[11] = sensor;
+            Checksum(link.Identity);
+            return link;
+        }
+
         private byte[]? pending;
         public long Now { get; private set; }
         public byte[] Read(int timeoutMs) { Now+=timeoutMs; var data=pending; pending=null; return data!; }

@@ -33,7 +33,9 @@ internal sealed class WindowsDpiBackend : IDpiBackend
         guard();var connection=Resolve(before.InstanceId,before.Profile.Vid,before.Profile.Pid);
         if(connection.Key!=before.ConnectionKey)throw new IOException("接收器或控制接口已变化，请重新读取");
         using var link=new DpiNativeLink(connection,guard);
-        var state=DpiProtocol.Apply(connection.Profile,link,before,stage,value,guard);guard();
+        var profile = connection.Profile.Family == DpiFamily.VkM3Lite
+            ? connection.Profile with { Model = before.Model } : connection.Profile;
+        var state=DpiProtocol.Apply(profile,link,before,stage,value,guard);guard();
         if(Resolve(before.InstanceId,before.Profile.Vid,before.Profile.Pid).Key!=connection.Key)
             throw new IOException("设置后的连接已变化，未确认生效；请重新读取");
         return state.Bind(before.InstanceId,connection.Key);
@@ -72,15 +74,15 @@ public sealed class DpiService
             return !device.IsStale && (vk.Wired || device.PeripheralConfirmed && device.ConfirmedModel == vk.Model);
         if (ValkyrieRongyuanProtocol.Find(vid, pid) is { } vkHub)
             return !device.IsStale && device.PeripheralConfirmed && device.ConfirmedModel == vkHub.Model.Name;
-        if (VendorProtocol.IsVkM3Receiver(vid,pid)) return IsLiveVkM3Lite(device);
+        if (ValkyrieGet10Protocol.IsPort(vid, pid))
+            return device.PeripheralConfirmed && !device.IsStale &&
+                ValkyrieGet10Protocol.SupportsModel(vid, pid, device.ConfirmedModel);
         if (vid == 0x046D && pid == 0xC53F) return !device.IsStale && OriginalGpwProtocol.IsG304DpiName(device.Name);
         if (vid == 0x046D && pid == 0xC547)
             return device.PeripheralConfirmed && !device.IsStale && OriginalGpwProtocol.IsG304XDpiName(device.ConfirmedModel);
         return vid != 0x089D || pid != 0x062F || device.PeripheralConfirmed && !device.IsStale &&
             device.ConfirmedModel == AulaSc580Dpi.Model;
     }
-    private static bool IsLiveVkM3Lite(DeviceInfo device) => device.PeripheralConfirmed && !device.IsStale &&
-        device.ConfirmedModel == VendorProtocol.VkM3LiteName;
     private static bool FreshScan(DateTimeOffset capturedAt) =>
         capturedAt!=default&&capturedAt<=DateTimeOffset.UtcNow&&DateTimeOffset.UtcNow-capturedAt<=TimeSpan.FromSeconds(90);
     private static bool ReadOnlyMchose(DeviceInfo device,ushort vid,ushort pid) =>
@@ -117,7 +119,14 @@ public sealed class DpiService
                 "电量扫描提供的只读 DPI；尚未取得可修改的档位配置",instanceId:instance,
                 connectionKey:"scan-only",capturedAt:capturedAt);
         },cancellationToken);
-        return Run(device,instance,vid,pid,guard=>backend.Read(instance,vid,pid,guard),cancellationToken);
+        string expectedModel = device.ConfirmedModel;
+        return Run(device, instance, vid, pid, guard =>
+        {
+            var state = backend.Read(instance, vid, pid, guard);
+            if (state.Family == DpiFamily.VkM3Lite && (state.Model != expectedModel || device.ConfirmedModel != expectedModel))
+                throw new IOException("接收器背后的鼠标型号已变化，请重新扫描");
+            return state;
+        }, cancellationToken);
     }
     public Task<DpiSnapshot> ApplyAsync(DpiSnapshot before,int stage,int? value,CancellationToken cancellationToken=default)
     {
@@ -147,6 +156,7 @@ public sealed class DpiService
                 throw new InvalidOperationException("DPI 操作已失效，请重新读取");
             if(safeMode()||!device.Connected||!device.RecognitionEnabled||device.Id!=instance||
                 !MatchesLiveModel(device,vid,pid) ||
+                (required?.Family == DpiFamily.VkM3Lite && required.Model != device.ConfirmedModel) ||
                 preferences()!=prefs||(prefs?.Generation??0)!=policyGeneration||!(prefs?.CanRead(keys)??true))
                 throw new InvalidOperationException("设备连接或识别设置已变化，DPI 操作已停止");
         }

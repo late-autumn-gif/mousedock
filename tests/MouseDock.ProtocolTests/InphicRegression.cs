@@ -81,6 +81,41 @@ internal static class InphicRegression
         Check(displayed.Name == VendorProtocol.VkM3LiteName && displayed.ConfirmedModel == displayed.Name &&
             displayed.Transport == "2.4G" && displayed.Kind == MouseDock.Models.DeviceKind.Mouse &&
             displayed.Level == 100 && displayed.Charging, "M220 receiver presentation");
+        foreach (var (code, expected) in new[] { ("M183", ValkyrieGet10Protocol.M2Name), ("E023", ValkyrieGet10Protocol.M3Name) })
+        {
+            byte[] reply = m220.ToArray();
+            System.Text.Encoding.ASCII.GetBytes(code).CopyTo(reply, 4);
+            reply[12] = 1;
+            reply[13] = 47;
+            reply[31] = (byte)reply[4..31].Sum(b => (int)b);
+            foreach (ushort pid in new ushort[] { 0x5C2E, 0x5D2E, 0x5E2E })
+                Check(VendorProtocol.TryScopedInphicFrame(reply, false, out var usb, 0x248A, pid) &&
+                    usb.Model == expected && usb.Level == 47 && usb.Charging, "wired charging retains the actual reported percentage");
+            Check(Decode(new byte[] { 0 }.Concat(reply).ToArray(), out var radio) &&
+                radio.Model == expected && radio.Identity == code && radio.Level == 47 && radio.ChargingKnown &&
+                radio.Charging, "online named VK mouse with charging percentage on shared receiver");
+            Check(!VendorProtocol.TryScopedInphicFrame(reply, false, out _, 0x249A, 0x1234) &&
+                !VendorProtocol.TryParseInphicLegacy(reply, out _, out _, out _) &&
+                !VendorProtocol.TryParseReceiver33Frame(reply, out _, out _, out _, out _),
+                "known names cannot fall through to another OEM route");
+            var sample = input with { Hex = Convert.ToHexString(reply) };
+            Check(BatteryReplay.Replay(query with { Samples = [write, sample, write, sample] }, [collection]) is
+                { Percent: 47, Charging: true } replay && replay.Model == expected,
+                "two scoped replies replay the actual charging percentage");
+            Check(BatteryReplay.Replay(query with { Samples = [write, input, write, sample] }, [collection]).Percent == null,
+                "VK model change during battery refresh discards both samples");
+            var wired = collection with { Vid = 0x248A, Pid = 0x5D2E };
+            Check(BatteryReplay.Replay(query with { Samples = [write, sample, write, sample] }, [wired]) is
+                { Percent: 47, Charging: true } usbReplay && usbReplay.Model == expected, "wired replay is scoped to its topology");
+            reply[31] ^= 1;
+            Check(!Decode(reply, out _), "invalid checksum leaves charge and model unknown");
+            reply[14] = 0;
+            reply[31] = (byte)reply[4..31].Sum(b => (int)b);
+            Check(!Decode(reply, out _), "offline ACK cannot expose a mouse or its old percentage");
+        }
+        var idle = new HidDiscovery.Bucket { Vid = 0x249A, Pid = 0x5C2F, Product = "Wireless-Receiver",
+            Kind = DeviceKind.Mouse, HandledBy = HandledBy.Inphic };
+        Check(idle.ToDevice() == null, "the shared receiver alone is not shown as a mouse");
         // 原有已收录型号的解析和显示都不能变。
         foreach(string known in new[]{"M909","M910","IN90"})
         {

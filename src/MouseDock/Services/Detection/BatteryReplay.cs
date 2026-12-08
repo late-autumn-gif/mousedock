@@ -120,7 +120,7 @@ internal static partial class BatteryReplay
                 query.Receiver == receiver && query.ObservedPercent.HasValue && (query.Protocol switch
                 {
                     HyperXPulsefireSagaProProtocol.Reader or IoAuroraProtocol.ReceiverReader or IoAuroraProtocol.WiredReader or
-                        ValkyrieMouseProtocol.Reader =>
+                        ValkyrieMouseProtocol.Reader or ValkyrieGet10Protocol.ReplayReader =>
                         Replay(query, includedCollections).Charging == false,
                     "Sc580Receiver" or "Neon75Feature" or "Zg4" or "ExtraKeyboard:MchoseBy" or KeyboardExpansionK87By.Reader or
                         KeyboardExpansionNotifications.RapooV700Reader or CompxPairedMouseProtocol.AtkReader or MsiWirelessMouseProtocol.Gm31Reader or
@@ -270,7 +270,7 @@ internal static partial class BatteryReplay
             return route?.ToString() == protocol;
         }
         return protocol is "InphicIn9" or "InphicIn9Pro" or "SharedReceiverGet10" &&
-            (protocol != "SharedReceiverGet10" || VendorProtocol.IsVkM3Receiver(channel.Vid, channel.Pid)) &&
+            (protocol != ValkyrieGet10Protocol.ReplayReader || ValkyrieGet10Protocol.IsPort(channel.Vid, channel.Pid)) &&
             VendorProtocol.IsInphicSplitReceiver(channel.Vid, channel.Pid) == (protocol == "InphicIn9Pro") &&
             VendorProtocol.IsScopedInphicChannel(channel.Vid, channel.Pid, channel.Product,
                 channel.Mi02 ? "&mi_02" : "", channel.Page, channel.Usage, channel.Input, channel.Output);
