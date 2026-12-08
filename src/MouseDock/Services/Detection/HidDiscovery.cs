@@ -1760,6 +1760,7 @@ namespace MouseDock.Services.Detection
                     name = ExtraModel ?? ExtraRoute.LiveSampleName ?? (ExtraRoute.Family switch
                     {
                         "RapooVt3Max" when RapooVt3MaxProtocol.IsCandidate(Vid, Pid) => RapooVt3MaxProtocol.Model + " 接收器",
+                        ValkyrieMouseProtocol.Family when ValkyrieMouseProtocol.Find(Vid, Pid) is { Wired: true } vk => vk.Model,
                         SprimePm1Battery.Family => "Sprime PM1 接收器",
                         RapooVt3SeProtocol.Family => RapooVt3SeProtocol.Model + " 接收器",
                         "rog8k" => "ROG SPEEDNOVA 8K 鼠标",
@@ -1780,7 +1781,8 @@ namespace MouseDock.Services.Detection
                     ReceiverDiscovered = ExtraRoute?.DiscoveredKind == DeviceKind.Other ||
                         ExtraRoute?.Family == HeadsetExpansionIkf.V11ProFamily ||
                         HandledBy is HandledBy.MchoseA7Ultra or HandledBy.MonsGeekBatteryEvent or HandledBy.MonsGeekDongleStatus || zg4Receiver || (HandledBy == HandledBy.RazerBlackShark && Pid == RazerBlackSharkProtocol.WirelessPid) || HandledBy is HandledBy.RogScope or HandledBy.RogOmniMouse || HandledBy == HandledBy.M9Pro || (HandledBy == HandledBy.M137 ? true : HandledBy == HandledBy.MchoseModern ? VendorProtocol.ModernMouseProfiles.TryGetValue((Product??"").Trim(),out var mp)&&mp.Receivers.Contains(Pid) : unresolved ? true : HandledBy == HandledBy.ZeroRainy ? Pid is 0x1155 or 0x124F or 0x5088 || ZeroRainyProtocol.IsAtkA9Receiver(Vid, Pid) : HandledBy == HandledBy.MchoseG7 ? Vid==0x3837 && G7Model!=null : HandledBy == HandledBy.OriginalGpw ? OriginalGpwProtocol.IsReceiver(Pid) : (HandledBy is HandledBy.Aula or HandledBy.Receiver33 or HandledBy.Inphic) ? (Vid == 0x089D && Pid == 0x062F) || (HandledBy == HandledBy.Inphic && (Vid==0x1D57 || Pid==0x5C2F)) : ReportedX23SeIdentified || ReferenceModel != null || LooksWireless(Product)),
-                    PeripheralConfirmed = HandledBy == HandledBy.M9Pro ? Battery >= 0 && !ReadStale : HandledBy == HandledBy.M137 ? false : HandledBy == HandledBy.RealTek ? Battery >= 0 && !ReadStale : HandledBy == HandledBy.MchoseModern ? false : unresolved ? false : HandledBy == HandledBy.ZeroRainy ? false : HandledBy == HandledBy.MchoseG7 ? false : HandledBy == HandledBy.OriginalGpw ? GpwLive : (HandledBy is HandledBy.Aula or HandledBy.Receiver33 or HandledBy.Inphic) ? AulaOnline : !StandardBattery && !ReportedX23SeIdentified && Battery >= 0 && !ReadStale,
+                    PeripheralConfirmed = ExtraRoute?.Family == ValkyrieMouseProtocol.Family ? ExtraModel != null && !ReadStale :
+                        HandledBy == HandledBy.M9Pro ? Battery >= 0 && !ReadStale : HandledBy == HandledBy.M137 ? false : HandledBy == HandledBy.RealTek ? Battery >= 0 && !ReadStale : HandledBy == HandledBy.MchoseModern ? false : unresolved ? false : HandledBy == HandledBy.ZeroRainy ? false : HandledBy == HandledBy.MchoseG7 ? false : HandledBy == HandledBy.OriginalGpw ? GpwLive : (HandledBy is HandledBy.Aula or HandledBy.Receiver33 or HandledBy.Inphic) ? AulaOnline : !StandardBattery && !ReportedX23SeIdentified && Battery >= 0 && !ReadStale,
                     Name = name,
                     Kind = kind,
                     Transport = transport,

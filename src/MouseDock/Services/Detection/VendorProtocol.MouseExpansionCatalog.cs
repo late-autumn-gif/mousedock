@@ -100,7 +100,6 @@ internal static partial class VendorProtocol
         if (vid == 0x1B1C && pid == 0x1B62) return "bragi";
         if (vid == 0x372E && pid == 0x10F9) return "ipi-uni";
         if (FindS9Profile(vid, pid, product) != null) return "s9";
-        if (vid == 0x374A && MouseExpansionPid(pid,0xA304,0xA305,0xA307,0xA308,0xA313,0xA316)) return "vk-m2";
         if (vid == 0x374A && pid == 0xA329) return "vk-m5";
         if (vid == 0x3151 && pid == 0x5045) return "royuan-mouse";
         if (vid == 0x3151 && pid == 0x4027) return "aj159-pro";
@@ -166,7 +165,7 @@ internal static partial class VendorProtocol
             "hecate" or "delux" => At(1,0xFF1C,0x92), "aula-v9" => At(1,0xFF60,0x61),
             "delux-pro" => At(2,0xA,0), "x7" => At(3,0xFF0A,1),
             "aula-x5" => At(-1,0xFFA8,2), "bragi" => At(1,0xFF42,1),
-            "ipi-uni" => At(3,0xFF04,1), "vk-m2" => c.Usage == 1 && c.UsagePage is 0xFF00 or 0xFF06,
+            "ipi-uni" => At(3,0xFF04,1),
             "vk-m5" => At(2,0xFFFF,2), "royuan-mouse" => At(-1,0xFFFF,2),
             "get10" => MouseExpansionMi(c.Path,2) && c.Usage == 0 && c.UsagePage is 1 or 0xFFEF,
             "exx" => At(2,0xFF01,0x10), "x23-pro" => At(1,0xA,0),
@@ -214,7 +213,7 @@ internal static partial class VendorProtocol
             SprimePm1Battery.Family => F(32, 5) || l.Feature == 704 && l.Features.SetEquals(new byte[] { 4, 5 }),
             "feature83" or "lamzu83" or "luna83" or "ko83" or "wl83" or "gwolves" or "gwolves-old" or
             "sonix" or "mchose-a5" or LamzuParoBattery.Family => F(65,0),
-            "ipi" or "s9" or "vk-m2" => F(64,3),
+            "ipi" or "s9" => F(64,3),
             "compx" or "hts" or "hitscan" or "pulsar" or "pulsar-nordic" or "x23-compx" or "vgn-master" => Io(17,8),
             "vxe-r1se-plus" => Io(17, 8) && l.Feature == 0 && l.Features.Count == 0,
             "nordic54" => Io(64,8), "akko" or "cube" or "hecate" or "delux" or "aula-v9" => Io(64,4),

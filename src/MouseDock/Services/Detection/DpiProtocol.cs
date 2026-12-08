@@ -482,6 +482,7 @@ internal static partial class DpiProtocol
     {
         DpiFamily.Atk or DpiFamily.Z7 or DpiFamily.Catalog=>ReadCompx(profile,link),
         DpiFamily.VkM3Lite=>ReadVkDpi(profile,link),
+        DpiFamily.ValkyrieLegacy64 => ValkyrieMouseDpi.Read(profile, link),
         DpiFamily.AulaSc580=>ReadSc580Dpi(profile,link),
         DpiFamily.LogitechG304=>OriginalGpwProtocol.ReadG304Dpi(profile,link),
         DpiFamily.LogitechG304X=>OriginalGpwProtocol.ReadG304XDpi(profile,link),
@@ -517,6 +518,11 @@ internal static partial class DpiProtocol
             guard();
             if (profile.Family == DpiFamily.VkM3Lite)
                 Write(BuildVkDpi(target));
+            else if (profile.Family == DpiFamily.ValkyrieLegacy64)
+            {
+                if (target.SameSettings(fresh)) return fresh;
+                Write(ValkyrieMouseDpi.BuildWrite(target), feature: true);
+            }
             else if (profile.Family == DpiFamily.AulaSc580)
                 Write(AulaSc580Dpi.BuildWrite(target));
             else if(profile.Family==DpiFamily.Pulsar)

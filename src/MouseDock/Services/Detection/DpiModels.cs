@@ -4,7 +4,7 @@ using System.Linq;
 
 namespace MouseDock.Services.Detection;
 
-public enum DpiFamily { Atk, Z7, Scyrox, Rapoo, Sora, Catalog, Pulsar, MchoseReadOnly, Razer, VkM3Lite, AulaSc580, LogitechG304, RapooStatus, KeychronM5, VgnF2, LogitechG304X, SoraV3, RazerV4Stages }
+public enum DpiFamily { Atk, Z7, Scyrox, Rapoo, Sora, Catalog, Pulsar, MchoseReadOnly, Razer, VkM3Lite, AulaSc580, LogitechG304, RapooStatus, KeychronM5, VgnF2, LogitechG304X, SoraV3, RazerV4Stages, ValkyrieLegacy64 }
 
 public readonly record struct DpiStage(int X, int Y)
 {
@@ -62,7 +62,8 @@ public sealed class DpiSnapshot
             DpiProtocol.ValidateValue(this, value.Value);
             rows[stage] = new(value.Value, value.Value);
         }
-        return new(Profile, value.HasValue ? Active : stage, rows, Context,
+        int active = value.HasValue && Family != DpiFamily.ValkyrieLegacy64 ? Active : stage;
+        return new(Profile, active, rows, Context,
             Minimum, Maximum, Step, Writable, Note, InstanceId, ConnectionKey, CapturedAt);
     }
 

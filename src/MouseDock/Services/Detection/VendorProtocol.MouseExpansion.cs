@@ -44,7 +44,6 @@ internal static partial class VendorProtocol
             "exx" => pid == 0x3A87 ? "USB" : "2.4G",
             "hechi" => pid == 0x1147 ? "USB" : "2.4G",
             "s9" => FindS9Profile(vid, pid, product).Wired ? "USB" : "2.4G",
-            "vk-m2" => pid is 0xA304 or 0xA307 ? "USB" : "2.4G",
             "razer" when IsRazerViperV3Pro(pid) => pid is 0x00C0 or 0x00DE ? "USB" : "2.4G",
             _ => null
         };
@@ -59,7 +58,7 @@ internal static partial class VendorProtocol
             .Where(c => c.Vid == vid && c.Pid == pid && !string.IsNullOrEmpty(c.Path) &&
                 InstanceScope.Allows(c.Path) && MouseExpansionChannel(family, c))
             .GroupBy(c => c.Path, StringComparer.OrdinalIgnoreCase).Select(g => g.First()).ToArray();
-        int maximum=family is "wl83" or "s9" or "vk-m2" ?8:
+        int maximum=family is "wl83" or "s9" ?8:
             family is "gwolves" or "gwolves-old"?4:family is "ipi" or "ipi-uni"?2:16;
         if (candidates.Length <1 || candidates.Length>maximum)
             return ReferenceBatteryProtocol.Reading.Failed("Mouse expansion: missing or ambiguous candidate collections");

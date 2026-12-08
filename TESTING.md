@@ -1,5 +1,12 @@
 # 测试
 
+## 瓦尔基里五款鼠标（2026-12-08）
+
+- `dotnet build MouseDock.sln -c Release -v quiet` 通过，0 警告、0 错误。两套测试项目分别用 `dotnet build` 编译。
+- 在隐藏 Windows 桌面运行 `MouseDock.ProtocolTests.dll`，41,042 条离线协议及集成断言通过，本轮新增 125 条。`--verify-feedback-report` 通过 43 项。覆盖公开的 VK M2 PRO v111 电量、充电和在线身份回放，模拟全部 11 个产品编号的配置读取与写后回读，以及错型号、两台同型号接收器、超时、保留原灯色和边界档值。
+- 在隐藏 Windows 桌面运行 `MouseDock.Checks.dll --filter DPI`（10/10）及 `--filter battery`（29/29）。验证 DPI 面板在停留、选择、保存提示和读数失败时的交互，以及电量显示回归。
+- 本机未枚举到目标 USB 设备。公开实机数据覆盖 `374A:A308` 的 2.4G 电量与充电字段；其余 PID 的电量及五款鼠标的 DPI 硬件读写待实机。见[适配范围](docs/SUPPORTED-DEVICES.md#瓦尔基里鼠标)。
+
 ## 雷柏鼠标电量扩充（2026-12-08）
 
 - Release 构建 0 警告、0 错误。40,917 条离线协议和集成断言通过，反馈报告 43 项通过。使用公开实机报文测试两款 VT3 和三款 VT9 PRO 接收器，覆盖错型号、离线、超时、实例隔离和历史报告回放。

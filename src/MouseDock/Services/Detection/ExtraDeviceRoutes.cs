@@ -25,6 +25,10 @@ internal static partial class ExtraDeviceRoutes
             return new(DeviceKind.Mouse, rapoo.Family, "2.4G")
             { Query = RapooMouseStatusProtocol.ReadDevice, LiveSampleName = rapoo.Model };
 
+        if (ValkyrieMouseProtocol.Find(vid, pid) is { } vk)
+            return new(DeviceKind.Mouse, ValkyrieMouseProtocol.Family, vk.Wired ? "USB" : "2.4G")
+            { Query = ValkyrieMouseProtocol.ReadDevice, LiveSampleName = vk.Wired ? null : vk.Model };
+
         if (FnaticBoltProtocol.IsReceiver(vid, pid))
             return new(DeviceKind.Mouse, FnaticBoltProtocol.Family, "2.4G")
             { Query = FnaticBoltProtocol.ReadDevice, LiveSampleName = FnaticBoltProtocol.Model };

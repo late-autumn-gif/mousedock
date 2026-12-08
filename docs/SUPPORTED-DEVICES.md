@@ -11,6 +11,22 @@
 
 下表混合历史实测、静态协议与待核验条目，逐行备注才是证据范围，不能统称实测支持。VID/PID 与协议的全量清单（含还没支持的）在 [device-db](device-db/README.md)，四份文件：给人看的 md、给程序吃的 json/csv、以及能直接并库的 `devices-merged.json`。
 
+## 瓦尔基里鼠标
+
+覆盖原厂桌面驱动 Valkyrie VK 1.0.4.5 所列的五款鼠标，VID 均为 `374A`。无线电量读取前后均校验连接状态以及配对鼠标的型号编号。接收器单独插入、设备休眠或型号不符时，本轮没有鼠标在线读数。已确认在线的鼠标可以显示未知电量并使用 DPI 设置。
+
+| 型号 | USB 有线 PID | 2.4G PID | 型号编号 |
+| --- | --- | --- | --- |
+| VK M2 | `A304` | `A305` | `09000000000D` |
+| VK M2 PRO | `A307` | `A308` | `090000000003` |
+| VK M3 | `A312` | `A313` | `09000000001E` |
+| VK M3 PRO | `A315` | `A316` | `090000000022` |
+| VK M5 PRO | `A324` | `A325`、`A327` | `09000000005D` |
+
+- 读取器只从同一 USB 父实例的唯一 `FF00/0001` 或 `FF06/0001`、64 字节 Feature `03` 集合发起查询。有效电量回复的字节 6 低七位为百分比，高位为充电中。无效回复或尚不能确认语义的未充电 0% 显示未知。
+- `A308` 固件 v111 的 2.4G 电量和充电位已用公开 Windows 实机样本回放。其余产品编号、全部 USB 有线读数及五款 DPI 写入仍待 MouseDock 实机复测。范围限表内 USB 通道。`A328`、`A329` 和蓝牙使用其他通道。
+- [原厂驱动](https://www.valkyrie.com.cn/) · [VK M2 PRO 实机报文](https://github.com/wushuai0802/myfinder-device-battery/pull/1440) · [DPI 帧与验证](MOUSE-DPI.md#瓦尔基里-vk-m2-m2-pro-m3-m3-pro-m5-pro)
+
 ## 2.4G
 
 Sprime PM1 先接入 `1915:AC1C` 接收器。只读取本实例唯一匹配的 `FFA0/0001` 集合，使用 HID Feature Report `05`。命令 `22` 在电量查询前后确认同一配对型号（`AC11`、`AC12` 或 `AC13`），命令 `15` 的 Windows 报文第 9–12 字节分别给出百分比、充电、充满和在线状态，索引含报告 ID，从 0 开始。离线或应答无效时本轮电量未知。其他接收器和有线通道待核验。依据 [Sprime 官方设备列表](https://sprime.pro/assets/index-1cf1415d.js)、[官方状态查询](https://sprime.pro/assets/customization-e7cb74d8.js)、[官方宏报文布局](https://sprime.pro/assets/macro-48bacb48.js)及 [BatteryHub 的 2.4G 实机记录](https://github.com/maoleng/Wireless-Device-Battery-Monitor/blob/22e3e8528f8415e656d4ef7830213a7c4ec0b594/README.md)。MouseDock 已通过 29 条离线断言，待 Windows 实机复测。

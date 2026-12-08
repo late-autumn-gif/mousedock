@@ -108,7 +108,9 @@ public static partial class HidDiscovery
             bool valid = reading.Level is >= 0 and <= 100 && active;
             trace.Add("reader-result", active, result: BatteryReplay.SafeLabel(reading.Diagnostic));
             Record(reading.Status.ToString(), reading.Model, valid && !reading.IsBatteryEstimated ? reading.Level : -1);
-            if (active && (valid || reading.ChargingKnown))
+            bool valkyrieConfirmed = route.Family == ValkyrieMouseProtocol.Family && reading.MouseTypeConfirmed &&
+                reading.Model == ValkyrieMouseProtocol.Find(bucket.Vid, bucket.Pid)?.Model;
+            if (active && (valid || reading.ChargingKnown || valkyrieConfirmed))
             {
                 var destination = bucket;
                 if (route.SharedReceiver)
@@ -122,7 +124,7 @@ public static partial class HidDiscovery
                         BatteryReplay.Current?.BindPeripheral(child, instance);
                     buckets[child] = destination;
                 }
-                if (route.LiveSampleName != null && valid) destination.Kind = route.Kind;
+                if (route.LiveSampleName != null && (valid || valkyrieConfirmed)) destination.Kind = route.Kind;
                 destination.Battery = valid ? reading.Level : -1;
                 destination.IsBatteryEstimated = valid && reading.IsBatteryEstimated;
                 destination.Charging = reading.ChargingKnown && reading.Charging;
@@ -137,7 +139,7 @@ public static partial class HidDiscovery
             }
             else bucket.BatteryFailures.Add(route.Reader + " · " + reading.Diagnostic);
             LastDiagnostics.Add($"{instance} {route.Reader}: {reading.Status}, {(reading.IsBatteryEstimated ? "≈" : "")}{reading.Level}, {reading.Diagnostic}");
-            return active && (valid || reading.ChargingKnown);
+            return active && (valid || reading.ChargingKnown || valkyrieConfirmed);
         }
     }
 }

@@ -146,7 +146,8 @@ public sealed class DpiWindow : Window
         subtitle.Text=state==null?"":state.ScanOnly?$"扫描于 {state.CapturedAt.LocalDateTime:HH:mm:ss} · 只读":
             currentOnly?"":state.Context.StartsWith("live:")?state.Note:$"当前第 {state.Active+1} 档 · {state.Stages.Count} 档"+(state.Writable?"":" · 只读");
         stageTitle.Visibility=StageSelector.Visibility=SwitchButton.Visibility=currentOnly?Visibility.Collapsed:Visibility.Visible;
-        string saveLabel=currentOnly?"保存 DPI":"保存此档数值";
+        string saveLabel = currentOnly ? "保存 DPI" :
+            state?.Family == DpiFamily.ValkyrieLegacy64 ? "保存并切到此档" : "保存此档数值";
         ((TextBlock)((StackPanel)SaveButton.Content).Children[1]).Text=saveLabel;
         SaveButton.ToolTip=saveLabel;
         Grid.SetColumnSpan(SaveButton,currentOnly?2:1);

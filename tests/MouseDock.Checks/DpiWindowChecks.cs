@@ -42,6 +42,14 @@ internal static class DpiWindowChecks
             Require(((SolidColorBrush)window.Background).Color!=dark,"DPI theme update did not recolor the open window.");
             window.StageSelector.SelectedIndex=7;
             Require(window.ValueEditor.Text=="42000"&&backend.Applies==0,"Inspecting an inactive stage issued a hardware write.");
+
+            var valkyrie = DpiProfiles.Find(0x374A, 0xA308)!;
+            window.RenderSnapshot(new DpiSnapshot(valkyrie, 0, [new(800, 800), new(1600, 1600)],
+                "02112233445566", 50, 42000, 50));
+            window.StageSelector.SelectedIndex = 1;
+            Require(window.SaveButton.ToolTip as string == "保存并切到此档" && window.ValueEditor.Text == "1600" &&
+                window.SwitchButton.IsEnabled && window.CurrentText.Text == "800 DPI" && backend.Applies == 0,
+                "Valkyrie previews the selected slot without a write and discloses activation on save.");
         }
         finally{window.Close();}
     }

@@ -43,26 +43,16 @@ internal static partial class VendorProtocol
         vid != 0x372E ? null :
         Array.Find(S9Profiles, profile => profile.Pid == pid && MouseExpansionName(product, profile.Product));
 
-    private static ReferenceBatteryProtocol.Reading MouseExpansionS9(string family, ushort vid, ushort pid,
+    private static ReferenceBatteryProtocol.Reading MouseExpansionS9(ushort vid, ushort pid,
         string product, ReferenceBatteryProtocol.ILink link)
     {
-        bool vk = family == "vk-m2";
-        S9Profile profile = vk ? null : FindS9Profile(vid, pid, product);
-        if (!vk && profile == null) throw new IOException("Unknown S7/S9 transport");
-
-        bool wired = vk ? pid is 0xA304 or 0xA307 : profile.Wired;
+        var profile = FindS9Profile(vid, pid, product) ?? throw new IOException("Unknown S7/S9 transport");
+        bool wired = profile.Wired;
         S9Model paired = null;
-        ulong expected = !vk ? 0UL : pid switch
-        {
-            0xA304 or 0xA305 => 0x09000000000DUL,
-            0xA307 or 0xA308 => 0x090000000003UL,
-            0xA313 => 0x09000000001EUL,
-            0xA316 => 0x090000000022UL,
-            _ => throw new IOException("Unknown Valkyrie transport")
-        };
+        ulong expected = 0;
         byte[] Query(byte command,byte offset=0)
         {
-            var request=MouseExpansionPacket(64,3,0,80,0,(byte)(vk?(command==0x47?1:2):0),command,offset);
+            var request=MouseExpansionPacket(64,3,0,80,0,0,command,offset);
             request[1]=(byte)MouseExpansionSum(request.AsSpan(1));
             return MouseExpansionFeature(link,request,b=>b.Length==64&&
                 MouseExpansionPrefix(b,3,80,0)&&b[4]==request[4]&&b[5]==offset&&b[3] is >=1 and <=10,4,100);
@@ -78,7 +68,7 @@ internal static partial class VendorProtocol
             if(b[3]<8)throw new IOException("truncated model UUID");
             ulong uuid=0;
             for(int n=8;n<14;n++)uuid=(uuid<<8)|b[n];
-            if (!vk && paired == null)
+            if (paired == null)
             {
                 paired = Array.Find(profile.Models, model => model.Uuid == uuid);
                 if (paired != null) expected = paired.Uuid;
