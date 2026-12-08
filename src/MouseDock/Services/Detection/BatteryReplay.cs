@@ -119,7 +119,8 @@ internal static partial class BatteryReplay
             bool HasConfirmedNotCharging(string receiver) => queries.Any(query =>
                 query.Receiver == receiver && query.ObservedPercent.HasValue && (query.Protocol switch
                 {
-                    HyperXPulsefireSagaProProtocol.Reader or IoAuroraProtocol.ReceiverReader or IoAuroraProtocol.WiredReader or
+                    "ExtraHeadset:AlienwareAw920H" or "ExtraHeadset:FifineHt6" or
+                        HyperXPulsefireSagaProProtocol.Reader or IoAuroraProtocol.ReceiverReader or IoAuroraProtocol.WiredReader or
                         ValkyrieMouseProtocol.Reader or ValkyrieGet10Protocol.ReplayReader =>
                         Replay(query, includedCollections).Charging == false,
                     "Sc580Receiver" or "Neon75Feature" or "Zg4" or "ExtraKeyboard:MchoseBy" or KeyboardExpansionK87By.Reader or
@@ -349,6 +350,8 @@ internal static partial class BatteryReplay
         if (MsiWirelessMouseProtocol.FindReader(query.Protocol) is { } msi) return ReplayMsiWirelessMouse(query, collections, msi);
         if (query.Protocol == BeitongKp70Protocol.Reader) return ReplayBeitongKp70(query, collections);
         if (query.Protocol == HyperXPulsefireSagaProProtocol.Reader) return ReplayHyperXPulsefireSagaPro(query, collections);
+        if (HeadsetReceiverPower.FindReader(query.Protocol) is { } headset)
+            return ReplayHeadsetReceiverPower(query, collections, headset);
         const string headsetPrefix = "ExtraHeadset:";
         if (query.Protocol?.StartsWith(headsetPrefix, StringComparison.Ordinal) == true &&
             HeadsetExpansionHyperX.IsFamily(query.Protocol[headsetPrefix.Length..]))

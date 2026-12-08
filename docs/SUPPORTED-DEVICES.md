@@ -131,6 +131,7 @@ Corsair 仅在本接收器唯一的 `MI_03 FFC5:0001` 集合上发送 `C9 64` �
 | Sony INZONE H9 II（WH-G910N） | `054C:0FA8` 原装 2.4G 接收器 | MI_05 `FF04:0001`，64 字节双向 Report `02`，两次序号匹配的在线回复 | 离线验证，待 MouseDock 实机验证 | 显示精确型号。接收器单独插入、无回复或回复电量字段 `FF` 时等待有效应答。充电、休眠唤醒与重插待实机核对。[Sony 官方型号](https://www.sony.com/electronics/support/headphones-gaming-headphones/wh-g910n) · [Windows 实机样本](https://github.com/ferloom/Wireless-Device-Battery-Monitor/issues/797) |
 | iKF V11 Pro 自研驱动版／V11 Pro 2.0（Pro⁺） | `38B1:3411`／`38B1:3419` | 2.4G，无线连接状态与实时型号分别校验 | 离线测试通过，待实机验证 | 同一 USB 接收器的唯一 `FF00/0001` 集合，64 字节 Output `02`、Input `03`。读取 LinkCodec 电量属性 `0C`，拒绝 0 占位及错误身份。充电状态未知。见 [iKF 自研驱动](https://www.ikeepfun.com/h-col-126.html)、[官方型号表](https://app.ikeepfun.com/app/pcGameProduct/list)及 [Pro⁺ 接收器实测描述符](https://github.com/wushuai0802/myfinder-device-battery/issues/1219)。 |
 | HyperX 飓风与其他 Cloud 无线耳机 | [型号与接收器编号](#hyperx-cloud-无线耳机) | 原装接收器的专用电量集合 | 十款离线通过，待 MouseDock 实机验证 | 读取真实百分比，部分型号支持充电或充满状态。 |
+| Alienware、Audeze、FIFINE、JBL、联想五款耳机 | [型号与接收器编号](#五款品牌无线耳机) | USB 接收器的专用电量集合 | 五款离线通过，待 MouseDock 实机验证 | 五款均可读取设备百分比，Alienware 与 FIFINE 另外解析已确认的充电状态。 |
 | Corsair VOID RGB Wireless | `1B1C:0A2B` | 2.4G 接收器与在线报告 | ⚠️ 待实机验证 | 电量、充电、充满 |
 | Corsair VOID PRO RGB Wireless | `1B1C:0A14` | 2.4G 接收器与在线报告 | ⚠️ 待实机验证 | 电量、充电、充满 |
 | Corsair VOID RGB ELITE Wireless | `1B1C:0A51` / `0A55` | 2.4G 接收器与在线报告 | ⚠️ 待实机验证 | 电量、充电、充满 |
@@ -165,6 +166,18 @@ Corsair 仅在本接收器唯一的 `MI_03 FFC5:0001` 集合上发送 `C9 64` �
 仅在同一物理 USB 实例上匹配唯一控制集合。接收器无有效应答、明确报告离线或安全模式跳过查询时，本轮不生成已确认的耳机电量。表中未列出的接收器、直连、蓝牙与共享接收器没有接入这批私有协议。Cloud Flight 2 标准接收器 03F0:0AC1 有独立的被动上报证据，当前仍走 Windows 音频端点。全部十款通过离线测试，MouseDock 实机充放电和固件差异仍需验证。
 
 协议依据和公开实测可见 [HyperBatteryMonitor Windows 设备实现](https://github.com/davidsantanaalves/HyperBatteryMonitor/tree/9571f6b/Devices) · [HeadsetControl 设备实现](https://github.com/Sapd/HeadsetControl/tree/4303f57/lib/devices) · [Stinger 3 PlayStation 电量实机记录](https://github.com/ferloom/Wireless-Device-Battery-Monitor/issues/313) · [Flight 2 标准版被动上报](https://github.com/ferloom/Wireless-Device-Battery-Monitor/issues/1014)。
+
+### 五款品牌无线耳机
+
+| 型号 | USB 接收器与 HID 集合 | 电量与充电 |
+| --- | --- | --- |
+| Alienware AW920H | 413C:A515，MI_05 FF13:0001，62 字节 Output 06 / Input 07 | 读取电量和充电。校验状态命令及 XOR，低电状态读取对应电量字段，过滤无应答占位。 [公开 Windows 实机记录](https://github.com/gonjitti/wireless-device-battery-monitor) · [协议与报文](https://github.com/ferloom/Wireless-Device-Battery-Monitor/blob/7f78da5/src/drivers/alienware.rs) |
+| Audeze Maxwell（首代 PC/PS 版） | 3329:4B19，FF13:0001，62 字节 Output 06 / Input 07 | 读取电量，充电未知。仅允许产品串为 Audeze Maxwell HID 的在线接收器，校验同轮查询确认和电量结果。USB-C 有线与 Xbox 版未纳入。 [Windows 实测](https://github.com/Sapd/HeadsetControl/issues/460) · [在线产品串与旧值行为](https://github.com/HeyOkay/HaloBattery/blob/main/docs/protocols.md#audeze-maxwell) |
+| FIFINE HT6 Wireless | 3142:00C3，FF90:0001，64 字节双向 Report 55 | 读取电量及可确认的充电状态，过滤关机报告、无线断连和请求回显。公开实测涵盖接收器固件 1.8、耳机固件 4.2。 [实机记录](https://github.com/th0rrrn/fifine-ht6-linux) · [状态帧证据](https://github.com/Sapd/HeadsetControl/pull/628) |
+| JBL Quantum 800 | 0ECB:203E，MI_05 FF00:0001，64 字节 Feature 68 / 49 | 只读 Feature。读取电量前后核对连接状态，充电未知。 [实机协议记录](https://github.com/ferloom/Wireless-Device-Battery-Monitor/blob/7f78da5/src/drivers/jbl_quantum800.rs) |
+| Lenovo Wireless VoIP Headset | 17EF:A07D，MI_03 FF07:0222，61 字节 Feature 24 / Input 27 | 按联想 USB 蓝牙音频接收器读取电量，状态错误时拒绝读数，充电未知。 [联想适配器规格](https://support.lenovo.com/ao/en/accessories/acc500327-lenovo-wireless-voip-headset-teams-overview-and-service-parts) · [状态协议](https://github.com/Sapd/HeadsetControl/blob/4303f57/lib/devices/lenovo_wireless_voip.hpp) |
+
+上述五款按物理 USB 实例匹配唯一控制集合。连接证据和有效电量都具备时才确认耳机。诊断仅保留本轮状态查询及解析所需的字段。直接蓝牙接口和 USB 音频端点继续走系统识别。
 
 ## 蓝牙
 | 设备 | 识别 | 电量 | 备注 |

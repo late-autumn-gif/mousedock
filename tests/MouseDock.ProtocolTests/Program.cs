@@ -25,6 +25,11 @@ if (args.Contains("--verify-logitech-paired-mouse"))
     Console.WriteLine($"PASS {LogitechPairedMouseRegression.Run()} Logitech paired mouse checks.");
     return;
 }
+if (args.Contains("--verify-five-headset-receivers"))
+{
+    Console.WriteLine($"PASS {HeadsetReceiverPowerRegression.Run()} headset receiver checks; no hardware I/O.");
+    return;
+}
 if (args.Contains("--verify-hyperx-headsets"))
 {
     Console.WriteLine($"PASS {HyperXHeadsetRegression.Run()} HyperX headset checks; no hardware I/O.");
@@ -449,6 +454,7 @@ assertions += InphicStylesRegression.Run();
 assertions += G7V9Regression.Run();
 assertions += HeadsetExpansionRegression.Run();
 assertions += HyperXHeadsetRegression.Run();
+assertions += HeadsetReceiverPowerRegression.Run();
 assertions += HeadsetExpansionSerialRegression.Run();
 assertions += HeadsetExpansionTransactions.Run();
 assertions += SonyInzoneH9IiRegression.Run();

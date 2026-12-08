@@ -1,0 +1,204 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using static MouseDock.Services.Detection.ExpansionFacts;
+using Reading = MouseDock.Services.Detection.ReferenceBatteryProtocol.Reading;
+using State = MouseDock.Services.Detection.ReferenceBatteryProtocol.State;
+
+namespace MouseDock.Services.Detection;
+
+internal static partial class HeadsetReceiverPower
+{
+    internal sealed record Profile(ushort Vid, ushort Pid, string Family, string Model, string Transport,
+        ushort Page, ushort Usage, string Interface, int? Input, int? Output, int? Feature,
+        byte? InputId = null, byte? OutputId = null, byte? FeatureId = null)
+    {
+        internal string Reader => "ExtraHeadset:" + Family;
+
+        internal bool Matches(string label, string product, ushort page, ushort usage, int input, int output, int feature) =>
+            (page, usage) == (Page, Usage) &&
+            (!Input.HasValue || Input == input) && (!Output.HasValue || Output == output) &&
+            (!Feature.HasValue || Feature == feature) &&
+            (Interface == null || label == Interface || label?.StartsWith(Interface + "/COL_", StringComparison.Ordinal) == true) &&
+            (Family != "AudezeMaxwell" || Name(product) == "AUDEZE MAXWELL HID");
+
+        internal bool HasReports(IReadOnlySet<byte> input, IReadOnlySet<byte> output, IReadOnlySet<byte> feature) =>
+            (!InputId.HasValue || input.Contains(InputId.Value)) &&
+            (!OutputId.HasValue || output.Contains(OutputId.Value)) &&
+            (!FeatureId.HasValue || feature.Contains(FeatureId.Value)) &&
+            (Family != "JblQuantum800" || feature.Contains(0x68));
+    }
+
+    private static readonly Profile[] Profiles =
+    [
+        new(0x413C, 0xA515, "AlienwareAw920H", "Alienware AW920H", "2.4G",
+            0xFF13, 1, "MI_05", 62, 62, null, InputId: 0x07, OutputId: 0x06),
+        new(0x3329, 0x4B19, "AudezeMaxwell", "Audeze Maxwell", "2.4G",
+            0xFF13, 1, null, 62, 62, null, InputId: 0x07, OutputId: 0x06),
+        new(0x3142, 0x00C3, "FifineHt6", "FIFINE HT6 Wireless", "2.4G",
+            0xFF90, 1, null, 64, 64, null, InputId: 0x55, OutputId: 0x55),
+        new(0x0ECB, 0x203E, "JblQuantum800", "JBL Quantum 800", "2.4G",
+            0xFF00, 1, "MI_05", null, null, 64, FeatureId: 0x49),
+        new(0x17EF, 0xA07D, "LenovoVoip", "Lenovo Wireless VoIP Headset", "USB 接收器",
+            0xFF07, 0x0222, "MI_03", 61, null, 61, InputId: 0x27, FeatureId: 0x24)
+    ];
+
+    internal const string RequestStage = "receiver-power-request";
+    internal const string ResponseStage = "receiver-power-response";
+    private const int WireBudgetMs = 1900;
+    internal const byte JblLink = 0x68;
+    internal const byte JblBattery = 0x49;
+
+    internal static Profile Find(ushort vid, ushort pid) => Array.Find(Profiles, p => (p.Vid, p.Pid) == (vid, pid));
+    internal static Profile FindReader(string reader) => Array.Find(Profiles, p => p.Reader == reader);
+
+    private static bool Matches(Profile profile, HidDiscovery.VendorCollectionInfo channel)
+    {
+        if (channel?.Path == null || (channel.Vid, channel.Pid) != (profile.Vid, profile.Pid)) return false;
+        HidInventory.ParsePath(channel.Path, out _, out _, out string label);
+        return profile.Matches(label, channel.Product, channel.UsagePage, channel.Usage, channel.Input, channel.Output, channel.Feature);
+    }
+
+    internal static HidDiscovery.VendorCollectionInfo SelectChannel(Profile profile, string instance,
+        IReadOnlyList<HidDiscovery.VendorCollectionInfo> channels)
+    {
+        if (profile == null || string.IsNullOrEmpty(instance) || channels == null) return null;
+        var matches = channels.Where(c => Matches(profile, c) &&
+            InstanceScope.MatchesUsbInstance(instance, c.Path, profile.Vid, profile.Pid)).Take(2).ToArray();
+        return matches.Length == 1 ? matches[0] : null;
+    }
+
+    internal static Reading ReadDevice(ushort vid, ushort pid, string product,
+        IReadOnlyList<HidDiscovery.VendorCollectionInfo> channels, BatteryReplay.Trace trace)
+    {
+        var profile = Find(vid, pid);
+        string instance = InstanceScope.Current;
+        if (SelectChannel(profile, instance, channels) is not { } channel)
+            return Reading.Failed("Missing or ambiguous USB headset power collection");
+
+        return ReferenceQueryGate.Run(instance + ":" + profile.Family, () =>
+        {
+            var rules = new ExpansionHidRules(profile.Family, c => Matches(profile, c),
+                (_, metadata) => Require(profile.HasReports(metadata.InputIds, metadata.OutputIds, metadata.FeatureIds),
+                    "Required headset battery report IDs are missing"),
+                OutputAllowed: packet => profile.OutputId.HasValue && packet.AsSpan().SequenceEqual(Request(profile)),
+                FeatureOnly: profile.Family == "JblQuantum800");
+            using var link = new VendorProtocol.ExpansionHidLink(rules, channel, trace);
+            return Read(new(link, channel.Input, channel.Output, channel.Feature, budget: WireBudgetMs), profile, trace);
+        }, WireBudgetMs + 300);
+    }
+
+    internal static byte[] Request(Profile profile) => profile.Family switch
+    {
+        "AlienwareAw920H" => Packet(62, 0x06, 0xC0, 0x0A),
+        "AudezeMaxwell" => Packet(62, 0x06, 0x07, 0x80, 0x05, 0x5A, 0x03, 0x00, 0xD6, 0x0C, 0x00),
+        "FifineHt6" => Packet(64, 0x55, 0x65, 0x01, 0x00),
+        "LenovoVoip" => Packet(61, 0x24, 0x01),
+        _ => throw new InvalidDataException("This headset uses read-only feature reports")
+    };
+
+    internal static Reading Read(ExpansionWire wire, Profile profile, BatteryReplay.Trace trace)
+    {
+        if (profile.Family == "JblQuantum800") return ReadJbl(wire, profile, trace);
+
+        byte[] request = Request(profile);
+        if (profile.Family == "AudezeMaxwell") return ReadMaxwell(wire, profile, request, trace);
+        if (profile.Family == "AlienwareAw920H") return ReadAlienware(wire, profile, request, trace);
+
+        wire.Drain();
+        if (profile.Family == "LenovoVoip")
+            Require(wire.Feature == request.Length && wire.Link.SetFeature(request), "Lenovo battery query could not be sent");
+        else wire.Send(request);
+        trace?.Add(RequestStage, true, raw: request, keep: true);
+
+        var reply = wire.Wait(b => b.Length == wire.Input && (profile.Family == "LenovoVoip"
+            ? b is [0x27, 0x01, ..]
+            : (b is [0x55, 0x65 or 0x0A, ..] || b is [0x55, _, _, 0x1A, ..]) &&
+                !b.AsSpan().SequenceEqual(request)), 1100);
+        var sample = reply.AsSpan(0, profile.Family == "LenovoVoip" ? 8 : 4).ToArray();
+        trace?.Add(ResponseStage, true, raw: sample, keep: true);
+        return Decode(profile, sample) ?? Reading.Failed("Invalid headset power response");
+    }
+
+    private static Reading ReadJbl(ExpansionWire wire, Profile profile, BatteryReplay.Trace trace)
+    {
+        byte? Get(byte id)
+        {
+            wire.CheckTime();
+            trace?.Add(RequestStage, true, raw: [id], keep: true);
+            byte[] reply = wire.Link.GetFeature(id, wire.Feature);
+            wire.CheckTime();
+            if (reply?.Length != 64 || reply[0] != id) return null;
+            trace?.Add(ResponseStage, true, raw: reply[..2], keep: true);
+            return reply[1];
+        }
+        var link = Get(JblLink);
+        if (link == 0) return Offline("JBL wireless link inactive");
+        if (link != 1) return Reading.Failed("JBL wireless link unknown");
+        byte? level = Get(JblBattery);
+        if (level is not (<= 100)) return Reading.Failed("Invalid JBL battery data");
+        return Get(JblLink) switch
+        {
+            1 => WithModel(profile, level.Value),
+            0 => Offline("JBL wireless link lost during read"),
+            _ => Reading.Failed("JBL wireless link could not be rechecked")
+        };
+    }
+
+    private static Reading ReadAlienware(ExpansionWire wire, Profile profile, byte[] request, BatteryReplay.Trace trace)
+    {
+        Require(wire.Link is IExpansionInputReport, "Alienware current input report unavailable");
+        wire.Send(request, setOutput: true);
+        trace?.Add(RequestStage, true, raw: request, keep: true);
+        for (int i = 0; i < 12; i++)
+        {
+            wire.Link.Delay(i == 0 ? 20 : 15);
+            wire.CheckTime();
+            var reply = ((IExpansionInputReport)wire.Link).GetInputReport(0x07);
+            wire.CheckTime();
+            if (reply is not { Length: 62 } || Decode(profile, reply.AsSpan(0, 14)) is not { } reading) continue;
+            trace?.Add(ResponseStage, true, raw: reply[..14], keep: true);
+            return reading;
+        }
+        return Reading.Failed("No checksum-valid Alienware battery response");
+    }
+
+    internal static Reading Decode(Profile profile, ReadOnlySpan<byte> sample)
+    {
+        switch (profile.Family)
+        {
+            case "AlienwareAw920H":
+                if (sample is not [0x07, 0xC0, 0x0A, 0x09, ..] || sample.Length != 14 ||
+                    sample[6] is 0 or > 100 || sample[8] > 1) break;
+                byte xor = 0;
+                foreach (byte field in sample[3..13]) xor ^= field;
+                int level = sample[sample[8] == 1 ? 11 : 6];
+                if (xor == sample[13] && level <= 100)
+                    return WithModel(profile, level, sample[7] <= 1 ? sample[7] == 1 : null);
+                break;
+            case "FifineHt6":
+                if (sample is [0x55, 0x0A, _, _] || sample is [0x55, _, _, 0x1A])
+                    return Offline("FIFINE HT6 wireless link inactive");
+                if (sample is [0x55, 0x65, <= 100, _])
+                    return WithModel(profile, sample[2], sample[3] switch { 2 => false, 3 => true, _ => null });
+                break;
+            case "LenovoVoip":
+                if (sample is not [0x27, 0x01, _, _, _, _, _, _]) break;
+                if (sample[2] != 0) return Offline("Lenovo wireless link inactive");
+                if (sample[7] <= 100) return WithModel(profile, sample[7]);
+                break;
+            case "AudezeMaxwell":
+                if (sample is [0x05, 0x5B, 0x03, 0, 0xD6, 0x0C, 0,
+                    0x05, 0x5D, 0x05, 0, 0xD6, 0x0C, 0, 0, <= 100])
+                    return WithModel(profile, sample[15]);
+                break;
+        }
+        return null;
+    }
+
+    internal static Reading WithModel(Profile profile, int level, bool? charging = null) =>
+        Value(level, charging) with { Model = profile.Model };
+
+    private static Reading Offline(string reason) => new(-1, false, false, State.Sleep, reason);
+}

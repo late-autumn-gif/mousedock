@@ -27,6 +27,11 @@ internal interface IExpansionOutputReport
     bool SetOutputReport(byte[] packet);
 }
 
+internal interface IExpansionInputReport
+{
+    byte[] GetInputReport(byte reportId);
+}
+
 internal static class ExpansionFacts
 {
     internal static void Require(bool condition, string reason)

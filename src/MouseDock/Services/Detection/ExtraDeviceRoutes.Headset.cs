@@ -19,6 +19,12 @@ internal static partial class ExtraDeviceRoutes
             { Query = LogitechAstroA50Protocol.ReadDevice, LiveSampleName = astro.Model };
             return;
         }
+        if (HeadsetReceiverPower.Find(vid, pid) is { } receiver)
+        {
+            route = new(DeviceKind.Headset, receiver.Family, receiver.Transport)
+            { Query = HeadsetReceiverPower.ReadDevice, LiveSampleName = receiver.Model };
+            return;
+        }
         var hyperX = HeadsetExpansionHyperX.Find(vid, pid);
         if (hyperX.Model != null)
         {

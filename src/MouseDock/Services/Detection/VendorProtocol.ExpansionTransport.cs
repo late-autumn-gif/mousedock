@@ -10,7 +10,7 @@ namespace MouseDock.Services.Detection;
 
 internal static partial class VendorProtocol
 {
-    internal sealed class ExpansionHidLink : ReferenceBatteryProtocol.ILink, IExpansionOutputReport, IDisposable
+    internal sealed class ExpansionHidLink : ReferenceBatteryProtocol.ILink, IExpansionOutputReport, IExpansionInputReport, IDisposable
     {
         private IntPtr handle, signal;
         internal readonly HidDiscovery.VendorCollectionInfo Channel;
@@ -93,6 +93,14 @@ internal static partial class VendorProtocol
             !rules.Passive && !rules.FeatureOnly && packet?.Length == Channel.Output && Channel.Output > 0 &&
             (rules.OutputAllowed?.Invoke(packet) ?? true) &&
             Transfer(handle, signal, packet, true, Math.Max(1, timeoutMs), out int count) && count == packet.Length;
+        public byte[] GetInputReport(byte reportId)
+        {
+            if (rules.Passive || rules.FeatureOnly || Channel.Input == 0 || !Metadata.InputIds.Contains(reportId))
+                return null;
+            var packet = new byte[Channel.Input];
+            packet[0] = reportId;
+            return MouseExpansionGetInputReport(handle, packet, packet.Length) ? packet : null;
+        }
         internal byte[] GetRapooCurrentInput()
         {
             Require(rules.Passive && rules.Family == "RapooVt3Max", "Current input request requires VT3 MAX read-only route");
