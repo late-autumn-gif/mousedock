@@ -128,8 +128,9 @@ internal static partial class BatteryReplay
                         "ExtraMouse:vxe-r1se-plus" or SprimePm1Battery.Reader or "ExtraMouse:RapooVt3Max" or "ExtraMouse:mchose-g3a" or "ExtraMouse:rapoo-vt7" or
                         ScyroxLegacyProtocol.Reader or VendorProtocol.A7UltraRoute or VendorProtocol.MonsGeekRoute or
                         LogitechAstroA50Protocol.Gen5Reader or LogitechAstroA50Protocol.XReader => true,
-                    _ => query.Protocol?.StartsWith("ExtraHeadset:", StringComparison.Ordinal) == true &&
-                        HeadsetExpansionHyperX.IsFamily(query.Protocol["ExtraHeadset:".Length..]) &&
+                    _ => (AdditionalPeripheralPower.IsReader(query.Protocol) ||
+                        query.Protocol?.StartsWith("ExtraHeadset:", StringComparison.Ordinal) == true &&
+                        HeadsetExpansionHyperX.IsFamily(query.Protocol["ExtraHeadset:".Length..])) &&
                         Replay(query, includedCollections).Charging == false
                 }));
             return new(1, typeof(BatteryReplay).Assembly.GetName().Version.ToString(),
@@ -343,6 +344,7 @@ internal static partial class BatteryReplay
         if (query.Protocol == ValkyrieRongyuanProtocol.Reader) return ReplayValkyrieRongyuan(query, collections);
         if (query.Protocol == ValkyrieMouseProtocol.Reader) return ReplayValkyrieMouse(query, collections);
         if (query.Protocol == ArbiterAkitsuProtocol.Reader) return ReplayArbiterAkitsu(query, collections);
+        if (AdditionalPeripheralPower.IsReader(query.Protocol)) return ReplayAdditionalPeripheralPower(query, collections);
         if (query.Protocol == RapooVt3SeProtocol.Reader) return ReplayRapooVt3Se(query, collections);
         if (RapooMouseStatusProtocol.FindReader(query.Protocol) is { } rapoo) return ReplayRapooMouseStatus(query, collections, rapoo);
         if (query.Protocol == SonyInzoneH9IiProtocol.Reader) return ReplaySonyInzoneH9Ii(query, collections);

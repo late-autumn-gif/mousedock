@@ -11,6 +11,28 @@
 
 下表混合历史实测、静态协议与待核验条目，逐行备注才是证据范围，不能统称实测支持。VID/PID 与协议的全量清单（含还没支持的）在 [device-db](device-db/README.md)，四份文件：给人看的 md、给程序吃的 json/csv、以及能直接并库的 `devices-merged.json`。
 
+## 五款鼠标和五款键盘的电量读取
+
+这批适配覆盖 10 个型号和 13 个 USB 产品编号。电量来自设备上报的百分比。每次查询限定在同一物理 USB 实例的唯一 HID 集合，按描述符核对报告号和长度。2.4G 鼠标在电量读取前后均须报告在线。接收器单独插入、设备休眠或回复无效时，本轮不给接收器创建外设卡片。
+
+| 型号 | 2.4G VID:PID | USB 有线 VID:PID | 充电状态与证据 |
+| --- | --- | --- | --- |
+| Force One Phantom PRO | `3554:F5CC` | `3554:F5CA` | 电量和 CompX 充电位，参考[上游双通道适配](https://github.com/ferloom/Wireless-Device-Battery-Monitor/pull/624) |
+| VGN DragonFly F1 SE | `3554:FB50` | — | 电量和充电位，[公开实机充放电与休眠抓包](https://github.com/wushuai0802/myfinder-device-battery/issues/509) |
+| VGN DragonFly F2 Ultra+ | `3554:FB49` | — | 仅电量，[型号与协议证据](https://github.com/wushuai0802/myfinder-device-battery/issues/1217) |
+| GravaStar Mercury X | `3554:F575` | — | 仅电量，[设备描述符和上游反馈](https://github.com/ferloom/Wireless-Device-Battery-Monitor/issues/170) |
+| ARDOR GAMING Phantom Pro V2 | `3554:F52D` | — | 仅电量，[设备描述符](https://github.com/ferloom/Wireless-Device-Battery-Monitor/issues/185) |
+| CHERRY MX 3.0S Wireless | `046A:00EA` | `046A:00E3` | 电量及断开 USB 电源，[上游设备记录](https://github.com/krisgfx9/Wireless-Device-Battery-Monitor/blob/main/README.md) |
+| CHERRY XTRFY MX 8.3 TKL Wireless | `046A:01DB` | `046A:01DA` | 电量及断开 USB 电源，[有线抓包和接收器记录](https://github.com/ferloom/Wireless-Device-Battery-Monitor/pull/1050) |
+| EPOMAKER Galaxy100 | `342D:E489` | — | 仅电量，[上游 Sonix 设备表](https://github.com/ferloom/Wireless-Device-Battery-Monitor/blob/7f78da506cb7bb12904d1a8e988191854e781ede/src/drivers/sonix.rs) |
+| NuPhy Air75 V2 | `19F5:3245` | — | 仅电量，[上游 Sonix 设备表](https://github.com/ferloom/Wireless-Device-Battery-Monitor/blob/7f78da506cb7bb12904d1a8e988191854e781ede/src/drivers/sonix.rs) |
+| NuPhy Halo75 V2 | `19F5:32F5` | — | 仅电量，[上游 Sonix 设备表](https://github.com/ferloom/Wireless-Device-Battery-Monitor/blob/7f78da506cb7bb12904d1a8e988191854e781ede/src/drivers/sonix.rs) |
+
+- CompX 限定 `MI_01`、`FF02:0002` 和 17 字节 Report `08`，发送只读命令 `03` 和 `04`，校验回包和百分比。两款有充电证据的鼠标读取同一个电量字段，界面沿用通常的充电显示。100% 本身无法确认充电器仍连接。
+- CHERRY 限定 `FF1C:0092` 的 64 字节 Report `04`，只做 `1A` 查询。无线零值和查询回显无效；接入 USB 时，当前回包无法区分充电中和充满。
+- Sonix 限定 `FF60:0061` 的 33 字节无编号 HID 报告，Galaxy100 另限定 `MI_02`。只发 `20 01` 查询，回复零值视为本轮无有效读数；该命令只提供电量。
+- 支持状态为离线测试通过，当前环境未连接目标设备。鼠标 DPI 设置及表外连接方式仍需对应型号与通道的协议证据。诊断回放仅保留命令、状态和电量等解析所需字段。可运行 `dotnet run --project tests/MouseDock.ProtocolTests -c Release -- --verify-ten-peripherals` 重跑离线专项，其中包含安全模式、同型号实例隔离、接收器离线、回显、无效长度、校验和、超时及脱敏回放。
+
 ## 瓦尔基里鼠标
 
 覆盖原厂桌面驱动 Valkyrie VK 1.0.4.5 所列的五款鼠标，VID 均为 `374A`。无线电量读取前后均校验连接状态以及配对鼠标的型号编号。接收器单独插入、设备休眠或型号不符时，本轮没有鼠标在线读数。已确认在线的鼠标可以显示未知电量并使用 DPI 设置。
