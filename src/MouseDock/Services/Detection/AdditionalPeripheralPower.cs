@@ -82,7 +82,29 @@ internal static class AdditionalPeripheralPower
         new(0x36B0, 0x3122, "CIDOO QK104 PRO", Sonix),
         new(0x388D, 0x0003, "Lofree Flow2", Sonix),
         new(0x36B0, 0x3035, "CIDOO QK61", Sonix),
-        new(0x046A, 0x01C3, "CHERRY XTRFY MX 8.2 TKL Wireless XAGA", Cherry)
+        new(0x046A, 0x01C3, "CHERRY XTRFY MX 8.2 TKL Wireless XAGA", Cherry),
+        new(0x3554, 0xF57C, "Kysona M600", Compx),
+        new(0x3554, 0xF57D, "Kysona M600", Compx, Wired: true),
+        new(0x3554, 0xF53E, "Dark Project Nexus", Compx),
+        new(0x3554, 0xF539, "ARDOR GAMING Alpha", Compx),
+        new(0x3554, 0xF567, "AJAZZ AJ199 4K", Compx, Interface: 1),
+        new(0x3554, 0xFB16, "Lofree Hypace", Compx, ChargingConfirmed: true),
+        new(0x3554, 0xFB14, "Lofree Hypace", Compx, Wired: true),
+        new(0x3554, 0xFB5C, "Kreo Anzu", Compx),
+        new(0x379A, 0x3328, "HATOR Quasar 3 PRO", Compx),
+        new(0x379A, 0x0CEC, "HATOR Quasar 3 Ultra", Compx),
+        new(0x379A, 0x3319, "HATOR Quasar 3 Ultima", Compx),
+        new(0x260D, 0x1115, "DAREU A950 PRO", Compx, Interface: 1),
+        new(0x6D66, 0x8572, "Meletrix Zoom64", Sonix),
+        new(0x342D, 0xE407, "Lucky65 V2", Sonix),
+        new(0x362D, 0xD028, "SKN Qinglong", Sonix),
+        new(0x55D4, 0x0664, "W-SOFLE", Sonix),
+        new(0xFFFE, 0x0047, "Vortex NS75", Sonix),
+        new(0x373B, 0x1193, "REKT Hiro 60", Sonix),
+        new(0x342D, 0xEA80, "IO Custom 68", Sonix),
+        new(0x373B, 0x111F, "ATK A87 Pro", Sonix),
+        new(0x373B, 0x1151, "ATK A98 Pro", Sonix),
+        new(0x373B, 0x11FF, "ATK YOGO 75 PRO", Sonix)
     ];
 
     internal static Profile Find(ushort vid, ushort pid) => Array.Find(Profiles, p => p.Vid == vid && p.Pid == pid);

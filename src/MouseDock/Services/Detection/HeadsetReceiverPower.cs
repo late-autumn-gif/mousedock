@@ -11,13 +11,18 @@ namespace MouseDock.Services.Detection;
 internal static partial class HeadsetReceiverPower
 {
     internal sealed record Profile(ushort Vid, ushort Pid, string Family, string Model, string Transport,
-        ushort Page, ushort Usage, string Interface, int? Input, int? Output, int? Feature,
-        byte? InputId = null, byte? OutputId = null, byte? FeatureId = null)
+        ushort? Page, ushort Usage, string Interface, int? Input, int? Output, int? Feature,
+        byte? InputId = null, byte? OutputId = null, byte? FeatureId = null, string Product = null)
     {
         internal string Reader => "ExtraHeadset:" + Family;
+        internal bool IsJbl => Vid == 0x0ECB && FeatureId == JblBattery;
+        internal bool IsRazerStatus => Family is Nari or Barracuda2021;
+        internal bool UsesStatusExchange => IsRazerStatus || Family is Scape or G321 or G325 or AulaA7;
+        internal bool MatchesProduct(string product) => Product == null || Name(product) == Name(Product);
 
         internal bool Matches(string label, string product, ushort page, ushort usage, int input, int output, int feature) =>
-            (page, usage) == (Page, Usage) &&
+            (!Page.HasValue || (page, usage) == (Page.Value, Usage)) &&
+            (!IsJbl || feature is >= 2 and <= 65) && MatchesProduct(product) &&
             (!Input.HasValue || Input == input) && (!Output.HasValue || Output == output) &&
             (!Feature.HasValue || Feature == feature) &&
             (Interface == null || label == Interface || label?.StartsWith(Interface + "/COL_", StringComparison.Ordinal) == true) &&
@@ -27,7 +32,7 @@ internal static partial class HeadsetReceiverPower
             (!InputId.HasValue || input.Contains(InputId.Value)) &&
             (!OutputId.HasValue || output.Contains(OutputId.Value)) &&
             (!FeatureId.HasValue || feature.Contains(FeatureId.Value)) &&
-            (Family != "JblQuantum800" || feature.Contains(0x68));
+            (!IsJbl || feature.Contains(JblLink));
     }
 
     private static readonly Profile[] Profiles =
@@ -41,7 +46,27 @@ internal static partial class HeadsetReceiverPower
         new(0x0ECB, 0x203E, "JblQuantum800", "JBL Quantum 800", "2.4G",
             0xFF00, 1, "MI_05", null, null, 64, FeatureId: 0x49),
         new(0x17EF, 0xA07D, "LenovoVoip", "Lenovo Wireless VoIP Headset", "USB 接收器",
-            0xFF07, 0x0222, "MI_03", 61, null, 61, InputId: 0x27, FeatureId: 0x24)
+            0xFF07, 0x0222, "MI_03", 61, null, 61, InputId: 0x27, FeatureId: 0x24),
+        new(0x0ECB, 0x206B, "JblQuantum350", "JBL Quantum 350 Wireless", "2.4G",
+            0x0001, 0, "MI_03", null, null, null, FeatureId: JblBattery),
+        new(0x0ECB, 0x2115, "JblQuantum360", "JBL Quantum 360 Wireless", "2.4G",
+            0x0001, 0, "MI_05", null, null, null, FeatureId: JblBattery),
+        new(0x0ECB, 0x205C, "JblQuantum610", "JBL Quantum 610 Wireless", "2.4G",
+            null, 0, "MI_05", null, null, null, FeatureId: JblBattery),
+        new(0x0ECB, 0x2069, "JblQuantum810", "JBL Quantum 810 Wireless", "2.4G",
+            null, 0, "MI_05", null, null, null, FeatureId: JblBattery),
+        new(0x36BC, 0x0001, Scape, "Fractal Scape", "2.4G",
+            0xFF00, 1, null, 64, 64, null, InputId: 0x02, OutputId: 0x02),
+        new(0x046D, 0x0B39, G321, "Logitech G321 LIGHTSPEED", "2.4G",
+            0xFF00, 0x0212, "MI_03/COL_02", 61, null, 67, InputId: 0x27, FeatureId: 0x24),
+        new(0x046D, 0x0B21, G325, "Logitech G325 LIGHTSPEED", "2.4G",
+            0xFFA0, 1, "MI_03", 64, 64, null, InputId: 0x50, OutputId: 0x50),
+        new(0x38A6, 0x0001, AulaA7, "AULA A7 Pro", "2.4G",
+            0xFF90, 1, "MI_00", 64, 64, null, InputId: 0x55, OutputId: 0x55, Product: "AULA-A7Pro"),
+        new(0x1532, 0x051C, Nari, "Razer Nari", "2.4G",
+            0xFF00, 1, "MI_05", null, null, 64, FeatureId: 0xFF),
+        new(0x1532, 0x0536, Barracuda2021, "Razer Barracuda X (2021)", "2.4G",
+            0xFF00, 1, null, null, null, 64, FeatureId: 0xFF)
     ];
 
     internal const string RequestStage = "receiver-power-request";
@@ -83,7 +108,7 @@ internal static partial class HeadsetReceiverPower
                 (_, metadata) => Require(profile.HasReports(metadata.InputIds, metadata.OutputIds, metadata.FeatureIds),
                     "Required headset battery report IDs are missing"),
                 OutputAllowed: packet => profile.OutputId.HasValue && packet.AsSpan().SequenceEqual(Request(profile)),
-                FeatureOnly: profile.Family == "JblQuantum800");
+                FeatureOnly: profile.IsJbl || profile.IsRazerStatus);
             using var link = new VendorProtocol.ExpansionHidLink(rules, channel, trace);
             return Read(new(link, channel.Input, channel.Output, channel.Feature, budget: WireBudgetMs), profile, trace);
         }, WireBudgetMs + 300);
@@ -95,12 +120,13 @@ internal static partial class HeadsetReceiverPower
         "AudezeMaxwell" => Packet(62, 0x06, 0x07, 0x80, 0x05, 0x5A, 0x03, 0x00, 0xD6, 0x0C, 0x00),
         "FifineHt6" => Packet(64, 0x55, 0x65, 0x01, 0x00),
         "LenovoVoip" => Packet(61, 0x24, 0x01),
-        _ => throw new InvalidDataException("This headset uses read-only feature reports")
+        _ => StatusRequest(profile)
     };
 
     internal static Reading Read(ExpansionWire wire, Profile profile, BatteryReplay.Trace trace)
     {
-        if (profile.Family == "JblQuantum800") return ReadJbl(wire, profile, trace);
+        if (profile.IsJbl) return ReadJbl(wire, profile, trace);
+        if (profile.UsesStatusExchange) return ReadStatus(wire, profile, trace);
 
         byte[] request = Request(profile);
         if (profile.Family == "AudezeMaxwell") return ReadMaxwell(wire, profile, request, trace);
@@ -129,7 +155,7 @@ internal static partial class HeadsetReceiverPower
             trace?.Add(RequestStage, true, raw: [id], keep: true);
             byte[] reply = wire.Link.GetFeature(id, wire.Feature);
             wire.CheckTime();
-            if (reply?.Length != 64 || reply[0] != id) return null;
+            if (reply == null || reply.Length != wire.Feature || reply.Length < 2 || reply[0] != id) return null;
             trace?.Add(ResponseStage, true, raw: reply[..2], keep: true);
             return reply[1];
         }
@@ -194,7 +220,7 @@ internal static partial class HeadsetReceiverPower
                     return WithModel(profile, sample[15]);
                 break;
         }
-        return null;
+        return profile.UsesStatusExchange ? DecodeStatus(profile, sample) : null;
     }
 
     internal static Reading WithModel(Profile profile, int level, bool? charging = null) =>

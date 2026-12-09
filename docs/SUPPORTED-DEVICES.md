@@ -11,6 +11,61 @@
 
 下表混合历史实测、静态协议与待核验条目，逐行备注才是证据范围，不能统称实测支持。VID/PID 与协议的全量清单（含还没支持的）在 [device-db](device-db/README.md)，四份文件：给人看的 md、给程序吃的 json/csv、以及能直接并库的 `devices-merged.json`。
 
+## 三十款鼠标键盘与耳机
+
+本批覆盖 30 个型号和 32 个 USB 产品编号。只读查询由正常设备扫描触发，每次限定到同一物理实例和唯一匹配的 HID 集合，安全模式跳过厂商查询。未获得有效应答的接收器不会单独显示为外设。当前状态为离线验证，MouseDock 实机验证待完成。
+
+### 十款鼠标
+
+| 型号 | 2.4G VID:PID | USB 有线 VID:PID | 读取范围 |
+| --- | --- | --- | --- |
+| Kysona M600 | `3554:F57C` | `3554:F57D` | 电量 |
+| Dark Project Nexus | `3554:F53E` | — | 电量 |
+| ARDOR GAMING Alpha | `3554:F539` | — | 电量 |
+| AJAZZ AJ199 4K | `3554:F567` | — | 电量 |
+| Lofree Hypace | `3554:FB16` | `3554:FB14` | 电量，2.4G 充电状态 |
+| Kreo Anzu | `3554:FB5C` | — | 电量 |
+| HATOR Quasar 3 PRO | `379A:3328` | — | 电量 |
+| HATOR Quasar 3 Ultra | `379A:0CEC` | — | 电量 |
+| HATOR Quasar 3 Ultima | `379A:3319` | — | 电量 |
+| DAREU A950 PRO | `260D:1115` | — | 电量 |
+
+鼠标走 CompX 的 `FF02:0002`、双向 17 字节 Report `08`，校验和为 `0x55`。2.4G 要求电量查询前后均有在线应答。Lofree Hypace 的充电位限定在已公开取证的 2.4G 通道。有线及其他鼠标的充电状态保留未知。这批鼠标的 DPI 设置待对应协议确认。见[上游 CompX 设备表](https://github.com/ferloom/Wireless-Device-Battery-Monitor/blob/7f78da506cb7bb12904d1a8e988191854e781ede/src/drivers/compx.rs)、[Lofree Hypace 实机反馈](https://github.com/ferloom/Wireless-Device-Battery-Monitor/issues/1169)与 [DAREU A950 PRO 报文](https://github.com/ferloom/Wireless-Device-Battery-Monitor/issues/1027)。
+
+### 十款键盘
+
+| 型号 | 2.4G VID:PID |
+| --- | --- |
+| Meletrix Zoom64 | `6D66:8572` |
+| Lucky65 V2 | `342D:E407` |
+| SKN Qinglong | `362D:D028` |
+| W-SOFLE | `55D4:0664` |
+| Vortex NS75 | `FFFE:0047` |
+| REKT Hiro 60 | `373B:1193` |
+| IO Custom 68 | `342D:EA80` |
+| ATK A87 Pro | `373B:111F` |
+| ATK A98 Pro | `373B:1151` |
+| ATK YOGO 75 PRO | `373B:11FF` |
+
+键盘走 Sonix 的 `FF60:0061` 33 字节无编号 HID 报告。接受两次有效、非零的 `20 01` 电量回复，充电状态保留未知。设备编号与协议来自公开设备表，其中这些型号的硬件读数仍待核验。见[上游 Sonix 设备表](https://github.com/ferloom/Wireless-Device-Battery-Monitor/blob/7f78da506cb7bb12904d1a8e988191854e781ede/src/drivers/sonix.rs)。
+
+### 十款耳机
+
+| 型号 | 2.4G VID:PID | 读取范围与证据 |
+| --- | --- | --- |
+| JBL Quantum 350 Wireless | `0ECB:206B` | 电量，MI_03 的 `0001:0000` |
+| JBL Quantum 360 Wireless | `0ECB:2115` | 电量，MI_05 的 `0001:0000` |
+| JBL Quantum 610 Wireless | `0ECB:205C` | 电量，MI_05 |
+| JBL Quantum 810 Wireless | `0ECB:2069` | 电量，MI_05 有公开实机对照 |
+| Fractal Scape | `36BC:0001` | 电量，`FF00:0001` 上的 `02 F1 21`。[Adjust Pro 协议记录](https://github.com/charlietran/scapectl) |
+| Logitech G321 LIGHTSPEED | `046D:0B39` | 电量，`MI_03/COL_02`、`FF00:0212`，Feature `24` 发出查询，Input `27` 返回状态。[G321 Studio](https://github.com/gleyssonsc/g321-studio) |
+| Logitech G325 LIGHTSPEED | `046D:0B21` | 电量和充电状态，`MI_03`、`FFA0:0001`，校验 `50 23` 电量应答。[G HUB 对照样本](https://github.com/Sapd/HeadsetControl/issues/581) |
+| AULA A7 Pro | `38A6:0001` | 电量，`MI_00`、`FF90:0001`，仅产品串 `AULA-A7Pro`，排除复用编号的 A700。只在确认使用电池时标注未充电。[上游报告](https://github.com/ferloom/Wireless-Device-Battery-Monitor/blob/7f78da506cb7bb12904d1a8e988191854e781ede/src/drivers/headsets_55.rs) |
+| Razer Nari | `1532:051C` | 设备上报的电量档位与充电状态，`MI_05`、`FF00:0001`，64 字节 Feature `FF`。[Synapse 抓包](https://github.com/Modzeleczek/RazerNariBatteryLevel) |
+| Razer Barracuda X (2021) | `1532:0536` | 同族的电量档位和状态读取，`FF00:0001`，64 字节 Feature `FF`，该型号待实机验证。[上游型号及报文](https://github.com/ferloom/Wireless-Device-Battery-Monitor/blob/7f78da506cb7bb12904d1a8e988191854e781ede/src/drivers/razer_nari.rs) |
+
+四款 JBL 先后读取 Feature `68 → 49 → 68`，两次连接状态均在线才接收电量。两款 Razer 仅接受新状态；充电帧不提供可确认的档位百分比，界面可显示充电状态并保持电量未知。耳机诊断回放保留命令和电量所需内容，G321 等应答中的配对地址和固件版本不写入回放。见 [JBL HIDV1 设备表](https://github.com/ferloom/Wireless-Device-Battery-Monitor/blob/7f78da506cb7bb12904d1a8e988191854e781ede/src/drivers/jbl_hidv1.rs)。
+
 ## 1.3.1 新增十款鼠标和十款键盘
 
 这 20 款接入只读电量查询。每轮只打开同一物理 USB 实例内唯一匹配的 HID 集合，安全模式跳过查询。无线鼠标在电量查询前后都要通过链路检查。无线键盘须返回两次有效电量。没有有效回复时，接收器单独出现不会新增外设卡片。对有多型号复用证据的接收器，不用 VID/PID 单独推定鼠标型号。

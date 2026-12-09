@@ -129,6 +129,7 @@ internal static partial class BatteryReplay
                         ScyroxLegacyProtocol.Reader or VendorProtocol.A7UltraRoute or VendorProtocol.MonsGeekRoute or
                         LogitechAstroA50Protocol.Gen5Reader or LogitechAstroA50Protocol.XReader => true,
                     _ => (AdditionalPeripheralPower.IsReader(query.Protocol) ||
+                        HeadsetReceiverPower.FindReader(query.Protocol) != null ||
                         query.Protocol?.StartsWith("ExtraHeadset:", StringComparison.Ordinal) == true &&
                         HeadsetExpansionHyperX.IsFamily(query.Protocol["ExtraHeadset:".Length..])) &&
                         Replay(query, includedCollections).Charging == false

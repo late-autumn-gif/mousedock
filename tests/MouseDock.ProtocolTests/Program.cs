@@ -35,7 +35,7 @@ if (args.Contains("--verify-arbiter-akitsu"))
     Console.WriteLine($"PASS {ArbiterAkitsuRegression.Run()} Akitsu checks; no hardware I/O.");
     return;
 }
-if (args.Contains("--verify-five-headset-receivers"))
+if (args.Contains("--verify-five-headset-receivers") || args.Contains("--verify-headset-power"))
 {
     Console.WriteLine($"PASS {HeadsetReceiverPowerRegression.Run()} headset receiver checks; no hardware I/O.");
     return;

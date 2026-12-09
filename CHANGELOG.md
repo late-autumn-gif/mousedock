@@ -1,5 +1,11 @@
 # MouseDock 更新日志
 
+## 未发布
+
+### 设备兼容性
+
+- 新增十款鼠标、十款键盘和十款耳机的只读电量适配。Lofree Hypace 的 2.4G、Logitech G325 和指定 Razer 耳机通道支持已确认的充电状态。离线验证与实机待验范围见[型号与连接方式](docs/SUPPORTED-DEVICES.md#三十款鼠标键盘与耳机)。
+
 ## MouseDock 1.3.1（2026-12-09，Windows x64）
 
 ### 设备兼容性
