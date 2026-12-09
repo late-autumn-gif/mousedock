@@ -141,8 +141,13 @@ internal static class MouseExpansionChecks
             "SPEEDNOVA cannot send Report 3 to the ordinary Omni route");
         foreach (ushort pid in new ushort[] { 0x1A1A, 0x1A2F, 0x1A30, 0x1A31, 0x1A32, 0x1A33 })
         {
-            Check(ExtraDeviceRoutes.Primary(0x391D, pid, "") is { Family: "vgn-master" } &&
-                DeviceRoutes.IsKnown(0x391D, pid, ""), "VGN Dragonfly identity reaches the existing battery reader");
+            var route = ExtraDeviceRoutes.Primary(0x391D, pid, "");
+            Check(DeviceRoutes.IsKnown(0x391D, pid, "") &&
+                (pid == 0x1A33 ? route is { Family: "vgn-master" } :
+                    route?.Reader == "ExtraMouse:" + AdditionalPeripheralPower.Compx &&
+                    route.MouseIdentityName == AdditionalPeripheralPower.Find(0x391D, pid)?.Model &&
+                    AdditionalPeripheralPower.Find(0x391D, pid)?.Exchanges == 4),
+                "VGN Dragonfly keeps its four-exchange battery gate and verifies dedicated model names");
             Check(!VendorProtocol.ExtraMouseCandidate(0x391E, pid, ""), "VGN Dragonfly matching is scoped to the vendor");
         }
         foreach (ushort pid in new ushort[] { 0x1B20, 0x1B21 })

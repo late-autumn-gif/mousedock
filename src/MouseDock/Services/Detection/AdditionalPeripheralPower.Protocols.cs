@@ -30,7 +30,7 @@ internal static partial class AdditionalPeripheralPower
             EposWired => Packet(length, 1, 0xEB, 0xFE, 1, 0, 4, 0, 1, 0, 4, 0, 0xA5, 0, 0x12, 0, 3, 0),
             HecateWired => Packet(length, 0xE0, 0x35, 0xBB, 1),
             BragiHeadset => Packet(length, 2, argument == 0x36 ? (byte)8 : (byte)9, 2, argument),
-            _ => throw new ArgumentOutOfRangeException(nameof(profile))
+            _ => SupplementalRequest(profile, argument)
         };
     }
 
@@ -54,6 +54,8 @@ internal static partial class AdditionalPeripheralPower
                     packet[7] <= 1 && Same((byte)((packet[6] >> 6) + 4 * packet[7]))),
             RazerMediaTek => Same(0x21) || profile.Variant == 0 && Same(0x2A),
             BragiHeadset => Same(0x36) || Same(0x12) || Same(0x0F) || Same(0x10),
+            RazerBoard => Same(0x80) || Same(0x84),
+            SxsPad => Same(sequence) || Same((byte)(sequence + 1)),
             _ => Same()
         };
     }
@@ -106,6 +108,19 @@ internal static partial class AdditionalPeripheralPower
             case BragiHeadset:
                 reading = ReadBragi(profile, Poll);
                 break;
+            case RazerBoard:
+                var first = Battery(0x80);
+                var charge = first != null ? Poll(0x84, r => ReadRazerKeyboard(profile, 0x84, r, out byte value) && value <= 1) : null;
+                reading = charge != null && Battery(0x80) is { } measured &&
+                    ReadRazerKeyboard(profile, 0x84, charge, out byte power)
+                    ? Value(measured.Level, power == 1) with { IsBatteryEstimated = true } : null;
+                break;
+            case SxsPad:
+                reading = Battery(sequence) != null ? Battery((byte)(sequence + 1)) : null;
+                break;
+            case AlienwareBoard or AjazzBoard:
+                reading = Battery();
+                break;
             default:
                 reading = Battery() != null ? Battery() : null;
                 break;
@@ -113,7 +128,7 @@ internal static partial class AdditionalPeripheralPower
         return reading is { Level: >= 0 } ? reading with
         {
             Model = profile.Model,
-            MouseTypeConfirmed = profile.Family == Kc2
+            MouseTypeConfirmed = profile.Kind == MouseDock.Models.DeviceKind.Mouse
         } : Reading.Failed("No valid live peripheral battery response");
     }
 
@@ -171,7 +186,7 @@ internal static partial class AdditionalPeripheralPower
             case RazerMediaTek:
                 return TryMediaTek(p, raw, request[10], out byte value) ? Value(value) : null;
             default:
-                return null;
+                return DecodeSupplemental(p, request, raw);
         }
     }
 
@@ -278,7 +293,8 @@ internal static partial class AdditionalPeripheralPower
             BragiHeadset or HecateWired => Packet(raw.Length, raw[..8]),
             Semico or G533 => Packet(raw.Length, raw[..7]),
             EposWired => Packet(raw.Length, raw[..19]),
-            _ => Packet(raw.Length, raw[..4])
+            Aula55 or Xiberia55 => Packet(raw.Length, raw[..4]),
+            _ => RedactSupplemental(p, raw)
         };
         if (p.Family == RazerMediaTek)
             sample[62] = Xor(sample.AsSpan(p.Variant == 0 ? 1 : 0, p.Variant == 0 ? 61 : 62));

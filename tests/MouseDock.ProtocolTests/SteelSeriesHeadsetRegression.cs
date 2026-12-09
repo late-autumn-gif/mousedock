@@ -47,9 +47,9 @@ internal static class SteelSeriesHeadsetRegression
                 "A short status cannot supply a percentage.");
         }
 
-        foreach (ushort pid in new ushort[] { 0x2212, 0x226D, 0x2232, 0x2253, 0x12E0, 0x2317 })
+        foreach (ushort pid in new ushort[] { 0x2212, 0x2244, 0x229E, 0x12E0, 0x12E5, 0x2318 })
             Check(ExtraDeviceRoutes.Find(0x1038, pid, "")?.Family != HeadsetExpansionSteelSeries.Family,
-                "Unlisted variants, Nova 5, and other base stations stay outside this route.");
+                "Unlisted variants and different base-station layouts stay outside this route.");
         Check(HeadsetExpansionSteelSeries.Find(0x04D9, 0x220E) == null, "The SteelSeries vendor ID is required.");
         Check(Parse(0x220E, [0xB0, 1, 4, 3]) is { Level: -1, Status: State.Sleep } &&
             Parse(0x220E, [0xB0, 0, 0, 0]) is { Level: -1, Status: State.Sleep }, "7+ rejects stored or uninitialised battery values.");

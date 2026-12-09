@@ -19,17 +19,19 @@ internal static partial class BatteryReplay
                     item.Channel.Input, item.Channel.Output, item.Channel.Feature)).Take(2).ToArray();
         if (candidates.Length != 1) return Missing("collection-mismatch");
         var (channel, model) = candidates[0];
+        model = model.BindReportLength(channel.Output);
         var layout = System.Text.RegularExpressions.Regex.Match(channel.ReportIds ?? "",
             @"^IN\[([0-9A-F,]*)\] OUT\[([0-9A-F,]*)\] FEATURE\[([0-9A-F,]*)\]$");
         bool HasId(int group, byte id) => layout.Groups[group].Value.Split(',').Contains($"{id:X2}");
-        if (!layout.Success || !HasId(1, model.InputReport) || !HasId(2, model.Report) ||
+        if (!layout.Success || !model.FeatureOnly && !HasId(1, model.InputReport) ||
+            !model.FeatureQuery && !HasId(2, model.Report) || model.FeatureQuery && !HasId(3, model.FeatureId) ||
             model.Family == Compx && channel.ReportIds != "IN[08] OUT[08] FEATURE[]" ||
             query.Interface.HasValue && query.Interface != channel.Interface) return Missing("collection-mismatch");
         if (query.Model != model.Model) return Missing("model-mismatch");
 
         var samples = (query.Samples ?? []).Where(s => s?.Stage is RequestStage or ResponseStage).ToArray();
         if (samples.Length != 2 * model.Exchanges) return Missing("invalid-captured-frame");
-        byte sequence = model.Family == Evision ? samples[0].Sequence : (byte)1;
+        byte sequence = model.UsesSequence ? samples[0].Sequence : (byte)1;
         if (sequence == 0 || sequence == 255) return Missing("invalid-captured-frame");
         int index = 0;
         DateTimeOffset? previous = null;
@@ -39,7 +41,7 @@ internal static partial class BatteryReplay
             var tx = samples[index++];
             var rx = samples[index++];
             if (tx.Stage != RequestStage || rx.Stage != ResponseStage || !tx.Ok || !rx.Ok ||
-                model.Family == Evision && (tx.Sequence != sequence || rx.Sequence != sequence) ||
+                model.UsesSequence && (tx.Sequence != sequence || rx.Sequence != sequence) ||
                 tx.Length != model.Output || rx.Length != model.Input || tx.Hex != Convert.ToHexString(request) ||
                 rx.Hex?.Length != 2 * model.Input || tx.At is not { } sent || rx.At is not { } received ||
                 received < sent || sent < previous || received - sent > TimeSpan.FromMilliseconds(model.WaitMs + 50))

@@ -1,5 +1,11 @@
 # 测试
 
+## 第四批六十款鼠标键盘与耳机（2026-12-09）
+
+- `dotnet build MouseDock.sln -c Release -v quiet` 通过，0 警告、0 错误。两个测试项目均编译通过，协议测试项目保留 12 条既有警告。
+- 隐藏桌面通过 44,131 条完整离线协议及集成断言，其中 `--verify-peripheral-followup` 通过 864 条，反馈报告和隐私通过 43 条。覆盖 URX 76% 报文、VGN 双次电量确认、同型号双实例、JBL 错误应答、Airoha 分片和旧快照、Razer 充电回复、赛睿耳机掉线和估算回放。
+- 隐藏桌面完成电量 29/29、DPI 10/10 和耳机音频切换 1/1。Windows PnP 在 83 个目标 USB 编号中未发现连接项，待实机验证。见[逐款型号、通道与证据](docs/SUPPORTED-DEVICES.md#第四批六十款鼠标键盘与耳机)。
+
 ## 六十款鼠标键盘与耳机（2026-12-09）
 
 - `dotnet build MouseDock.sln -c Release -v quiet` 通过，0 警告、0 错误。两个测试项目均编译通过。协议测试项目保留 12 条既有警告。

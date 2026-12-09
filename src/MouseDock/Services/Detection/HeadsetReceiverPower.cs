@@ -16,6 +16,8 @@ internal static partial class HeadsetReceiverPower
         RadioProtocol Radio = RadioProtocol.None)
     {
         internal string Reader => "ExtraHeadset:" + Family;
+        internal bool IsJblV3 => Vid == 0x0ECB && FeatureId == 0x88;
+        internal bool IsRaceExpansion => Family is "SkullcandyPlyr" or "SkullcandyCrusherPlyr720" or "EndorfyViro" or "AkgN9Hybrid";
         internal bool IsJbl => Vid == 0x0ECB && FeatureId == JblBattery;
         internal bool IsStrixGo => Family is "RogStrixGo24" or "RogStrixGo24ElectroPunk";
         internal bool IsRazerStatus => Family is Nari or Barracuda2021 or NariEssential;
@@ -23,9 +25,11 @@ internal static partial class HeadsetReceiverPower
         internal bool MatchesProduct(string product) => Product == null || Name(product) == Name(Product);
 
         internal bool Matches(string label, string product, ushort page, ushort usage, int input, int output, int feature) =>
-            (!Page.HasValue || (page, usage) == (Page.Value, Usage) ||
+            (!Page.HasValue || (page, usage) == (Page.Value, Usage) || IsJblV3 && page == Page.Value ||
                 Radio == RadioProtocol.AstroGen3 && (page, usage) == ((ushort)0xFF31, Usage)) &&
-            (!IsJbl || feature is >= 2 and <= 65) && MatchesProduct(product) &&
+            (!IsJbl || feature is >= 2 and <= 65) &&
+            (!IsJblV3 || input is >= 16 and <= 65 && feature is >= 11 and <= 65) &&
+            MatchesProduct(product) &&
             (!Input.HasValue || Input == input) && (!Output.HasValue || Output == output) &&
             (!Feature.HasValue || Feature == feature) &&
             (Interface == null || label == Interface || label?.StartsWith(Interface + "/COL_", StringComparison.Ordinal) == true);
@@ -105,8 +109,10 @@ internal static partial class HeadsetReceiverPower
     internal const byte JblLink = 0x68;
     internal const byte JblBattery = 0x49;
 
-    internal static Profile Find(ushort vid, ushort pid) => Array.Find(Profiles, p => (p.Vid, p.Pid) == (vid, pid));
-    internal static Profile FindReader(string reader) => Array.Find(Profiles, p => p.Reader == reader);
+    internal static Profile Find(ushort vid, ushort pid) => Array.Find(Profiles, p => (p.Vid, p.Pid) == (vid, pid)) ??
+        Array.Find(ReceiverAdditions, p => (p.Vid, p.Pid) == (vid, pid));
+    internal static Profile FindReader(string reader) => Array.Find(Profiles, p => p.Reader == reader) ??
+        Array.Find(ReceiverAdditions, p => p.Reader == reader);
 
     private static bool Matches(Profile profile, HidDiscovery.VendorCollectionInfo channel)
     {
@@ -151,7 +157,7 @@ internal static partial class HeadsetReceiverPower
     internal static byte[] Request(Profile profile) => profile.Family switch
     {
         "AlienwareAw920H" => Packet(62, 0x06, 0xC0, 0x0A),
-        "AudezeMaxwell" or "AudezeMaxwellXbox" or "AudezeMaxwell2" or "AudezeMaxwell2Xbox" => Packet(62, 0x06, 0x07, 0x80, 0x05, 0x5A, 0x03, 0x00, 0xD6, 0x0C, 0x00),
+        _ when profile.IsRaceExpansion || profile.Family.StartsWith("AudezeMaxwell", StringComparison.Ordinal) => Packet(62, 0x06, 0x07, 0x80, 0x05, 0x5A, 0x03, 0x00, 0xD6, 0x0C, 0x00),
         "FifineHt6" => Packet(64, 0x55, 0x65, 0x01, 0x00),
         "LenovoVoip" => Packet(61, 0x24, 0x01),
         _ when profile.IsStrixGo => Packet(64, 0xFF, 8, 0, 0xFD, 4, 0x12, 0xF1, 3, 0x52, 1),
@@ -162,6 +168,8 @@ internal static partial class HeadsetReceiverPower
     {
         if (profile.Radio != RadioProtocol.None) return ReadRadio(wire, profile, trace);
         if (profile.IsJbl) return ReadJbl(wire, profile, trace);
+        if (profile.IsJblV3) return ReadJblV3(wire, profile, trace);
+        if (profile.IsRaceExpansion) return ReadRaceExpansion(wire, profile, trace);
         if (profile.UsesStatusExchange) return ReadStatus(wire, profile, trace);
         if (profile.IsStrixGo) return ReadStrixGo(wire, profile, trace);
 
@@ -229,6 +237,8 @@ internal static partial class HeadsetReceiverPower
 
     internal static Reading Decode(Profile profile, ReadOnlySpan<byte> sample)
     {
+        if (profile.IsJblV3) return DecodeJblV3(profile, sample);
+        if (profile.IsRaceExpansion) return DecodeRaceExpansion(profile, sample);
         switch (profile.Family)
         {
             case "AlienwareAw920H":

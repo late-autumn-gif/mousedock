@@ -13,9 +13,11 @@ internal static class HeadsetExpansionSteelSeries
     internal const string Family = "SteelSeriesArctisStatus";
     private const ushort Vendor = 0x1038;
     private const byte StatusCommand = 0xB0;
+    internal const string RequestStage = "arctis-status-request";
+    internal const string ResponseStage = "arctis-status-response";
 
     internal enum Layout { Arctis7Plus, Nova3P, Nova7Steps, Nova7Percent, Omni, GameBuds }
-    internal readonly record struct Profile(string Model, Layout BatteryLayout)
+    internal readonly record struct Profile(string Model, Layout BatteryLayout, bool NewModel = false)
     {
         internal byte ReportId => BatteryLayout == Layout.Omni ? (byte)1 : (byte)0;
     }
@@ -28,11 +30,24 @@ internal static class HeadsetExpansionSteelSeries
         0x22A1 => new("SteelSeries Arctis Nova 7", Layout.Nova7Percent),
         0x2290 => new("SteelSeries Arctis Nova Pro Omni", Layout.Omni),
         0x230A => new("SteelSeries Arctis GameBuds", Layout.GameBuds),
+        0x227E => new("SteelSeries Arctis Nova 7 Gen 2", Layout.Nova7Percent, true),
+        0x2206 or 0x22A4 => new("SteelSeries Arctis Nova 7X", Layout.Nova7Steps, true),
+        0x2258 or 0x22A5 => new("SteelSeries Arctis Nova 7X", Layout.Nova7Percent, true),
+        0x220A => new("SteelSeries Arctis Nova 7P", Layout.Nova7Steps, true),
+        0x22A7 => new("SteelSeries Arctis Nova 7P", Layout.Nova7Percent, true),
+        0x223A => new("SteelSeries Arctis Nova 7 Diablo IV", Layout.Nova7Steps, true),
+        0x22A9 => new("SteelSeries Arctis Nova 7 Diablo IV", Layout.Nova7Percent, true),
+        0x227A => new("SteelSeries Arctis Nova 7 World of Warcraft", Layout.Nova7Steps, true),
+        0x2232 => new("SteelSeries Arctis Nova 5", Layout.Nova3P, true),
+        0x2253 => new("SteelSeries Arctis Nova 5X", Layout.Nova3P, true),
+        0x226D => new("SteelSeries Arctis Nova 3X Wireless", Layout.Nova3P, true),
+        0x2317 => new("SteelSeries Arctis GameBuds X", Layout.GameBuds, true),
         _ => null
     } : null;
 
-    internal static ExtraDeviceRoutes.Route FindRoute(ushort vid, ushort pid) => Find(vid, pid).HasValue
-        ? new(DeviceKind.Headset, Family, "2.4G") { Query = ReadNative } : null;
+    internal static ExtraDeviceRoutes.Route FindRoute(ushort vid, ushort pid) => Find(vid, pid) is { } profile
+        ? new(DeviceKind.Headset, Family, "2.4G")
+        { Query = ReadNative, LiveSampleName = profile.NewModel ? profile.Model : null } : null;
 
     internal static bool Matches(HidDiscovery.VendorCollectionInfo channel, Profile profile) =>
         Find(channel.Vid, channel.Pid) == profile && Mi(channel, 3) &&
@@ -53,14 +68,26 @@ internal static class HeadsetExpansionSteelSeries
         packet?.Length == length && length is 64 or 65 && packet[0] == reportId &&
         packet[1] == StatusCommand && !packet.AsSpan(2).ContainsAnyExcept((byte)0);
 
-    internal static Reading Read(ExpansionWire wire, Profile profile)
+    internal static Reading Read(ExpansionWire wire, Profile profile, BatteryReplay.Trace trace = null)
     {
         Reading result = null;
-        wire.Exchange(Packet(wire.Output, profile.ReportId, StatusCommand), reply =>
+        var request = Packet(wire.Output, profile.ReportId, StatusCommand);
+        wire.Drain();
+        wire.Send(request);
+        trace?.Add(RequestStage, true, raw: request, keep: true);
+        var raw = wire.Wait(reply =>
         {
+            if (reply.AsSpan().SequenceEqual(request)) return false;
             result = Decode(profile, reply, wire.Input);
             return result != null;
         }, budget: 900);
+        byte[] sample = profile.BatteryLayout switch
+        {
+            Layout.Omni => PassiveBatteryNotifications.Mask(raw, 0, 1, 6, 14, 15),
+            Layout.GameBuds => PassiveBatteryNotifications.Mask(raw, 0, 3, 4, 5, 6),
+            _ => ExpansionFacts.Packet(raw.Length, raw[..5])
+        };
+        trace?.Add(ResponseStage, true, raw: sample, keep: true);
         return result;
     }
 
@@ -82,6 +109,7 @@ internal static class HeadsetExpansionSteelSeries
         int value = reply[nova3P ? 3 : 2];
         bool discrete = sevenPlus || profile.BatteryLayout == Layout.Nova7Steps;
         if (charge > 3 || value > (discrete ? 4 : 100)) return null;
+        if (profile.NewModel && !nova3P && charge == 0) return Offline();
         // With no link or charge signal, an all-zero 7+ status carries no battery evidence.
         if (sevenPlus && link == 0 && charge == 0 && value == 0) return Offline();
         // The two documented Nova 7 implementations disagree on charge code 2.
@@ -130,7 +158,8 @@ internal static class HeadsetExpansionSteelSeries
                 var rules = new ExpansionHidRules(Family, c => Matches(c, profile), (c, m) => Validate(c, m, profile),
                     OutputAllowed: packet => AllowsOutput(packet, profile.ReportId, channel.Output));
                 using var link = new VendorProtocol.ExpansionHidLink(rules, channel, trace);
-                return Read(link.Wire(1500), profile);
+                return Read(new ExpansionWire(link, channel.Input - (profile.ReportId == 0 ? 1 : 0),
+                    channel.Output, budget: 1500), profile, trace);
             }
             catch (Exception ex) { return Reading.Failed("Arctis：" + ex.Message); }
         }, 1800);

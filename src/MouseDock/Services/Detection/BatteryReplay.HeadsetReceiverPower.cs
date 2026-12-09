@@ -75,10 +75,11 @@ internal static partial class BatteryReplay
         if (query.Model != profile.Model) return Missing("model-mismatch");
 
         var channels = collections.Where(c => !c.Excluded && c.Receiver == query.Receiver &&
-            (c.Vid, c.Pid) == (profile.Vid, profile.Pid) &&
-            profile.Matches(c.InterfaceLabel, c.Product, c.Page, c.Usage, c.Input, c.Output, c.Feature)).Take(2).ToArray();
+            Find(c.Vid, c.Pid) is { } actual && actual.Reader == profile.Reader &&
+            actual.Matches(c.InterfaceLabel, c.Product, c.Page, c.Usage, c.Input, c.Output, c.Feature)).Take(2).ToArray();
         if (channels.Length != 1 || (query.Interface.HasValue && query.Interface != channels[0].Interface))
             return Missing("collection-mismatch");
+        profile = Find(channels[0].Vid, channels[0].Pid);
 
         var layout = Regex.Match(channels[0].ReportIds ?? "", @"^IN\[([0-9A-F,]*)\] OUT\[([0-9A-F,]*)\] FEATURE\[([0-9A-F,]*)\]$");
         if (!layout.Success) return Missing("collection-mismatch");
@@ -119,7 +120,7 @@ internal static partial class BatteryReplay
                 ? Exchange([JblLink]) is [JblLink, 1] &&
                     Exchange([JblBattery]) is [JblBattery, <= 100] battery &&
                     Exchange([JblLink]) is [JblLink, 1] ? WithModel(profile, battery[1]) : null
-                : Decode(profile, Exchange(Request(profile)));
+                : Decode(profile, Exchange(profile.IsJblV3 ? JblV3Request(channels[0].Feature) : Request(profile)));
 
             return index == samples.Length && reading != null &&
                 (reading.Level >= 0 && !reading.IsBatteryEstimated ? reading.Level : (int?)null) == query.ObservedPercent &&

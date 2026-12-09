@@ -11,6 +11,91 @@
 
 下表混合历史实测、静态协议与待核验条目，逐行备注才是证据范围，不能统称实测支持。VID/PID 与协议的全量清单（含还没支持的）在 [device-db](device-db/README.md)，四份文件：给人看的 md、给程序吃的 json/csv、以及能直接并库的 `devices-merged.json`。
 
+## 第四批六十款鼠标键盘与耳机
+
+本批扩充鼠标、键盘、耳机各 20 款的只读电量通道。六款 VGN 鼠标强化了原有通道的具体型号识别，部分键盘补充了有线读取。设备按物理实例选接口，接收器须有有效应答。下表通过 MouseDock 离线检查，待目标 Windows 硬件复测。
+
+### 鼠标
+
+| 型号 | 本轮通道和 VID:PID | 适配范围 |
+| --- | --- | --- |
+| VGN Dragonfly F2 MasterGT | 2.4G `391D:102D` | 强化具体型号识别，保留两次电量确认 |
+| VGN Dragonfly 3 MasterGT | 2.4G `391D:1A1A` | 强化具体型号识别，保留两次电量确认 |
+| VGN Dragonfly Y2 V2 MasterGT | 2.4G `391D:1A2F` | 强化具体型号识别，保留两次电量确认 |
+| VGN Dragonfly F2 Turbo | 2.4G `391D:1A30` | 强化具体型号识别，保留两次电量确认 |
+| VGN Dragonfly F2 Turbo+ | 2.4G `391D:1A31` | 强化具体型号识别，保留两次电量确认 |
+| VGN Dragonfly F1 V2 SE+ | 2.4G `391D:1A32` | 强化具体型号识别，保留两次电量确认 |
+| Pulsar TenZ Signature Edition (XS-1) | 2.4G `3710:5406`、USB `3710:3415` | 具体型号和无线在线验证 |
+| Hitscan Hyperlight X | USB `3770:0136` | Feature 电量，拒绝休眠和回显 |
+| Hitscan Hyperlight N | USB `3770:0194` | Feature 电量，拒绝休眠和回显 |
+| Royal Kludge MG6 Pro | 2.4G `2E3C:00A6`、2.4G `2E3C:00E6`、USB `2E3C:00A5`、USB `2E3C:00E5` | 按在线标志读取电量 |
+| CHERRY XTRFY M50 Wireless | 2.4G `046A:01D3` | A0/A1 状态报文电量 |
+| Cooler Master MM712 | USB `2516:0169` | 电量和充电 |
+| Cooler Master MM731 | USB `2516:0167` | 电量和充电 |
+| Glorious Model O Wireless | 2.4G `258A:2022`、USB `258A:2011` | Feature 电量，充电状态待取证 |
+| Glorious Model D Wireless | 2.4G `258A:2023`、USB `258A:2012` | Feature 电量，充电状态待取证 |
+| Glorious Model O- Wireless | 2.4G `258A:2024`、USB `258A:2013` | Feature 电量，充电状态待取证 |
+| Glorious Model D- Wireless | 2.4G `258A:2025`、USB `258A:2014` | Feature 电量，充电状态待取证 |
+| Glorious Model O PRO Wireless | 2.4G `258A:2027` | Feature 电量，充电状态待取证 |
+| Glorious Model O 2 Wireless | 2.4G `258A:2033` | Feature 电量，充电状态待取证 |
+| Glorious Model D 2 PRO | 2.4G `258A:2034`、2.4G `258A:2036`、USB `258A:201A` | Feature 电量，充电状态待取证 |
+
+### 键盘
+
+| 型号 | 本轮通道和 VID:PID | 适配范围 |
+| --- | --- | --- |
+| URX Core75 | 2.4G `36B0:3002` | 匹配完整产品名，读取 VIA 电量 |
+| Alienware Pro Wireless Gaming Keyboard | 2.4G `413C:211D` | 电量和充电，校验 A1 回复 |
+| ROG Falchion | 2.4G `0B05:193C`、2.4G `0B05:193E` | 电量和充电 |
+| ROG Falchion RX Low Profile | 2.4G `0B05:1B04` | 电量和充电 |
+| ROG Azoth | USB `0B05:1A83` | 电量和充电 |
+| DAREU EK75 Pro | USB `260D:0046` | 有线电量与充电 |
+| AJAZZ AK980 PRO | USB `0C45:8039` | 有线电量，校验返回的设备身份和模式 |
+| SXS-W910 | 2.4G `B6A4:4101` | 宏键盘，电量和充电 |
+| Razer BlackWidow V3 Pro | USB `1532:025A` | 估算电量 ≈，读取充电 |
+| Razer DeathStalker V2 Pro | 2.4G `1532:0290`、USB `1532:0292` | 估算电量 ≈，读取充电 |
+| Razer DeathStalker V2 Pro TKL | 2.4G `1532:0296`、USB `1532:0298` | 估算电量 ≈，读取充电 |
+| Razer BlackWidow V3 Mini HyperSpeed | 2.4G `1532:0271`、USB `1532:0258` | 估算电量 ≈，读取充电 |
+| Razer BlackWidow V4 Mini HyperSpeed | 2.4G `1532:02BA`、USB `1532:02B9` | 估算电量 ≈，读取充电 |
+| Razer BlackWidow V4 Tenkeyless HyperSpeed | 2.4G `1532:02D5`、USB `1532:02D7` | 估算电量 ≈，读取充电 |
+| VGN S99 | USB `320F:5055` | 补充 USB 电量，按产品描述消歧 |
+| VGN V98 Pro | USB `320F:5055` | 补充 USB 电量，按产品描述消歧 |
+| VGN V98 Pro V2 | USB `320F:5055` | 补充 USB 电量，按产品描述消歧 |
+| VGN N75 Pro | USB `320F:5055` | 补充 USB 电量，按产品描述消歧 |
+| VGN VXE75 | USB `320F:5055` | 补充 USB 电量，按产品描述消歧 |
+| VXE V87 | USB `320F:5055` | 补充 USB 电量，按产品描述消歧 |
+
+### 耳机
+
+| 型号 | 本轮通道和 VID:PID | 适配范围 |
+| --- | --- | --- |
+| JBL Quantum 520 Wireless | 2.4G `0ECB:218D`、USB `0ECB:218E` | HIDV3 电量与充电 |
+| JBL Quantum 520X Wireless | 2.4G `0ECB:21A7`、USB `0ECB:21A9` | HIDV3 电量与充电 |
+| JBL Quantum 650 Wireless | 2.4G `0ECB:2125`、USB `0ECB:2126` | HIDV3 电量与充电 |
+| JBL Quantum 650X Wireless | 2.4G `0ECB:213B`、USB `0ECB:213D` | HIDV3 电量与充电 |
+| JBL Quantum 850 Wireless | 2.4G `0ECB:219A`、USB `0ECB:219B` | HIDV3 电量与充电 |
+| JBL Quantum 950 Wireless | 2.4G `0ECB:2127`、USB `0ECB:2128` | HIDV3 电量与充电 |
+| JBL Quantum 950X Wireless | 2.4G `0ECB:213E`、USB `0ECB:2140` | HIDV3 电量与充电 |
+| Skullcandy PLYR | 2.4G `34F0:3210` | Airoha RACE 电量，丢弃不变的控制通道快照 |
+| Skullcandy Crusher PLYR 720 | 2.4G `34F0:5310` | Airoha RACE 电量，丢弃不变的控制通道快照 |
+| ENDORFY Viro Wireless | 2.4G `3738:0072` | Airoha RACE 电量，丢弃不变的控制通道快照 |
+| AKG N9 Hybrid | 2.4G `0ECB:20D9` | Airoha RACE 电量，丢弃不变的控制通道快照 |
+| SteelSeries Arctis Nova 7 Gen 2 | 2.4G `1038:227E` | B0 状态查询与百分比 |
+| SteelSeries Arctis Nova 7X | 2.4G `1038:2206`、2.4G `1038:22A4`、2.4G `1038:2258`、2.4G `1038:22A5` | B0 状态查询，按接收器编号读百分比或估算档位 |
+| SteelSeries Arctis Nova 7P | 2.4G `1038:220A`、2.4G `1038:22A7` | B0 状态查询，按接收器编号读百分比或估算档位 |
+| SteelSeries Arctis Nova 7 Diablo IV | 2.4G `1038:223A`、2.4G `1038:22A9` | B0 状态查询，按接收器编号读百分比或估算档位 |
+| SteelSeries Arctis Nova 7 World of Warcraft | 2.4G `1038:227A` | B0 状态查询，按接收器编号读百分比或估算档位 |
+| SteelSeries Arctis Nova 5 | 2.4G `1038:2232` | B0 状态查询及充电 |
+| SteelSeries Arctis Nova 5X | 2.4G `1038:2253` | B0 状态查询及充电 |
+| SteelSeries Arctis Nova 3X Wireless | 2.4G `1038:226D` | B0 状态查询及充电 |
+| SteelSeries Arctis GameBuds X | 2.4G `1038:2317` | 读取在线耳塞最低电量 |
+
+### 协议证据与限制
+
+- 六款 VGN 鼠标保留两次电量查询，查询前后检查无线在线位。Cooler Master `2516:01B7` 与 Hitscan `3770:0300` 为共享接收器，本批接入可辨认具体型号的有线编号。[VGN 型号表](https://github.com/wushuai0802/myfinder-device-battery/blob/ffc9e429fb2fdf95e29ab294b6f51483a78da426/engine/providers/pulsar.py) · [Glorious 协议](https://github.com/HeyOkay/HaloBattery/blob/0a0fb7a2c324c8e8e3e044da44acb9f942bd4317/providers/glorious.py) · [Hitscan 报文](https://github.com/ferloom/Wireless-Device-Battery-Monitor/blob/7f78da506cb7bb12904d1a8e988191854e781ede/src/drivers/hitscan.rs)
+- URX Core75 按完整产品字符串消歧，拒绝把 EVO75 识别为 URX。Razer 的 0–255 电量比例转换为百分比后显示 `≈`。Alienware 的公开报文样本对应 37%。[URX 固件](https://github.com/URX-keyboard/qmk_firmware/blob/fd1af64ccd362bcc485758cb950755e5618951f4/keyboards/urx/core75/keymaps/default/keymap.c#L167-L169) · [OpenRazer 键盘驱动](https://github.com/openrazer/openrazer/blob/master/driver/razerkbd_driver.c) · [Alienware 抓包记录](https://github.com/HeyOkay/HaloBattery/issues/287)
+- JBL HIDV3 核对 Feature 请求、Input 应答和电量字段长度。Airoha RACE 按声明长度重组分片，旧快照不会当作当前电量。赛睿按接收器型号处理直接百分比、估算档位和耳塞状态。[JBL HIDV3](https://github.com/HeyOkay/HaloBattery/blob/0a0fb7a2c324c8e8e3e044da44acb9f942bd4317/providers/jbl_hidv3.py) · [Skullcandy 公开报文](https://github.com/HeyOkay/HaloBattery/issues/104) · [赛睿型号与布局](https://github.com/HeyOkay/HaloBattery/blob/0a0fb7a2c324c8e8e3e044da44acb9f942bd4317/providers/steelseries.py)
+
 ## 六十款鼠标键盘与耳机
 
 本批各接入 20 款鼠标、键盘和耳机的只读电量通道。BlackShark V3、HECATE G5 Max 和 EPOS H3PRO Hybrid 补充 USB 通道。设备列表使用具体型号，接收器须提供有效应答才确认外设。下表全部通过 MouseDock 离线测试，待目标型号的 Windows 实机验证。

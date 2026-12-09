@@ -120,6 +120,7 @@ internal static partial class BatteryReplay
                 query.Receiver == receiver && query.ObservedPercent.HasValue && (query.Protocol switch
                 {
                     "ExtraHeadset:AlienwareAw920H" or "ExtraHeadset:FifineHt6" or
+                        "ExtraHeadset:" + HeadsetExpansionSteelSeries.Family or
                         HyperXPulsefireSagaProProtocol.Reader or IoAuroraProtocol.ReceiverReader or IoAuroraProtocol.WiredReader or
                         ValkyrieMouseProtocol.Reader or ValkyrieGet10Protocol.ReplayReader or ArbiterAkitsuProtocol.Reader =>
                         Replay(query, includedCollections).Charging == false,
@@ -346,6 +347,8 @@ internal static partial class BatteryReplay
         if (query.Protocol == ValkyrieMouseProtocol.Reader) return ReplayValkyrieMouse(query, collections);
         if (query.Protocol == ArbiterAkitsuProtocol.Reader) return ReplayArbiterAkitsu(query, collections);
         if (AdditionalPeripheralPower.IsReader(query.Protocol)) return ReplayAdditionalPeripheralPower(query, collections);
+        if (query.Protocol == "ExtraHeadset:" + HeadsetExpansionSteelSeries.Family)
+            return ReplayArctisStatus(query, collections);
         if (query.Protocol == RapooVt3SeProtocol.Reader) return ReplayRapooVt3Se(query, collections);
         if (RapooMouseStatusProtocol.FindReader(query.Protocol) is { } rapoo) return ReplayRapooMouseStatus(query, collections, rapoo);
         if (query.Protocol == SonyInzoneH9IiProtocol.Reader) return ReplaySonyInzoneH9Ii(query, collections);

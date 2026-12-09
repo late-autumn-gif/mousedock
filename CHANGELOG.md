@@ -4,6 +4,7 @@
 
 ### 设备兼容性
 
+- 继续适配鼠标、键盘和耳机各二十款。补充 JBL Quantum HIDV3、Airoha、赛睿、Glorious 及 Razer 键盘的只读电量通道。部分既有设备补足型号识别或有线通道。见[第四批六十款型号与通道](docs/SUPPORTED-DEVICES.md#第四批六十款鼠标键盘与耳机)。
 - 扩充鼠标、键盘、耳机各二十款的只读电量适配。新增 VGN KC2 鼠标协议和多组键盘、耳机读取通道，按物理实例、实际型号和有效应答确认设备。部分型号支持充电和满电，电压换算结果标注为估算。见[本批六十款型号与通道](docs/SUPPORTED-DEVICES.md#六十款鼠标键盘与耳机)。
 - 再适配十款鼠标、十款键盘和十款耳机，补充 Logitech Centurion、ASTRO 基座、Razer 和 DARKRIM 的只读电量协议。按型号和连接通道校验回复与充电字段。见[本批型号与通道](docs/SUPPORTED-DEVICES.md#第二批三十款鼠标键盘与耳机)。
 - 新增十款鼠标、十款键盘和十款耳机的只读电量适配。Lofree Hypace 的 2.4G、Logitech G325 和指定 Razer 耳机通道支持已确认的充电状态。离线验证与实机待验范围见[型号与连接方式](docs/SUPPORTED-DEVICES.md#三十款鼠标键盘与耳机)。
