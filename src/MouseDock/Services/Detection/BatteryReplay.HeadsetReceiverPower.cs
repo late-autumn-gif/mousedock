@@ -122,10 +122,11 @@ internal static partial class BatteryReplay
                 : Decode(profile, Exchange(Request(profile)));
 
             return index == samples.Length && reading != null &&
-                (reading.Level >= 0 ? reading.Level : (int?)null) == query.ObservedPercent &&
+                (reading.Level >= 0 && !reading.IsBatteryEstimated ? reading.Level : (int?)null) == query.ObservedPercent &&
                 reading.Status.ToString() == query.Status
                 ? new(query.Receiver, channels[0].Interface, query.Protocol, query.Status, reading.Model,
-                    query.ObservedPercent, reading.ChargingKnown ? reading.Charging : null, "captured-redacted")
+                    reading.Level >= 0 ? reading.Level : null, reading.ChargingKnown ? reading.Charging : null,
+                    reading.IsBatteryEstimated ? "captured-estimated" : "captured-redacted")
                 : Missing("invalid-captured-frame");
         }
         catch (Exception ex) when (ex is FormatException or OverflowException)

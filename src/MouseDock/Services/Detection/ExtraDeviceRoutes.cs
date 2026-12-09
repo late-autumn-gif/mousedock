@@ -38,7 +38,7 @@ internal static partial class ExtraDeviceRoutes
             return new(DeviceKind.Mouse, ArbiterAkitsuProtocol.Family, akitsu.Wired ? "USB" : "2.4G")
             { Query = ArbiterAkitsuProtocol.ReadDevice, LiveSampleName = akitsu.Model, MouseIdentityName = akitsu.Model };
 
-        if (AdditionalPeripheralPower.Find(vid, pid) is { } power && power.MatchesProduct(product))
+        if (AdditionalPeripheralPower.Find(vid, pid, product) is { } power)
             return new(power.Kind, power.Family, power.Wired ? "USB" : "2.4G")
             {
                 Query = AdditionalPeripheralPower.ReadDevice, LiveSampleName = power.Model,

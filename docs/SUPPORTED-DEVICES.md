@@ -11,6 +11,91 @@
 
 下表混合历史实测、静态协议与待核验条目，逐行备注才是证据范围，不能统称实测支持。VID/PID 与协议的全量清单（含还没支持的）在 [device-db](device-db/README.md)，四份文件：给人看的 md、给程序吃的 json/csv、以及能直接并库的 `devices-merged.json`。
 
+## 六十款鼠标键盘与耳机
+
+本批各接入 20 款鼠标、键盘和耳机的只读电量通道。BlackShark V3、HECATE G5 Max 和 EPOS H3PRO Hybrid 补充 USB 通道。设备列表使用具体型号，接收器须提供有效应答才确认外设。下表全部通过 MouseDock 离线测试，待目标型号的 Windows 实机验证。
+
+### 鼠标
+
+| 型号 | 支持的通道和 VID:PID | 适配范围 |
+| --- | --- | --- |
+| VGN Dragonfly 3 Turbo | 2.4G `391D:1A20` | KC2 设备信息，电量 |
+| VGN Dragonfly 3 Turbo+ | 2.4G `391D:1A21` | KC2 设备信息，电量 |
+| VGN Dragonfly F1 V5 Turbo | 2.4G `391D:1A22` | KC2 设备信息，电量 |
+| VGN Dragonfly F1 V5 Turbo+ | 2.4G `391D:1A23` | KC2 设备信息，电量 |
+| VGN Dragonfly 3 MINI Turbo | 2.4G `391D:1A35` | KC2 设备信息，电量 |
+| VGN Dragonfly 3 MINI Turbo+ | 2.4G `391D:1A36` | KC2 设备信息，电量 |
+| VGN Dragonfly F1 V5 Air Turbo | 2.4G `391D:1A3B` | KC2 设备信息，电量 |
+| VGN Dragonfly F1 V5 Air Turbo+ | 2.4G `391D:1A3C` | KC2 设备信息，电量 |
+| VGN Dragonfly 3 RT+ | 2.4G `391D:1A3E` | KC2 设备信息，电量 |
+| ATK A9 Air+ | 2.4G `373B:1279` | CompX 电量，查询前后检查无线在线位 |
+| ATK X1 Ultimate | 2.4G `373B:1286` | CompX 电量，查询前后检查无线在线位 |
+| ATK Dragonfly A9 NB Ultra | 2.4G `373B:11F4` | CompX 电量，查询前后检查无线在线位 |
+| VGN UFO Ultra | 2.4G `3554:FB4B` | CompX 电量，查询前后检查无线在线位 |
+| VGN Y2 Master | 2.4G `3554:FB52` | CompX 电量，查询前后检查无线在线位 |
+| VGN Y2 Pro Max | 2.4G `3554:FB54` | CompX 电量，查询前后检查无线在线位 |
+| VGN Dragonfly 3 MINI SE+ | 2.4G `391D:1039` | CompX 电量，查询前后检查无线在线位 |
+| Corsair SABRE v2 PRO Ultralight Wireless | 2.4G `1B1C:2B2A` | CompX 电量，查询前后检查无线在线位 |
+| Corsair SABRE v2 PRO MG Wireless | 2.4G `1B1C:2B34` | CompX 电量，查询前后检查无线在线位 |
+| ENDORFY LIV Wireless | 2.4G `3738:00B0` | CompX 电量，查询前后检查无线在线位 |
+| MPandaMouse 4K | 2.4G `3554:F5AC` | CompX 电量，查询前后检查无线在线位 |
+
+### 键盘
+
+| 型号 | 支持的通道和 VID:PID | 适配范围 |
+| --- | --- | --- |
+| Kafka108 | USB `320F:5055` | 按 USB 产品名区分，电量及可确认的充电状态 |
+| VXE V75 Pro | USB `320F:5055` | 按 USB 产品名区分，电量及可确认的充电状态 |
+| VGN VXE75 V2 | USB `320F:5055` | 按 USB 产品名区分，电量及可确认的充电状态 |
+| Red Square Alumix TKL | 2.4G `342D:E411` | 报告 07，产品字符串须为 RSQ_20055_2.4G |
+| Attack Shark X66 | 2.4G `0C45:FEFE` | Sonix 电量，按产品字符串区分接收器 |
+| GANSS GS3075T | 2.4G `0C45:FEFE` | Sonix 电量、充电和满电，按产品字符串区分接收器 |
+| Royal Kludge T98 | 2.4G `19F5:8F0B` | NuPhy IO 电量和充电 |
+| Kokomi Keyboard 108 | USB `320F:5055` | 按 USB 产品名区分，电量及可确认的充电状态 |
+| Acheron Keyboard 108 | USB `320F:5055` | 按 USB 产品名区分，电量及可确认的充电状态 |
+| Acheron Keyboard 87 | USB `320F:5055` | 按 USB 产品名区分，电量及可确认的充电状态 |
+| Shenhe Keyboard 108 | USB `320F:5055` | 按 USB 产品名区分，电量及可确认的充电状态 |
+| Kafka87 | USB `320F:5055` | 按 USB 产品名区分，电量及可确认的充电状态 |
+| NuPhy WH80 | USB `19F5:A011` | 设备以 10% 档位上报，显示 ≈，支持充电 |
+| NuPhy Node 100 LP | USB `19F5:1037` | NuPhy IO 电量和充电 |
+| Attack Shark X98 | USB `1A2C:A034` | Semico 电量，检查在线状态码 |
+| AJAZZ AK820 Max Plus | USB `1A2C:A036` | Semico 电量，检查在线状态码 |
+| WOBKEY Rainy75 V2 | 2.4G `36B0:3071`、USB `36B0:3075` | 电量、充电和满电 |
+| ENDORFY Celeris 1800 | 2.4G `3738:00BB` | Evision 电量，充电状态待取证 |
+| AJAZZ AK992 | 2.4G `320F:50C3` | Evision 电量及可确认的充电状态，匹配 2.4G Receiver |
+| CHERRY XTRFY K63W Pro | 2.4G `046A:0144` | 先查无线在线标志，再读电量和充电 |
+
+### 耳机
+
+| 型号 | 支持的通道和 VID:PID | 适配范围 |
+| --- | --- | --- |
+| AULA G7 V2 | 2.4G `38A6:0025` | 电量、可确认的充电和满电 |
+| AULA G7 Max | 2.4G `38A6:0027` | 电量、可确认的充电和满电 |
+| AULA G7L | 2.4G `38A6:0029` | 电量、可确认的充电和满电 |
+| XIBERIA K03S | 2.4G `36F9:F016` | 报告 55 电量，按 USB 产品名匹配 |
+| Razer Barracuda X Chroma | 2.4G `1532:0574` | 电量和充电，校验 MediaTek 属性及 XOR |
+| Razer BlackShark V3 | USB `1532:0579` | 新增 USB 电量，校验 MediaTek 命令及 XOR |
+| Razer BlackShark V3 Pro for Xbox | 2.4G `1532:0A55` | Xbox 接收器，读取电量，每实例主动轮询间隔至少 60 秒 |
+| HECATE G5 Max | USB `35BB:A211` | 新增 USB 电量和充电 |
+| EPOS H3PRO Hybrid | USB `1395:0101` | 新增 USB 电量，校验 CRC |
+| Logitech G533 | 2.4G `046D:0A66` | 按公开电压曲线估算电量，显示 ≈ |
+| Corsair VIRTUOSO RGB Wireless XT | 2.4G `1B1C:0A64` | 核对配对耳机编号、电量、充电和满电 |
+| Corsair VIRTUOSO RGB Wireless SE | 2.4G `1B1C:0A3E` | 核对配对耳机编号、电量、充电和满电 |
+| Corsair VIRTUOSO RGB Wireless | 2.4G `1B1C:0A42` | 核对配对耳机编号、电量、充电和满电 |
+| Corsair HS80 RGB Wireless | 2.4G `1B1C:0A6B` | 核对配对耳机编号、电量、充电和满电 |
+| Corsair HS80 MAX Wireless | 2.4G `1B1C:0A97` | 核对配对耳机编号、电量、充电和满电 |
+| Audeze Maxwell (Xbox) | 2.4G `3329:4B18` | 按接收器当前产品字符串和新电量分片确认在线 |
+| Audeze Maxwell 2 | 2.4G `3329:4B29` | 按接收器当前产品字符串和新电量分片确认在线 |
+| Audeze Maxwell 2 (Xbox) | 2.4G `3329:4B28` | 按接收器当前产品字符串和新电量分片确认在线 |
+| ROG Strix Go 2.4 | 2.4G `0B05:18D6` | 按 Armoury Crate 电压档位估算，显示 ≈，读取充电 |
+| ROG Strix Go 2.4 Electro Punk | 2.4G `0B05:194F` | 按 Armoury Crate 电压档位估算，显示 ≈，读取充电 |
+
+### 协议证据与限制
+
+- VGN KC2 只发送设备信息查询，并对目标 Input/Output 报告逐 ID 验证长度。蜻蜓 3 Turbo 的公开报文回放为 63%。其他鼠标使用 CompX 已知接口，前后都检查无线在线位。充电字段在本批鼠标上暂未知。[VGN KC2 协议记录](https://github.com/wushuai0802/myfinder-device-battery/blob/ffc9e429fb2fdf95e29ab294b6f51483a78da426/engine/providers/vgn_kc2.py) · [蜻蜓 3 Turbo 公开报文](https://github.com/wushuai0802/myfinder-device-battery/issues/856) · [CompX 型号与协议](https://github.com/ferloom/Wireless-Device-Battery-Monitor/blob/7f78da506cb7bb12904d1a8e988191854e781ede/src/drivers/compx.rs)
+- `320F:5055`、`342D:E411` 与 `0C45:FEFE` 的键盘按具体产品字符串选择读取器。`19F5:2620` 与 `1A2C:8FFF` 缺少唯一型号证据，本批仅接入已确认的独立产品编号。Semico 在线状态码无法区分充电。[ATK HUB 有线型号表](https://github.com/wushuai0802/myfinder-device-battery/blob/ffc9e429fb2fdf95e29ab294b6f51483a78da426/engine/providers/vgn_keyboard_wired.py) · [HaloBattery 的 Alumix、X66、GANSS 记录](https://github.com/HeyOkay/HaloBattery/blob/main/docs/protocols.md) · [NuPhy IO 证据](https://github.com/wushuai0802/myfinder-device-battery/blob/ffc9e429fb2fdf95e29ab294b6f51483a78da426/engine/providers/nuphy_io.py)
+- Corsair Bragi 当前查询接收器第一配对槽，须核对读电量前后的子设备编号一致。其他配对槽待取证。AULA `38A6:001A` 的型号存在重叠，保持待核验。Strix Go 的供电档位和 Logitech G533 的电压插值按 `≈` 显示。USB 插线本身不提供充电结论。[Corsair Bragi](https://github.com/ferloom/Wireless-Device-Battery-Monitor/blob/7f78da506cb7bb12904d1a8e988191854e781ede/src/drivers/corsair_bragi.rs) · [Strix Go](https://github.com/ferloom/Wireless-Device-Battery-Monitor/blob/7f78da506cb7bb12904d1a8e988191854e781ede/src/drivers/rog_strix_go.rs) · [G533](https://github.com/ferloom/Wireless-Device-Battery-Monitor/blob/7f78da506cb7bb12904d1a8e988191854e781ede/src/drivers/logitech_g533.rs) · [Maxwell 与 Maxwell 2 报文](https://github.com/ferloom/Wireless-Device-Battery-Monitor/blob/7f78da506cb7bb12904d1a8e988191854e781ede/src/drivers/audeze.rs)
+
 ## 第二批三十款鼠标键盘与耳机
 
 本批表列 30 款设备和各自的 USB 产品编号。扫描先确认同一物理实例和所需报告，再执行只读电量查询。无线接收器单独插入或无有效回复时，保持外设未确认。未在表中列出的连接和充电状态留待对应型号取证。

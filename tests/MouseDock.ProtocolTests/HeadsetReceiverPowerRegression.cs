@@ -145,8 +145,8 @@ internal static class HeadsetReceiverPowerRegression
         Check(Read(new(MaxReply(refused), 62, 62), maxwell, null).Status == State.Sleep,
             "Maxwell negative acknowledgement discards trailing battery");
         Check(!maxwell.Matches("MI_00/COL_02", "Audeze Maxwell Dongle", 0xFF13, 1, 62, 62, 0) &&
-            Find(0x3329, 0x4B18) == null && Find(0x3329, 0x4B1A) == null,
-            "Maxwell unlinked product name and other Xbox or cable IDs never claim readable power");
+            Find(0x3329, 0x4B18)?.Model == "Audeze Maxwell (Xbox)" && Find(0x3329, 0x4B1A) == null,
+            "Maxwell Xbox has its own name; disconnected receiver and cable do not claim readable power");
 
         var jbl = Find(0x0ECB, 0x203E);
         var offline = new TestLink { OnFeature = id => Frame(64, id, 0) };

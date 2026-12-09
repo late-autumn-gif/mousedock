@@ -58,6 +58,13 @@ internal static partial class VendorProtocol
                     Metadata.InputSizes = ExpansionReportSizes(Metadata.InputIds, caps.InputReportByteLength);
                     Metadata.OutputSizes = ExpansionReportSizes(Metadata.OutputIds, caps.OutputReportByteLength);
                     Metadata.FeatureSizes = ExpansionReportSizes(Metadata.FeatureIds, caps.FeatureReportByteLength);
+                    if (rules.NumberedByteArrays)
+                    {
+                        AddProvenByteArraySizes(prep, 0, caps.InputReportByteLength, caps.NumberInputValueCaps,
+                            caps.NumberInputButtonCaps, Metadata.InputSizes, Metadata.InputIds);
+                        AddProvenByteArraySizes(prep, 1, caps.OutputReportByteLength, caps.NumberOutputValueCaps,
+                            caps.NumberOutputButtonCaps, Metadata.OutputSizes, Metadata.OutputIds);
+                    }
                     rules.Validate(opened, Metadata);
                     trace?.Add("expansion-descriptor", true, result:
                         $"family={rules.Family};revision={Metadata.Revision:X4};input={string.Join(",", Metadata.InputIds)};" +
@@ -128,6 +135,36 @@ internal static partial class VendorProtocol
             if (signal != IntPtr.Zero) { CloseHandle(signal); signal = IntPtr.Zero; }
             if (handle != IntPtr.Zero) { CloseHandle(handle); handle = IntPtr.Zero; }
         }
+    }
+
+    private static void AddProvenByteArraySizes(IntPtr prep, int type, int nativeLength, ushort count, ushort buttons,
+        Dictionary<byte, int> sizes, IReadOnlySet<byte> ids)
+    {
+        // 多报告集合中的 Windows 缓冲区长度仅表示最大报告。只接受可从单个值能力证明长度的报告。
+        if (ids.Count <= 1 || count is 0 or > 128 || buttons != 0) return;
+        ushort actual = count;
+        var caps = new byte[count * HidpValueCapsStride];
+        if (HidP_GetValueCaps(type, caps, ref actual, prep) != 0x110000 || actual is 0 || actual > count) return;
+        foreach (var (id, length) in NumberedByteArraySizes(caps, actual, nativeLength))
+            if (ids.Contains(id)) sizes[id] = length;
+    }
+
+    internal static Dictionary<byte, int> NumberedByteArraySizes(byte[] caps, int count, int nativeLength)
+    {
+        var sizes = new Dictionary<byte, int>();
+        if (caps == null || count <= 0 || count > caps.Length / HidpValueCapsStride) return sizes;
+        var duplicate = new HashSet<byte>();
+        for (int i = 0; i < count; i++)
+        {
+            int at = i * HidpValueCapsStride;
+            byte id = caps[at + HidpValueCapsReportIdOffset];
+            if (!duplicate.Add(id)) { sizes.Remove(id); continue; }
+            int size = 1 + (caps[at + 20] | caps[at + 21] << 8);
+            if (id != 0 && caps[at + 3] == 0 && (caps[at + 4] & 7) == 2 && caps[at + 12] == 0 &&
+                caps[at + 18] == 8 && caps[at + 19] == 0 && size > 1 && size == nativeLength)
+                sizes[id] = size;
+        }
+        return sizes;
     }
 
     private static Dictionary<byte, int> ExpansionReportSizes(HashSet<byte> ids, int nativeLength)

@@ -17,6 +17,7 @@ internal static partial class HeadsetReceiverPower
     {
         internal string Reader => "ExtraHeadset:" + Family;
         internal bool IsJbl => Vid == 0x0ECB && FeatureId == JblBattery;
+        internal bool IsStrixGo => Family is "RogStrixGo24" or "RogStrixGo24ElectroPunk";
         internal bool IsRazerStatus => Family is Nari or Barracuda2021 or NariEssential;
         internal bool UsesStatusExchange => IsRazerStatus || Family is Scape or G321 or G325 or AulaA7;
         internal bool MatchesProduct(string product) => Product == null || Name(product) == Name(Product);
@@ -27,8 +28,7 @@ internal static partial class HeadsetReceiverPower
             (!IsJbl || feature is >= 2 and <= 65) && MatchesProduct(product) &&
             (!Input.HasValue || Input == input) && (!Output.HasValue || Output == output) &&
             (!Feature.HasValue || Feature == feature) &&
-            (Interface == null || label == Interface || label?.StartsWith(Interface + "/COL_", StringComparison.Ordinal) == true) &&
-            (Family != "AudezeMaxwell" || Name(product) == "AUDEZE MAXWELL HID");
+            (Interface == null || label == Interface || label?.StartsWith(Interface + "/COL_", StringComparison.Ordinal) == true);
 
         internal bool HasReports(IReadOnlySet<byte> input, IReadOnlySet<byte> output, IReadOnlySet<byte> feature) =>
             (!InputId.HasValue || input.Contains(InputId.Value)) &&
@@ -42,7 +42,17 @@ internal static partial class HeadsetReceiverPower
         new(0x413C, 0xA515, "AlienwareAw920H", "Alienware AW920H", "2.4G",
             0xFF13, 1, "MI_05", 62, 62, null, InputId: 0x07, OutputId: 0x06),
         new(0x3329, 0x4B19, "AudezeMaxwell", "Audeze Maxwell", "2.4G",
-            0xFF13, 1, null, 62, 62, null, InputId: 0x07, OutputId: 0x06),
+            0xFF13, 1, null, 62, 62, null, InputId: 0x07, OutputId: 0x06, Product: "Audeze Maxwell HID"),
+        new(0x3329, 0x4B18, "AudezeMaxwellXbox", "Audeze Maxwell (Xbox)", "2.4G",
+            0xFF13, 1, null, 62, 62, null, InputId: 0x07, OutputId: 0x06, Product: "Audeze Maxwell HID"),
+        new(0x3329, 0x4B29, "AudezeMaxwell2", "Audeze Maxwell 2", "2.4G",
+            0xFF13, 1, null, 62, 62, null, InputId: 0x07, OutputId: 0x06, Product: "Audeze Maxwell 2 HID"),
+        new(0x3329, 0x4B28, "AudezeMaxwell2Xbox", "Audeze Maxwell 2 (Xbox)", "2.4G",
+            0xFF13, 1, null, 62, 62, null, InputId: 0x07, OutputId: 0x06, Product: "Audeze Maxwell 2 HID"),
+        new(0x0B05, 0x18D6, "RogStrixGo24", "ROG Strix Go 2.4", "2.4G",
+            0xFF00, 1, "MI_03", null, null, 64, FeatureId: 0xFF),
+        new(0x0B05, 0x194F, "RogStrixGo24ElectroPunk", "ROG Strix Go 2.4 Electro Punk", "2.4G",
+            0xFF00, 1, "MI_03", null, null, 64, FeatureId: 0xFF),
         new(0x3142, 0x00C3, "FifineHt6", "FIFINE HT6 Wireless", "2.4G",
             0xFF90, 1, null, 64, 64, null, InputId: 0x55, OutputId: 0x55),
         new(0x0ECB, 0x203E, "JblQuantum800", "JBL Quantum 800", "2.4G",
@@ -131,7 +141,7 @@ internal static partial class HeadsetReceiverPower
                 UnnumberedInput: unnumbered,
                 OutputAllowed: packet => profile.Radio != RadioProtocol.None ? IsRadioQuery(profile, packet) :
                     profile.OutputId.HasValue && packet.AsSpan().SequenceEqual(Request(profile)),
-                FeatureOnly: profile.IsJbl || profile.IsRazerStatus || profile.Radio == RadioProtocol.BlackSharkV3X);
+                FeatureOnly: profile.IsJbl || profile.IsRazerStatus || profile.IsStrixGo || profile.Radio == RadioProtocol.BlackSharkV3X);
             using var link = new VendorProtocol.ExpansionHidLink(rules, channel, trace);
             return Read(new(link, unnumbered ? channel.Input - 1 : channel.Input, channel.Output, channel.Feature,
                 budget: profile.Radio == RadioProtocol.None ? WireBudgetMs : RadioBudgetMs), profile, trace);
@@ -141,9 +151,10 @@ internal static partial class HeadsetReceiverPower
     internal static byte[] Request(Profile profile) => profile.Family switch
     {
         "AlienwareAw920H" => Packet(62, 0x06, 0xC0, 0x0A),
-        "AudezeMaxwell" => Packet(62, 0x06, 0x07, 0x80, 0x05, 0x5A, 0x03, 0x00, 0xD6, 0x0C, 0x00),
+        "AudezeMaxwell" or "AudezeMaxwellXbox" or "AudezeMaxwell2" or "AudezeMaxwell2Xbox" => Packet(62, 0x06, 0x07, 0x80, 0x05, 0x5A, 0x03, 0x00, 0xD6, 0x0C, 0x00),
         "FifineHt6" => Packet(64, 0x55, 0x65, 0x01, 0x00),
         "LenovoVoip" => Packet(61, 0x24, 0x01),
+        _ when profile.IsStrixGo => Packet(64, 0xFF, 8, 0, 0xFD, 4, 0x12, 0xF1, 3, 0x52, 1),
         _ => StatusRequest(profile)
     };
 
@@ -152,9 +163,10 @@ internal static partial class HeadsetReceiverPower
         if (profile.Radio != RadioProtocol.None) return ReadRadio(wire, profile, trace);
         if (profile.IsJbl) return ReadJbl(wire, profile, trace);
         if (profile.UsesStatusExchange) return ReadStatus(wire, profile, trace);
+        if (profile.IsStrixGo) return ReadStrixGo(wire, profile, trace);
 
         byte[] request = Request(profile);
-        if (profile.Family == "AudezeMaxwell") return ReadMaxwell(wire, profile, request, trace);
+        if (profile.Family.StartsWith("AudezeMaxwell", StringComparison.Ordinal)) return ReadMaxwell(wire, profile, request, trace);
         if (profile.Family == "AlienwareAw920H") return ReadAlienware(wire, profile, request, trace);
 
         wire.Drain();
@@ -240,12 +252,16 @@ internal static partial class HeadsetReceiverPower
                 if (sample[7] <= 100) return WithModel(profile, sample[7]);
                 break;
             case "AudezeMaxwell":
+            case "AudezeMaxwellXbox":
+            case "AudezeMaxwell2":
+            case "AudezeMaxwell2Xbox":
                 if (sample is [0x05, 0x5B, 0x03, 0, 0xD6, 0x0C, 0,
                     0x05, 0x5D, 0x05, 0, 0xD6, 0x0C, 0, 0, <= 100])
                     return WithModel(profile, sample[15]);
                 break;
         }
-        return profile.UsesStatusExchange ? DecodeStatus(profile, sample) : null;
+        return profile.IsStrixGo ? DecodeStrixGo(profile, sample) :
+            profile.UsesStatusExchange ? DecodeStatus(profile, sample) : null;
     }
 
     internal static Reading WithModel(Profile profile, int level, bool? charging = null) =>

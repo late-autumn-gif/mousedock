@@ -7,7 +7,7 @@ using static MouseDock.Services.Detection.ExpansionFacts;
 
 namespace MouseDock.Services.Detection;
 
-internal static class AdditionalPeripheralPower
+internal static partial class AdditionalPeripheralPower
 {
     internal const string Compx = "CompXPeripheralPower";
     internal const string Cherry = "CherryMxWirelessPower";
@@ -16,19 +16,46 @@ internal static class AdditionalPeripheralPower
     internal const string RequestStage = "peripheral-power-request";
     internal const string ResponseStage = "peripheral-power-response";
     internal const int ReplyMs = 700;
-    private const int TransactionMs = 3000;
+    private const int TransactionMs = 4800;
 
     internal sealed record Profile(ushort Vid, ushort Pid, string Model, string Family, bool Wired = false,
-        int? Interface = null, bool ChargingConfirmed = false, string Product = null)
+        int? Interface = null, bool ChargingConfirmed = false, string Product = null,
+        byte Variant = 0, int? ReportLength = null)
     {
-        internal DeviceKind Kind => Family == Compx ? DeviceKind.Mouse : DeviceKind.Keyboard;
+        internal DeviceKind Kind => Family switch
+        {
+            Compx or Kc2 => DeviceKind.Mouse,
+            Aula55 or Xiberia55 or RazerMediaTek or HecateWired or BragiHeadset or EposWired or G533 => DeviceKind.Headset,
+            _ => DeviceKind.Keyboard
+        };
         internal string Reader => "Extra" + Kind + ":" + Family;
-        internal bool Unnumbered => Family is Sonix or Gsky;
-        internal bool MatchesProduct(string product) => Product == null || Name(product) == Name(Product);
-        internal byte Report => Family == Compx ? (byte)8 : Family == Cherry ? (byte)4 : (byte)0;
-        internal int Output => Family == Compx ? 17 : Family == Cherry ? 64 : 33;
+        internal bool Unnumbered => Report == 0;
+        internal bool MatchesProduct(string product) => Product == null ||
+            (Family == Evision && Vid == 0x320F && Pid == 0x5055
+                ? EvisionProductKey(product) == EvisionProductKey(Product)
+                : Name(product) == Name(Product));
+        internal byte Report => Family switch
+        {
+            Compx => 8, Alumix => 7, Cherry or Evision or CherryK63 => 4, Kc2 => 0xB3, Aula55 or Xiberia55 => 0x55,
+            RazerMediaTek or BragiHeadset => 2, HecateWired => 0xE0, EposWired => 1, G533 => 0x11, _ => 0
+        };
+        internal byte InputReport => Family == Kc2 ? (byte)0xB4 : Family == BragiHeadset ? Variant : Report;
+        internal int Output => ReportLength ?? (Family switch
+        {
+            Compx => 17,
+            Sonix or Gsky or Alumix or Ganss => 33,
+            NuPhyIo or Semico => 65,
+            RainyV2 => 257,
+            _ => 64
+        });
         internal int Input => Unnumbered ? Output - 1 : Output;
-        internal int Exchanges => Family == Compx && !Wired ? 3 : 2;
+        internal int Exchanges => Family switch
+        {
+            Compx when !Wired => 3, CherryK63 => 3, BragiHeadset => 9,
+            RazerMediaTek when Variant == 0 => 3, RazerMediaTek or Ganss => 1,
+            Sonix when Pid == 0xFEFE => 1, _ => 2
+        };
+        internal int WaitMs => Family is Evision or RainyV2 ? 2000 : ReplyMs;
 
         internal bool Matches(string label, ushort page, ushort usage, int input, int output, int feature) =>
             input == Output && output == Output &&
@@ -38,7 +65,17 @@ internal static class AdditionalPeripheralPower
             {
                 Compx => page == 0xFF02 && usage == 2 && feature == 0,
                 Cherry => page == 0xFF1C && usage == 0x92,
-                Sonix or Gsky => page == 0xFF60 && usage == 0x61,
+                Sonix or Gsky or RainyV2 or Alumix or Ganss => page == 0xFF60 && usage == 0x61,
+                Kc2 => page == 0xFFC1 && usage == 1 && feature == 0,
+                Evision or CherryK63 => page == 0xFF1C && usage == 0x92,
+                NuPhyIo => page == 1 && usage == 0 && feature == 0,
+                Semico or HecateWired => page == 0xFF02 && usage == 2,
+                Aula55 => page == 0xFF90 && usage == 1,
+                Xiberia55 => page is 0xFF90 or 0xFF82 && usage == 1,
+                RazerMediaTek => page == 0xFF14 && usage == 1,
+                BragiHeadset => page == 0xFF42 && feature == 0,
+                EposWired => page == 0xFFFF && usage == 1,
+                G533 => page == 0xFF43 && usage == 0x0202,
                 _ => false
             };
 
@@ -129,9 +166,16 @@ internal static class AdditionalPeripheralPower
         new(0x342D, 0xE411, "Dark Project ALU87A Onionite", Gsky, Product: "ONIONITE87_2.4G")
     ];
 
-    internal static Profile Find(ushort vid, ushort pid) => Array.Find(Profiles, p => p.Vid == vid && p.Pid == pid);
-    internal static bool IsReader(string reader) => reader is "ExtraMouse:" + Compx or
-        "ExtraKeyboard:" + Cherry or "ExtraKeyboard:" + Sonix or "ExtraKeyboard:" + Gsky;
+    internal static Profile Find(ushort vid, ushort pid) =>
+        Array.Find(Profiles, p => p.Vid == vid && p.Pid == pid) ??
+        Array.Find(NewProfiles, p => p.Vid == vid && p.Pid == pid);
+
+    internal static Profile Find(ushort vid, ushort pid, string product) =>
+        Array.Find(Profiles, p => p.Vid == vid && p.Pid == pid && p.MatchesProduct(product)) ??
+        Array.Find(NewProfiles, p => p.Vid == vid && p.Pid == pid && p.MatchesProduct(product));
+
+    internal static bool IsReader(string reader) =>
+        reader != null && (Array.Exists(Profiles, p => p.Reader == reader) || Array.Exists(NewProfiles, p => p.Reader == reader));
 
     internal static HidDiscovery.VendorCollectionInfo SelectChannel(Profile profile, string instance,
         IReadOnlyList<HidDiscovery.VendorCollectionInfo> channels)
@@ -143,23 +187,29 @@ internal static class AdditionalPeripheralPower
     }
 
     internal static bool MatchesReports(Profile profile, ExpansionHidMetadata metadata) =>
-        metadata.HasInput(profile.Report, profile.Input) &&
-        metadata.HasOutput(profile.Report, profile.Unnumbered ? profile.Input : profile.Output);
+        metadata.HasInput(profile.InputReport, profile.Input) &&
+        metadata.HasOutput(profile.Report, profile.Unnumbered ? profile.Input : profile.Output) &&
+        (profile.Family != Kc2 || metadata.FeatureSizes.Count == 0);
 
     internal static ReferenceBatteryProtocol.Reading ReadDevice(ushort vid, ushort pid, string product,
         IReadOnlyList<HidDiscovery.VendorCollectionInfo> channels, BatteryReplay.Trace trace)
     {
         string instance = InstanceScope.Current;
-        if (Find(vid, pid) is not { } profile || SelectChannel(profile, instance, channels) is not { } channel)
+        if (Find(vid, pid, product) is not { } profile || SelectChannel(profile, instance, channels) is not { } channel)
             return ReferenceBatteryProtocol.Reading.Failed("Missing or ambiguous battery collection");
 
+        int budget = profile.Family == BragiHeadset ? 7400 : TransactionMs;
         return ReferenceQueryGate.Run(channel.Path, () =>
         {
+            if (profile.Family == RazerMediaTek && profile.Variant == 2 && !AllowMediaTekPoll(channel.Path))
+                return ReferenceBatteryProtocol.Reading.Failed("Razer battery poll interval has not elapsed");
+            byte sequence = profile.Family == Evision ? NextEvisionSequence() : (byte)0;
             using var link = new VendorProtocol.ExpansionHidLink(new(profile.Family, profile.Matches,
                 (_, metadata) => Require(MatchesReports(profile, metadata), "Battery report descriptor mismatch"),
-                UnnumberedInput: profile.Unnumbered, OutputAllowed: request => QueryAllowed(profile, request)), channel, trace);
-            return ReadWire(profile, new ExpansionWire(link, profile.Input, profile.Output, budget: TransactionMs), trace);
-        }, TransactionMs + 300);
+                UnnumberedInput: profile.Unnumbered, OutputAllowed: request => QueryAllowed(profile, request, sequence),
+                NumberedByteArrays: profile.Family is Kc2 or BragiHeadset or G533), channel, trace);
+            return ReadWire(profile, new ExpansionWire(link, profile.Input, profile.Output, budget: budget), trace, sequence);
+        }, budget + 300);
     }
 
     internal static byte[] Request(Profile profile, bool status = false)
@@ -172,23 +222,24 @@ internal static class AdditionalPeripheralPower
         return query;
     }
 
-    internal static bool QueryAllowed(Profile profile, byte[] packet) =>
-        packet.AsSpan().SequenceEqual(Request(profile)) ||
-        profile.Family == Compx && !profile.Wired && packet.AsSpan().SequenceEqual(Request(profile, status: true));
+    internal static bool QueryAllowed(Profile profile, byte[] packet, byte sequence = 1) =>
+        IsNewProtocol(profile) ? NewQueryAllowed(profile, packet, sequence) :
+            packet.AsSpan().SequenceEqual(Request(profile)) ||
+            profile.Family == Compx && !profile.Wired && packet.AsSpan().SequenceEqual(Request(profile, status: true));
 
-    internal static ReferenceBatteryProtocol.Reading ReadWire(Profile profile, ExpansionWire wire, BatteryReplay.Trace trace)
+    internal static ReferenceBatteryProtocol.Reading ReadWire(Profile profile, ExpansionWire wire, BatteryReplay.Trace trace, byte sequence = 1)
     {
         try
         {
             return Read(profile, (request, accepts) =>
             {
                 wire.Drain();
-                wire.Send(request);
-                trace?.Add(RequestStage, true, raw: request, keep: true);
-                var raw = wire.Wait(accepts, ReplyMs);
-                trace?.Add(ResponseStage, true, raw: Redact(profile, request, raw), keep: true);
+                wire.Send(request, setOutput: profile.Family == RazerMediaTek && profile.Variant != 0);
+                trace?.Add(RequestStage, true, sequence, request, keep: true);
+                var raw = wire.Wait(b => !(profile.Unnumbered ? b.AsSpan().SequenceEqual(request.AsSpan(1)) : b.AsSpan().SequenceEqual(request)) && accepts(b), profile.WaitMs);
+                trace?.Add(ResponseStage, true, sequence, Redact(profile, request, raw), keep: true);
                 return raw;
-            });
+            }, sequence);
         }
         catch (IOException)
         {
@@ -198,8 +249,10 @@ internal static class AdditionalPeripheralPower
     }
 
     internal static ReferenceBatteryProtocol.Reading Read(Profile profile,
-        Func<byte[], Func<byte[], bool>, byte[]> exchange)
+        Func<byte[], Func<byte[], bool>, byte[]> exchange, byte sequence = 1)
     {
+        if (IsNewProtocol(profile)) return ReadNew(profile, sequence, exchange);
+
         bool IsLinked()
         {
             // 08/03 可附带配对地址。这里只使用在线标志，诊断里不保留地址。
@@ -220,7 +273,8 @@ internal static class AdditionalPeripheralPower
             var reading = Poll();
             if (reading != null && IsLinked()) return reading;
         }
-        else if (Poll() != null && Poll() is { } latest) return latest;
+        else if (Poll() is { } first) return profile.Exchanges == 1 ? first :
+            Poll() ?? ReferenceBatteryProtocol.Reading.Failed("Second live response unavailable");
 
         return ReferenceBatteryProtocol.Reading.Failed("Battery response or peripheral link unavailable");
     }
@@ -267,6 +321,7 @@ internal static class AdditionalPeripheralPower
 
     private static byte[] Redact(Profile profile, byte[] request, byte[] raw)
     {
+        if (IsNewProtocol(profile)) return RedactNew(profile, raw);
         if (profile.Family == Gsky) return PassiveBatteryNotifications.Mask(raw, 0, 1, 2, 3, 4, 5, 8);
         int publicLength = profile.Family == Sonix ? 4 :
             profile.Family == Compx && request[1] == 3 ? 7 : 10;
