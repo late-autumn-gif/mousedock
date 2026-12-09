@@ -98,7 +98,7 @@ internal sealed class UpdateNotesWindow : Window
         body.Children.Add(new Border { Background = Brush(mint), CornerRadius = new CornerRadius(12), Child = header });
 
         var marker = ColorContrast.Legible(theme.Accent, [paper], 3);
-        AddSection(body, "新功能", notes.Features, "本次没有新增功能。", secondary, marker);
+        if (notes.Features.Count > 0) AddSection(body, "新功能", notes.Features, "", secondary, marker);
         if (notes.Devices.Count > 0) AddSection(body, "设备兼容性", notes.Devices, "", secondary, marker);
         AddSection(body, "修复", notes.Fixes, "本次没有单独列出的修复。", secondary, marker);
     }

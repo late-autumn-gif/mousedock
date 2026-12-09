@@ -39,8 +39,7 @@ internal static class UpdateNotesChecks
     internal static void Layout()
     {
         var notes = ReleaseNotes.Current();
-        Require(notes.Version == UpdateService.CurrentVersionText && notes.Features.Count > 0 &&
-            notes.Devices.Count > 0 && notes.Fixes.Count > 0,
+        Require(notes.Version == UpdateService.CurrentVersionText && notes.Devices.Count > 0 && notes.Fixes.Count > 0,
             "The running build has no matching categorized notes in the offline resource.");
 
         using var stream = typeof(ReleaseNotes).Assembly.GetManifestResourceStream("MouseDock.ReleaseNotes.md");
@@ -55,10 +54,11 @@ internal static class UpdateNotesChecks
             "The 1.3.0 archive is missing its audio, device naming or compatibility notes.");
 
         var update = ReleaseNotes.Read(new StringReader(changelog), "1.3.1");
-        Require(update.Features.Any(item => item.Contains("十款鼠标和十款键盘")) &&
-            new[] { "VT9 PRO", "瓦尔基里", "HyperX", "Akitsu" }.All(name => update.Devices.Any(item => item.Contains(name))) &&
+        Require(update.Features.Count == 0 &&
+            new[] { "十款鼠标和十款键盘", "VT9 PRO", "瓦尔基里", "HyperX", "Akitsu" }
+                .All(name => update.Devices.Any(item => item.Contains(name))) &&
             update.Fixes.Any(item => item.Contains("浅色")),
-            "The 1.3.1 announcement is missing its compatibility changes or light-theme fix.");
+            "The 1.3.1 announcement must list the supported devices under device compatibility.");
         var entries = archived.Features.Concat(archived.Devices).Concat(archived.Fixes)
             .Concat(update.Features).Concat(update.Devices).Concat(update.Fixes);
         Require(!entries.Any(item => item.Contains("玻璃任务栏") || item.Contains("373B:11DC") || item.Contains("分支整合记录")),
@@ -76,10 +76,14 @@ internal static class UpdateNotesChecks
                 var banner = (Border)groups.Children[0];
                 var header = (Grid)banner.Child;
                 var heading = (StackPanel)header.Children[0];
+                var sectionHeadings = groups.Children.OfType<TextBlock>().Select(block => block.Text);
+                string[] expectedHeadings = notes.Features.Count == 0 ? ["设备兼容性", "修复"] : ["新功能", "设备兼容性", "修复"];
                 Require(((TextBlock)heading.Children[1]).Text == $"MouseDock v{notes.Version}" &&
-                    groups.Children.OfType<TextBlock>().Any(t => t.Text == "新功能") &&
-                    groups.Children.OfType<TextBlock>().Any(t => t.Text == "设备兼容性") &&
-                    groups.Children.OfType<TextBlock>().Any(t => t.Text == "修复"), "The visible version or section headings are missing.");
+                    sectionHeadings.SequenceEqual(expectedHeadings), "The visible version or section headings are incorrect.");
+                var deviceHeading = groups.Children.OfType<TextBlock>().Single(block => block.Text == "设备兼容性");
+                var firstDevice = (DockPanel)groups.Children[groups.Children.IndexOf(deviceHeading) + 1];
+                Require(firstDevice.Children.OfType<TextBlock>().Single().Text == notes.Devices[0],
+                    "The first device entry was not rendered under device compatibility.");
                 Require(window.Dismiss.IsDefault && window.Dismiss.IsCancel && window.Dismiss.IsVisible &&
                     body.ViewportHeight > 0, "The notes or the fixed acknowledgment button cannot be reached.");
                 Require(banner.ActualHeight is >= 76 and <= 90, "The banner takes up too much room above the release notes.");
