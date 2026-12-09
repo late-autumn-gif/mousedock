@@ -1,22 +1,29 @@
 # MouseDock 更新日志
 
-## 未发布
+## MouseDock 1.3.1（2026-12-09，Windows x64）
+
+### 新功能
+
+- 增加十款鼠标和十款键盘的只读电量读取。无线鼠标逐次确认链路，同型号的多个物理实例单独读取。
+
+### 设备兼容性
+
+- 新增五款鼠标和五款键盘的电量读取，覆盖 13 个有线或 2.4G 产品编号。Force One Phantom PRO 和 VGN DragonFly F1 SE 读取充电状态。无线鼠标须通过链路检查，接收器单插不创建鼠标卡片。离线验证通过，待 MouseDock 实机验证。
+- 适配 Arbiter Studio Akitsu 3395、Akitsu 3950 和 Akitsu Medium 3950 的有线及 8K 接收器电量、充电与 DPI 档位。校验鼠标本体型号，DPI 写入后回读整张档位表。六个产品编号离线通过，待 MouseDock 实机验证。
+- 新增 Alienware AW920H、Audeze Maxwell、FIFINE HT6 Wireless、JBL Quantum 800 和 Lenovo Wireless VoIP Headset 的 USB 接收器电量读取。AW920H 与 HT6 另支持可确认的充电状态。按物理实例验证 HID 集合并回放脱敏诊断，离线通过，待 MouseDock 实机验证。
+- 扩充十款 HyperX 无线耳机的 2.4G 电量支持。新增 Cloud Alpha、Stinger 2、Stinger 3、MIX 2 和 Flight 2 Xbox，复核或补强飓风 III、III S、Cloud II、II Core 和 Alpha 2。匹配专用接收器与有效应答后才确认在线，另修正 Alpha 2 的充电字段。离线验证通过，待实机验证。
+- 适配瓦尔基里 VK M2 1K 和 VK M3 黑白单色版的有线和 2.4G 电量、充电状态和 DPI。共享接收器按鼠标实时型号识别，DPI 保存后回读验证。
+- 扩充瓦尔基里十个鼠标硬件版本。VK M1 PRO 接入电量、充电状态及 DPI；九个 VK HUB 版本接入指定 2.4G 接收器的电量，以及有线和 2.4G 的 DPI 设置。VK HUB 充电字段仍待取证。
+- 适配瓦尔基里 VK M2、VK M2 PRO、VK M3、VK M3 PRO 与 VK M5 PRO 的指定有线和 2.4G 产品编号。读取电量与充电状态，支持回读、切换及编辑 DPI 档位。无线接收器须确认配对鼠标在线及型号一致。
+- 雷柏 VT9 PRO 支持 `24AE:1601` 与 `24AE:1211` 两款 4K 接收器的电量读取，原装 1K 接收器 `24AE:185A` 补充充电状态。三个接收器分别核对各自的报告标记。
+- 新增雷柏 VT3 V2 的 2.4G 电量读取。VT3 PRO V2 改为监听经实机证实的电量与充电上报，分别核对鼠标 PID 和无线在线位。
+
+完整型号、连接方式和取证范围见 [支持设备](docs/SUPPORTED-DEVICES.md#131-新增十款鼠标和十款键盘)。
 
 ### 修复
 
 - 修复从深色切换到浅色后低电量提醒档位沿用深色底的问题，保证百分比和选中描边可辨认。
-
-### 设备兼容性
-
-- 新增五款鼠标和五款键盘的电量读取，覆盖 13 个有线或 2.4G 产品编号。Force One Phantom PRO 和 VGN DragonFly F1 SE 读取充电状态。无线鼠标须通过链路检查，接收器单插不创建鼠标卡片。离线验证通过，待 MouseDock 实机验证。见[型号与通道](docs/SUPPORTED-DEVICES.md#五款鼠标和五款键盘的电量读取)。
-- 适配 Arbiter Studio Akitsu 3395、Akitsu 3950 和 Akitsu Medium 3950 的有线及 8K 接收器电量、充电与 DPI 档位。校验鼠标本体型号，DPI 写入后回读整张档位表。六个产品编号离线通过，待 MouseDock 实机验证。见[型号与通道](docs/SUPPORTED-DEVICES.md#arbiter-studio-akitsu-三款鼠标)。
-- 新增 Alienware AW920H、Audeze Maxwell、FIFINE HT6 Wireless、JBL Quantum 800 和 Lenovo Wireless VoIP Headset 的 USB 接收器电量读取。AW920H 与 HT6 另支持可确认的充电状态。按物理实例验证 HID 集合并回放脱敏诊断，离线通过，待 MouseDock 实机验证。见[型号和通道](docs/SUPPORTED-DEVICES.md#五款品牌无线耳机)。
-- 扩充十款 HyperX 无线耳机的 2.4G 电量支持。新增 Cloud Alpha、Stinger 2、Stinger 3、MIX 2 和 Flight 2 Xbox，复核或补强飓风 III、III S、Cloud II、II Core 和 Alpha 2。匹配专用接收器与有效应答后才确认在线，另修正 Alpha 2 的充电字段。离线验证通过，待实机验证。见[型号和通道](docs/SUPPORTED-DEVICES.md#hyperx-cloud-无线耳机)。
-- 适配瓦尔基里 VK M2 1K 和 VK M3 黑白单色版的有线和 2.4G 电量、充电状态和 DPI。共享接收器按鼠标实时型号识别，DPI 保存后回读验证。
-- 扩充瓦尔基里十个鼠标硬件版本。VK M1 PRO 接入电量、充电状态及 DPI；九个 VK HUB 版本接入指定 2.4G 接收器的电量，以及有线和 2.4G 的 DPI 设置。VK HUB 充电字段仍待取证。见[具体型号与通道](docs/SUPPORTED-DEVICES.md#瓦尔基里第二批鼠标)。
-- 适配瓦尔基里 VK M2、VK M2 PRO、VK M3、VK M3 PRO 与 VK M5 PRO 的指定有线和 2.4G 产品编号。读取电量与充电状态，支持回读、切换及编辑 DPI 档位。无线接收器须确认配对鼠标在线及型号一致。当前证据范围见[支持设备](docs/SUPPORTED-DEVICES.md#瓦尔基里鼠标)。
-- 雷柏 VT9 PRO 支持 `24AE:1601` 与 `24AE:1211` 两款 4K 接收器的电量读取，原装 1K 接收器 `24AE:185A` 补充充电状态。三个接收器分别核对各自的报告标记。
-- 新增雷柏 VT3 V2 的 2.4G 电量读取。VT3 PRO V2 改为监听经实机证实的电量与充电上报，分别核对鼠标 PID 和无线在线位。
+- 修正部分因科特 IN9、IN9 Pro 和前行者 S9 Ultra+ 通道的设备实例及报告验证，减少错误集合被当成电量来源。
 
 ## MouseDock 1.3.0（2026-12-07，Windows x64）
 

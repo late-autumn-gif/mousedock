@@ -11,6 +11,46 @@
 
 下表混合历史实测、静态协议与待核验条目，逐行备注才是证据范围，不能统称实测支持。VID/PID 与协议的全量清单（含还没支持的）在 [device-db](device-db/README.md)，四份文件：给人看的 md、给程序吃的 json/csv、以及能直接并库的 `devices-merged.json`。
 
+## 1.3.1 新增十款鼠标和十款键盘
+
+这 20 款接入只读电量查询。每轮只打开同一物理 USB 实例内唯一匹配的 HID 集合，安全模式跳过查询。无线鼠标在电量查询前后都要通过链路检查。无线键盘须返回两次有效电量。没有有效回复时，接收器单独出现不会新增外设卡片。对有多型号复用证据的接收器，不用 VID/PID 单独推定鼠标型号。
+
+### 鼠标
+
+| 型号 | VID:PID | 通道 | 设备证据 |
+| --- | --- | --- | --- |
+| Akko Pulse01 | `3554:FB2A` | 2.4G | [公开电量测试](https://github.com/wushuai0802/myfinder-device-battery/issues/1419) |
+| 玄派 玄熊猫 P1 | `3554:F5A2` | 2.4G | [公开电量与电压样本](https://github.com/wushuai0802/myfinder-device-battery/issues/1451) |
+| 雷神 ML6 PRO | `3554:F54F` | 2.4G | [设备与描述符反馈](https://github.com/wushuai0802/myfinder-device-battery/issues/1234) |
+| IROK HE3 | `3554:F5E1` | 2.4G | [原始设备反馈](https://github.com/wushuai0802/myfinder-device-battery/issues/2093) |
+| Red Square Kiro | `3554:FB5A` | 2.4G | [设备描述符](https://github.com/ferloom/Wireless-Device-Battery-Monitor/issues/153) |
+| ARDOR GAMING Phantom Pro | `3554:F5C4` | 2.4G | [原版接收器描述符](https://github.com/ferloom/Wireless-Device-Battery-Monitor/issues/181) |
+| VGN Dragonfly 3 Master+ | `391D:1005` | USB 有线 | [USB 产品身份](https://github.com/wushuai0802/myfinder-device-battery/issues/1403) |
+| Teevolution Terra Pro | `3554:F520` | 2.4G | [1K 接收器电量记录](https://github.com/HeyOkay/HaloBattery/issues/448) |
+| Zenith Pro | `260D:1114` | 2.4G | [2.4G 电量记录](https://github.com/krisgfx9/Wireless-Device-Battery-Monitor/blob/main/README.md) |
+| ENDORFY LIV Plus Wireless | `3299:00A7` | 2.4G | [上游专用产品编号和协议](https://github.com/ferloom/Wireless-Device-Battery-Monitor/blob/7f78da506cb7bb12904d1a8e988191854e781ede/src/drivers/compx.rs) |
+
+鼠标使用 `FF02:0002` 上双向各 17 字节的 Report `08`，并验证 `0x55` 校验和。有证据的型号另限定 `MI_01`。VGN Dragonfly 3 Master+ 本项仅适配 `391D:1005` 的有线连接。Zenith Pro 当前表仅含公开验证过的无线编号。其余连接方式、充电状态和本批鼠标的 DPI 均待对应设备取证。
+
+### 键盘
+
+| 型号 | 2.4G VID:PID | 读取协议 |
+| --- | --- | --- |
+| EPOMAKER P75 | `342D:E479` | Sonix |
+| EPOMAKER TIDE 75 | `342D:E471` | Sonix |
+| Redragon Arlokks K742B | `342D:E4BC` | Sonix |
+| Royal Kludge R75 | `342D:E485` | Sonix |
+| WEIKAV MAX102 | `342D:E537` | Sonix |
+| MSI FORGE GK600 TKL WIRELESS | `0DB0:8A8F` | Sonix |
+| CIDOO QK104 PRO | `36B0:3122` | Sonix |
+| Lofree Flow2 | `388D:0003` | Sonix |
+| CIDOO QK61 | `36B0:3035` | Sonix |
+| CHERRY XTRFY MX 8.2 TKL Wireless XAGA | `046A:01C3` | Cherry |
+
+Sonix 设备使用 `FF60:0061` 的 33 字节无编号报告，读 `20 01` 的非零电量回复。该命令不提供充电状态。CHERRY XAGA 使用 `FF1C:0092` 上的 64 字节 Report `04`。其外部电源位无法确认正在充电或已充满。见 [Sonix 设备表及硬件状态](https://github.com/krisgfx9/Wireless-Device-Battery-Monitor/blob/main/README.md)和 [CHERRY 接收器协议表](https://github.com/ferloom/Wireless-Device-Battery-Monitor/blob/7f78da506cb7bb12904d1a8e988191854e781ede/src/drivers/cherry.rs)。
+
+离线专项运行 `dotnet run --project tests/MouseDock.ProtocolTests -c Release -- --verify-peripheral-power`。公开资料包含部分型号的硬件读数。MouseDock 的离线测试与公开读数的证据范围各见上表，本项目实机验证仍待完成。
+
 ## 五款鼠标和五款键盘的电量读取
 
 这批适配覆盖 10 个型号和 13 个 USB 产品编号。电量来自设备上报的百分比。每次查询限定在同一物理 USB 实例的唯一 HID 集合，按描述符核对报告号和长度。2.4G 鼠标在电量读取前后均须报告在线。接收器单独插入、设备休眠或回复无效时，本轮不给接收器创建外设卡片。

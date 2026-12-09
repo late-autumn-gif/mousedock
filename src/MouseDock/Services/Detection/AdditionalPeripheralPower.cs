@@ -62,7 +62,27 @@ internal static class AdditionalPeripheralPower
         new(0x046A, 0x01DA, "CHERRY XTRFY MX 8.3 TKL Wireless", Cherry, Wired: true),
         new(0x342D, 0xE489, "EPOMAKER Galaxy100", Sonix, Interface: 2),
         new(0x19F5, 0x3245, "NuPhy Air75 V2", Sonix),
-        new(0x19F5, 0x32F5, "NuPhy Halo75 V2", Sonix)
+        new(0x19F5, 0x32F5, "NuPhy Halo75 V2", Sonix),
+        new(0x3554, 0xFB2A, "Akko Pulse01", Compx, Interface: 1),
+        new(0x3554, 0xF5A2, "玄派 玄熊猫 P1", Compx, Interface: 1),
+        new(0x3554, 0xF54F, "雷神 ML6 PRO", Compx, Interface: 1),
+        new(0x3554, 0xF5E1, "IROK HE3", Compx, Interface: 1),
+        new(0x3554, 0xFB5A, "Red Square Kiro", Compx, Interface: 1),
+        new(0x3554, 0xF5C4, "ARDOR GAMING Phantom Pro", Compx, Interface: 1),
+        new(0x391D, 0x1005, "VGN Dragonfly 3 Master+", Compx, Wired: true, Interface: 1),
+        new(0x3554, 0xF520, "Teevolution Terra Pro", Compx),
+        new(0x260D, 0x1114, "Zenith Pro", Compx),
+        new(0x3299, 0x00A7, "ENDORFY LIV Plus Wireless", Compx),
+        new(0x342D, 0xE479, "EPOMAKER P75", Sonix),
+        new(0x342D, 0xE471, "EPOMAKER TIDE 75", Sonix),
+        new(0x342D, 0xE4BC, "Redragon Arlokks K742B", Sonix),
+        new(0x342D, 0xE485, "Royal Kludge R75", Sonix),
+        new(0x342D, 0xE537, "WEIKAV MAX102", Sonix),
+        new(0x0DB0, 0x8A8F, "MSI FORGE GK600 TKL WIRELESS", Sonix),
+        new(0x36B0, 0x3122, "CIDOO QK104 PRO", Sonix),
+        new(0x388D, 0x0003, "Lofree Flow2", Sonix),
+        new(0x36B0, 0x3035, "CIDOO QK61", Sonix),
+        new(0x046A, 0x01C3, "CHERRY XTRFY MX 8.2 TKL Wireless XAGA", Cherry)
     ];
 
     internal static Profile Find(ushort vid, ushort pid) => Array.Find(Profiles, p => p.Vid == vid && p.Pid == pid);

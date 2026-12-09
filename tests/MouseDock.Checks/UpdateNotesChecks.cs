@@ -39,17 +39,30 @@ internal static class UpdateNotesChecks
     internal static void Layout()
     {
         var notes = ReleaseNotes.Current();
-        Require(notes.Version == UpdateService.CurrentVersionText && notes.Features.Count > 0 && notes.Fixes.Count > 0 &&
-            notes.Devices.Any(item => item.Contains("Sprime PM1")) && notes.Devices.Any(item => item.Contains("Paro Aurora")),
+        Require(notes.Version == UpdateService.CurrentVersionText && notes.Features.Count > 0 &&
+            notes.Devices.Count > 0 && notes.Fixes.Count > 0,
             "The running build has no matching categorized notes in the offline resource.");
-        Require(notes.Features.Any(item => item.Contains("输出设备／输入设备")) &&
-            new[] { "iKF V11 Pro", "Corsair VOID", "Nova Pro Omni", "Viper V3 Pro SE" }
-                .All(name => notes.Devices.Any(item => item.Contains(name))),
-            "The notice is missing merged audio changes or the newly adapted mice.");
-        var entries = notes.Features.Concat(notes.Devices).Concat(notes.Fixes).ToArray();
-        Require(notes.Features.Any(item => item.Contains("自定义名称")) && notes.Devices.Any(item => item.Contains("Sora V3")) &&
-            !entries.Any(item => item.Contains("玻璃任务栏") || item.Contains("373B:11DC") || item.Contains("分支整合记录")),
-            "The notice mixed final upgrades with earlier features or test-only iterations.");
+
+        using var stream = typeof(ReleaseNotes).Assembly.GetManifestResourceStream("MouseDock.ReleaseNotes.md");
+        Require(stream != null, "The release notes resource is missing.");
+        using var source = new StreamReader(stream!);
+        string changelog = source.ReadToEnd();
+        var archived = ReleaseNotes.Read(new StringReader(changelog), "1.3.0");
+        Require(archived.Features.Any(item => item.Contains("输出设备／输入设备")) &&
+            archived.Features.Any(item => item.Contains("自定义名称")) &&
+            new[] { "Sprime PM1", "Paro Aurora", "iKF V11 Pro", "Corsair VOID", "Nova Pro Omni", "Viper V3 Pro SE", "Sora V3" }
+                .All(name => archived.Devices.Any(item => item.Contains(name))),
+            "The 1.3.0 archive is missing its audio, device naming or compatibility notes.");
+
+        var update = ReleaseNotes.Read(new StringReader(changelog), "1.3.1");
+        Require(update.Features.Any(item => item.Contains("十款鼠标和十款键盘")) &&
+            new[] { "VT9 PRO", "瓦尔基里", "HyperX", "Akitsu" }.All(name => update.Devices.Any(item => item.Contains(name))) &&
+            update.Fixes.Any(item => item.Contains("浅色")),
+            "The 1.3.1 announcement is missing its compatibility changes or light-theme fix.");
+        var entries = archived.Features.Concat(archived.Devices).Concat(archived.Fixes)
+            .Concat(update.Features).Concat(update.Devices).Concat(update.Fixes);
+        Require(!entries.Any(item => item.Contains("玻璃任务栏") || item.Contains("373B:11DC") || item.Contains("分支整合记录")),
+            "A release announcement contains test-only entries.");
         foreach (string theme in new[] { "dusk", "cloud" })
         {
             var window = new UpdateNotesWindow(notes, ThemePreset.ById(theme)) { ShowActivated = false, ShowInTaskbar = false };

@@ -28,7 +28,27 @@ internal static class AdditionalPeripheralPowerRegression
             (0x046A, 0x01DA, "CHERRY XTRFY MX 8.3 TKL Wireless", Cherry, true, null, null),
             (0x342D, 0xE489, "EPOMAKER Galaxy100", Sonix, false, 2, null),
             (0x19F5, 0x3245, "NuPhy Air75 V2", Sonix, false, null, null),
-            (0x19F5, 0x32F5, "NuPhy Halo75 V2", Sonix, false, null, null)
+            (0x19F5, 0x32F5, "NuPhy Halo75 V2", Sonix, false, null, null),
+            (0x3554, 0xFB2A, "Akko Pulse01", Compx, false, 1, null),
+            (0x3554, 0xF5A2, "玄派 玄熊猫 P1", Compx, false, 1, null),
+            (0x3554, 0xF54F, "雷神 ML6 PRO", Compx, false, 1, null),
+            (0x3554, 0xF5E1, "IROK HE3", Compx, false, 1, null),
+            (0x3554, 0xFB5A, "Red Square Kiro", Compx, false, 1, null),
+            (0x3554, 0xF5C4, "ARDOR GAMING Phantom Pro", Compx, false, 1, null),
+            (0x391D, 0x1005, "VGN Dragonfly 3 Master+", Compx, true, 1, null),
+            (0x3554, 0xF520, "Teevolution Terra Pro", Compx, false, null, null),
+            (0x260D, 0x1114, "Zenith Pro", Compx, false, null, null),
+            (0x3299, 0x00A7, "ENDORFY LIV Plus Wireless", Compx, false, null, null),
+            (0x342D, 0xE479, "EPOMAKER P75", Sonix, false, null, null),
+            (0x342D, 0xE471, "EPOMAKER TIDE 75", Sonix, false, null, null),
+            (0x342D, 0xE4BC, "Redragon Arlokks K742B", Sonix, false, null, null),
+            (0x342D, 0xE485, "Royal Kludge R75", Sonix, false, null, null),
+            (0x342D, 0xE537, "WEIKAV MAX102", Sonix, false, null, null),
+            (0x0DB0, 0x8A8F, "MSI FORGE GK600 TKL WIRELESS", Sonix, false, null, null),
+            (0x36B0, 0x3122, "CIDOO QK104 PRO", Sonix, false, null, null),
+            (0x388D, 0x0003, "Lofree Flow2", Sonix, false, null, null),
+            (0x36B0, 0x3035, "CIDOO QK61", Sonix, false, null, null),
+            (0x046A, 0x01C3, "CHERRY XTRFY MX 8.2 TKL Wireless XAGA", Cherry, false, null, null)
         ];
         foreach (var (vid, pid, name, family, wired, mi, charging) in cases)
         {
@@ -126,8 +146,12 @@ internal static class AdditionalPeripheralPowerRegression
             offline.Commands.Count == 1, "offline receiver never asks for battery");
         Check(ReadWire(f1, new(dropped, 17, 17), null).Level == -1 && dropped.Commands.Count == 3,
             "link lost after battery discards the level");
-        Check(Find(0x3554, 0xFB3E) == null && Find(0x3554, 0xF5C4) == null && Find(0x046A, 0x01CF) == null,
-            "distinct versions and shared receivers are outside these adapters");
+        Check(Find(0x3554, 0xFB3E) == null && Find(0x3554, 0xF53C) == null &&
+            Find(0x3554, 0xF5D5) == null && Find(0x391D, 0x1A05) == null && Find(0x046A, 0x01CF) == null,
+            "shared receivers and other editions are outside these adapters");
+        Check(Find(0x3554, 0xF5C4).Model != Find(0x3554, 0xF52D).Model &&
+            Find(0x1532, 0x00A7) == null,
+            "Phantom editions and vendor-specific PIDs retain distinct identities");
 
         CheckIsolation(f1, Check);
         CheckIsolation(Find(0x19F5, 0x3245), Check);

@@ -25,9 +25,9 @@ if (args.Contains("--verify-logitech-paired-mouse"))
     Console.WriteLine($"PASS {LogitechPairedMouseRegression.Run()} Logitech paired mouse checks.");
     return;
 }
-if (args.Contains("--verify-ten-peripherals"))
+if (args.Contains("--verify-ten-peripherals") || args.Contains("--verify-peripheral-power"))
 {
-    Console.WriteLine($"PASS {AdditionalPeripheralPowerRegression.Run()} five-mouse five-keyboard checks.");
+    Console.WriteLine($"PASS {AdditionalPeripheralPowerRegression.Run()} scoped mouse and keyboard checks.");
     return;
 }
 if (args.Contains("--verify-arbiter-akitsu"))
