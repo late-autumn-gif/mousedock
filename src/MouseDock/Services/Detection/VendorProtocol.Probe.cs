@@ -86,7 +86,7 @@ namespace MouseDock.Services.Detection
 
             if (ArbiterAkitsuProtocol.Find(vid, pid) != null || AdditionalPeripheralPower.Find(vid, pid) != null ||
                 HeadsetExpansionHyperX.Find(vid, pid).Model != null ||
-                HeadsetReceiverPower.Find(vid, pid) != null ||
+                HeadsetReceiverPower.Find(vid, pid) != null || (vid, pid) == (0x1532, 0x053C) ||
                 ReportedReceiverRoute(vid, pid, requestedName) != null || IsRogOmni(vid, pid) || IsMchoseA7V2(vid, pid) || IsAtkZeroBitMouse(vid,pid) || ZeroRainyProtocol.IsAtkA9Receiver(vid,pid) || IsRainy75Candidate(vid,pid) || (IsScopedModernMouse(vid,pid,requestedName)||IsScopedG7(vid,pid,requestedName)) || IsMchoseV9Pro(vid,pid,requestedName) || IsScopedInphic(vid,pid,requestedName) || scanOnly || (vid == 0xA8A5 && pid == 0x2255) || AulaBatteryProtocol.IsCandidate(vid, pid, requestedName) || OriginalGpwProtocol.IsCandidate(vid,pid))
             {
                 text.AppendLine("此设备命中专用读取器，不运行跨实例通用探针。");

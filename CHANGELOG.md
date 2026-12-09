@@ -4,6 +4,7 @@
 
 ### 设备兼容性
 
+- 再适配十款鼠标、十款键盘和十款耳机，补充 Logitech Centurion、ASTRO 基座、Razer 和 DARKRIM 的只读电量协议。按型号和连接通道校验回复与充电字段。见[本批型号与通道](docs/SUPPORTED-DEVICES.md#第二批三十款鼠标键盘与耳机)。
 - 新增十款鼠标、十款键盘和十款耳机的只读电量适配。Lofree Hypace 的 2.4G、Logitech G325 和指定 Razer 耳机通道支持已确认的充电状态。离线验证与实机待验范围见[型号与连接方式](docs/SUPPORTED-DEVICES.md#三十款鼠标键盘与耳机)。
 
 ## MouseDock 1.3.1（2026-12-09，Windows x64）

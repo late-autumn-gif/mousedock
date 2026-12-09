@@ -35,7 +35,7 @@ internal static class HeadsetExpansionProfiles
         (0x1532, 0x0528) => "Razer2020",
         (0x1532, 0x0557) => "RazerControl",
         (0x1532, 0x0555 or 0x0556) => "BlacksharkPa",
-        (0x1532, 0x053A) => "BarracudaPa",
+        (0x1532, 0x053A or 0x053C) => "BarracudaPa",
         (0x1532, 0x0577 or 0x101B) => "RazerV3Pro",
         (0x1532, 0x057A) => "RazerV3Passive",
         (0x054C, 0x0EBF) => "SonyH5",
@@ -88,7 +88,7 @@ internal static class HeadsetExpansionProfiles
             "Razer2020" => Mi(c, 3) && c.UsagePage == 0xFF00 && c.Usage == 1 && io64 && c.Feature == 64,
             "RazerControl" => c.UsagePage == 0xFF00 && c.Feature == 91,
             "BlacksharkPa" => c.UsagePage is 0xFF00 or 0xFF14 && io64,
-            "BarracudaPa" => c.UsagePage == 0xFF00 && io64,
+            "BarracudaPa" => c.UsagePage == 0xFF00 && io64 && (c.Pid != 0x053C || c.Usage == 1),
             "RazerV3Pro" => c.UsagePage == 0xFF14 && c.Usage == 1 && io64 && c.Feature == 0 &&
                 (c.Pid != 0x101B || Mi(c, 5)),
             "RazerV3Passive" => Mi(c, 5) && c.UsagePage == 0xFF14 && c.Usage == 1 && io64,

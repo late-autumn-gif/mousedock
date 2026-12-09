@@ -70,17 +70,38 @@ internal static class AdditionalPeripheralPowerRegression
             (0x342D, 0xEA80, "IO Custom 68", Sonix, false, null, null),
             (0x373B, 0x111F, "ATK A87 Pro", Sonix, false, null, null),
             (0x373B, 0x1151, "ATK A98 Pro", Sonix, false, null, null),
-            (0x373B, 0x11FF, "ATK YOGO 75 PRO", Sonix, false, null, null)
+            (0x373B, 0x11FF, "ATK YOGO 75 PRO", Sonix, false, null, null),
+            (0x379A, 0x3901, "HATOR Pulsar 3 Ultra", Compx, false, null, null),
+            (0x379A, 0x3904, "HATOR Pulsar 3 PRO", Compx, false, null, null),
+            (0x379A, 0x0CF0, "HATOR Quasar 3WL", Compx, false, null, null),
+            (0x260D, 0x1156, "DAREU CM610 MAX", Compx, false, null, null),
+            (0x260D, 0x1261, "DAREU AE6 V2", Compx, false, null, null),
+            (0x260D, 0x1154, "DAREU A950 Wing", Compx, false, null, null),
+            (0x3554, 0xF514, "AJAZZ AJ179 V2", Compx, false, null, null),
+            (0x3554, 0xF548, "GravaStar Mercury M1 Pro", Compx, false, null, null),
+            (0x3662, 0x2012, "Pwnage Symm 3", Compx, false, null, null),
+            (0x3554, 0xFB4A, "VGN UFO Pro", Compx, false, null, null),
+            (0x342D, 0xE4C2, "MonsGeek M1 V5 VIA", Sonix, false, null, null),
+            (0x0DB0, 0x0CA0, "MSI FORGE TKL W FRIEREN EDITION", Sonix, false, null, null),
+            (0x36B0, 0x30BD, "Essential75", Sonix, false, null, null),
+            (0x342D, 0xE49F, "Spade65", Sonix, false, null, null),
+            (0xFFFE, 0x003D, "CM81 Zeno", Sonix, false, null, null),
+            (0x373B, 0x1053, "ATK MAD60", Sonix, false, null, null),
+            (0x6D66, 0x8888, "Meletrix Zoom75", Sonix, false, null, null),
+            (0x362D, 0xD107, "JZM5", Sonix, false, null, null),
+            (0x046A, 0x01CF, "CHERRY MX 3.0S Wireless Pokémon Edition", Cherry, false, null, null),
+            (0x342D, 0xE411, "Dark Project ALU87A Onionite", Gsky, false, null, null)
         ];
         foreach (var (vid, pid, name, family, wired, mi, charging) in cases)
         {
             var profile = Find(vid, pid) ?? throw new InvalidOperationException("Missing peripheral profile");
             string id = $"{vid:X4}:{pid:X4}";
-            var route = ExtraDeviceRoutes.Find(vid, pid, "USB peripheral");
+            string product = profile.Product ?? "USB peripheral";
+            var route = ExtraDeviceRoutes.Find(vid, pid, product);
             Check(profile.Family == family && profile.Interface == mi &&
                 route.Kind == (family == Compx ? DeviceKind.Mouse : DeviceKind.Keyboard) &&
                 route.DiscoveredKind == DeviceKind.Other && route.LiveSampleName == name &&
-                route.Transport == (wired ? "USB" : "2.4G") && DeviceRoutes.Find(vid, pid, "USB peripheral")?.Reader == route.Reader,
+                route.Transport == (wired ? "USB" : "2.4G") && DeviceRoutes.Find(vid, pid, product)?.Reader == route.Reader,
                 id + " exact primary route");
 
             var trace = new BatteryReplay.Trace();
@@ -88,7 +109,7 @@ internal static class AdditionalPeripheralPowerRegression
             var sample = ReadWire(profile, new(link, profile.Input, profile.Output), trace);
             var command = Request(profile);
             byte[] expectedCommands = family == Compx && !wired ? [3, 4, 3] :
-                family == Compx ? [4, 4] : family == Cherry ? [0x72, 0x72] : [0x20, 0x20];
+                family == Compx ? [4, 4] : family == Cherry ? [0x72, 0x72] : family == Gsky ? [5, 5] : [0x20, 0x20];
             Check(sample.Level == 65 && sample.Model == name && sample.ChargingKnown == charging.HasValue &&
                 sample.Charging == (charging == true) && sample.MouseTypeConfirmed == (family == Compx) &&
                 link.Commands.Select(c => c[1]).SequenceEqual(expectedCommands), id + " battery exchange rejects echo and stale input");
@@ -96,6 +117,7 @@ internal static class AdditionalPeripheralPowerRegression
             {
                 Compx => Packet(17, 8, 4).Select((b, i) => i == 16 ? (byte)0x49 : b),
                 Cherry => Packet(64, 4, 0x72, 0, 0x1A, 3, 0, 0, 0x55),
+                Gsky => Packet(33, 0, 5, 1, 1, 0x0A, 7, 0x8B),
                 _ => Packet(33, 0, 0x20, 1).Select((b, i) => i == 32 ? (byte)0x21 : b)
             }), id + " all bytes of documented read query");
             command[^1] ^= 1;
@@ -112,7 +134,7 @@ internal static class AdditionalPeripheralPowerRegression
             descriptor.InputSizes[profile.Report]--;
             Check(!MatchesReports(profile, descriptor), id + " wrong input report length");
 
-            var collection = new BatteryReplay.Collection("receiver-1", 1, vid, pid, "USB peripheral",
+            var collection = new BatteryReplay.Collection("receiver-1", 1, vid, pid, product,
                 page, usage, profile.Output, profile.Output, 0, false, mi == 2,
                 InterfaceLabel: mi.HasValue ? $"MI_{mi:X2}/COL_02" : null,
                 ReportIds: $"IN[{profile.Report:X2}] OUT[{profile.Report:X2}] FEATURE[]");
@@ -169,7 +191,7 @@ internal static class AdditionalPeripheralPowerRegression
         Check(ReadWire(f1, new(dropped, 17, 17), null).Level == -1 && dropped.Commands.Count == 3,
             "link lost after battery discards the level");
         Check(Find(0x3554, 0xFB3E) == null && Find(0x3554, 0xF53C) == null &&
-            Find(0x3554, 0xF5D5) == null && Find(0x391D, 0x1A05) == null && Find(0x046A, 0x01CF) == null,
+            Find(0x3554, 0xF5D5) == null && Find(0x391D, 0x1A05) == null && Find(0x046A, 0x01CE) == null,
             "shared receivers and other editions are outside these adapters");
         Check(Find(0x3554, 0xF5C4).Model != Find(0x3554, 0xF52D).Model &&
             Find(0x1532, 0x00A7) == null,
@@ -179,6 +201,12 @@ internal static class AdditionalPeripheralPowerRegression
         var dareuReport = Convert.FromHexString("0804000000025F000FEC000000000000ED");
         Check(Decode(dareu, dareuReport) is { Level: 95, ChargingKnown: false },
             "DAREU A950 PRO public battery capture preserves the reported 95 percent");
+
+        var onionite = Find(0x342D, 0xE411);
+        Check(ExtraDeviceRoutes.Find(0x342D, 0xE411, "RSQ_20055_2.4G")?.Reader != onionite.Reader &&
+            ExtraDeviceRoutes.Find(0x342D, 0xE411, null)?.Reader != onionite.Reader,
+            "Onionite does not claim other keyboards using the shared ID");
+        Check(Decode(onionite, Power(onionite, 0, false)) == null, "Onionite rejects zero placeholders");
 
         CheckIsolation(f1, Check);
         CheckIsolation(Find(0x19F5, 0x3245), Check);
@@ -245,6 +273,7 @@ internal static class AdditionalPeripheralPowerRegression
     {
         Compx => CompxFrame(4, 2, level, charging ? (byte)1 : (byte)0, 0x0F, 0x44, 0xDE, 0xAD, 0xBE, 0xEF),
         Cherry => Packet(64, 4, 0x72, 0, 0x1A, 3, 0, 0, 0x55, level, charging ? (byte)1 : (byte)0, 0xDE, 0xAD, 0xBE, 0xEF),
+        Gsky => Packet(32, 5, 0xA1, 1, 0x0A, 7, 0x8B, 0xDE, 0xAD, level, 0x37, 0xBE, 0xEF),
         _ => Packet(32, 0x20, 1, 0, level, 0xDE, 0xAD, 0xBE, 0xEF)
     };
 

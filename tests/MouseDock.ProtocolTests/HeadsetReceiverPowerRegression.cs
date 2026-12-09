@@ -159,6 +159,7 @@ internal static class HeadsetReceiverPowerRegression
 
         CheckDiscovery(Check);
         CheckAddedHeadsets(Check);
+        HeadsetRadioRegression.Run(Check);
         return checks;
     }
 
@@ -184,6 +185,8 @@ internal static class HeadsetReceiverPowerRegression
             (0x38A6, 0x0001, "AULA A7 Pro", "MI_00", 0xFF90, 1, 64, 64, 0,
                 "IN[55] OUT[55] FEATURE[]", [0x55, 0x65, 80, 2], 80, false),
             (0x1532, 0x051C, "Razer Nari", "MI_05", 0xFF00, 1, 0, 0, 64,
+                "IN[] OUT[] FEATURE[FF]", [0xFF, 0x0F, 5, 0xFE, 0x12, 4, 0x1F, 8, 5, 3, 5, 2, 0x0D, 0xE0, 30], 30, false),
+            (0x1532, 0x051E, "Razer Nari Essential", "MI_05", 0xFF00, 1, 0, 0, 64,
                 "IN[] OUT[] FEATURE[FF]", [0xFF, 0x0F, 5, 0xFE, 0x12, 4, 0x1F, 8, 5, 3, 5, 2, 0x0D, 0xE0, 30], 30, false),
             (0x1532, 0x0536, "Razer Barracuda X (2021)", "MI_03", 0xFF00, 1, 0, 0, 64,
                 "IN[] OUT[] FEATURE[FF]", [0xFF, 0x0F, 5, 0xFE, 0x12, 4, 0x1F, 8, 5, 2, 3, 6, 0x10, 0x88, 100], 100, false)

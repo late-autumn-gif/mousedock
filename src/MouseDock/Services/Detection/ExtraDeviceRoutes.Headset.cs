@@ -35,6 +35,9 @@ internal static partial class ExtraDeviceRoutes
         string family = VendorProtocol.ExtraHeadsetFamily(vid, pid, product);
         if (family == null) return;
         route = new(DeviceKind.Headset, family, family == HeadsetExpansionIkf.V11ProFamily ? "2.4G" : null)
-        { Query = VendorProtocol.ReadExtraHeadset };
+        {
+            Query = VendorProtocol.ReadExtraHeadset,
+            LiveSampleName = (vid, pid) == (0x1532, 0x053C) ? BatteryReplay.Barracuda24Model : null
+        };
     }
 }

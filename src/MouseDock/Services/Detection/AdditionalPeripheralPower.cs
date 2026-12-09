@@ -12,17 +12,19 @@ internal static class AdditionalPeripheralPower
     internal const string Compx = "CompXPeripheralPower";
     internal const string Cherry = "CherryMxWirelessPower";
     internal const string Sonix = "SonixKeyboardPower";
+    internal const string Gsky = "GskyKeyboardPower";
     internal const string RequestStage = "peripheral-power-request";
     internal const string ResponseStage = "peripheral-power-response";
     internal const int ReplyMs = 700;
     private const int TransactionMs = 3000;
 
     internal sealed record Profile(ushort Vid, ushort Pid, string Model, string Family, bool Wired = false,
-        int? Interface = null, bool ChargingConfirmed = false)
+        int? Interface = null, bool ChargingConfirmed = false, string Product = null)
     {
         internal DeviceKind Kind => Family == Compx ? DeviceKind.Mouse : DeviceKind.Keyboard;
         internal string Reader => "Extra" + Kind + ":" + Family;
-        internal bool Unnumbered => Family == Sonix;
+        internal bool Unnumbered => Family is Sonix or Gsky;
+        internal bool MatchesProduct(string product) => Product == null || Name(product) == Name(Product);
         internal byte Report => Family == Compx ? (byte)8 : Family == Cherry ? (byte)4 : (byte)0;
         internal int Output => Family == Compx ? 17 : Family == Cherry ? 64 : 33;
         internal int Input => Unnumbered ? Output - 1 : Output;
@@ -36,13 +38,13 @@ internal static class AdditionalPeripheralPower
             {
                 Compx => page == 0xFF02 && usage == 2 && feature == 0,
                 Cherry => page == 0xFF1C && usage == 0x92,
-                Sonix => page == 0xFF60 && usage == 0x61,
+                Sonix or Gsky => page == 0xFF60 && usage == 0x61,
                 _ => false
             };
 
         internal bool Matches(HidDiscovery.VendorCollectionInfo channel)
         {
-            if (channel?.Path == null || channel.Vid != Vid || channel.Pid != Pid) return false;
+            if (channel?.Path == null || channel.Vid != Vid || channel.Pid != Pid || !MatchesProduct(channel.Product)) return false;
             HidInventory.ParsePath(channel.Path, out _, out _, out string label);
             return Matches(label, channel.UsagePage, channel.Usage, channel.Input, channel.Output, channel.Feature);
         }
@@ -104,12 +106,32 @@ internal static class AdditionalPeripheralPower
         new(0x342D, 0xEA80, "IO Custom 68", Sonix),
         new(0x373B, 0x111F, "ATK A87 Pro", Sonix),
         new(0x373B, 0x1151, "ATK A98 Pro", Sonix),
-        new(0x373B, 0x11FF, "ATK YOGO 75 PRO", Sonix)
+        new(0x373B, 0x11FF, "ATK YOGO 75 PRO", Sonix),
+        new(0x379A, 0x3901, "HATOR Pulsar 3 Ultra", Compx),
+        new(0x379A, 0x3904, "HATOR Pulsar 3 PRO", Compx),
+        new(0x379A, 0x0CF0, "HATOR Quasar 3WL", Compx),
+        new(0x260D, 0x1156, "DAREU CM610 MAX", Compx),
+        new(0x260D, 0x1261, "DAREU AE6 V2", Compx),
+        new(0x260D, 0x1154, "DAREU A950 Wing", Compx),
+        new(0x3554, 0xF514, "AJAZZ AJ179 V2", Compx),
+        new(0x3554, 0xF548, "GravaStar Mercury M1 Pro", Compx),
+        new(0x3662, 0x2012, "Pwnage Symm 3", Compx),
+        new(0x3554, 0xFB4A, "VGN UFO Pro", Compx),
+        new(0x342D, 0xE4C2, "MonsGeek M1 V5 VIA", Sonix),
+        new(0x0DB0, 0x0CA0, "MSI FORGE TKL W FRIEREN EDITION", Sonix),
+        new(0x36B0, 0x30BD, "Essential75", Sonix),
+        new(0x342D, 0xE49F, "Spade65", Sonix),
+        new(0xFFFE, 0x003D, "CM81 Zeno", Sonix),
+        new(0x373B, 0x1053, "ATK MAD60", Sonix),
+        new(0x6D66, 0x8888, "Meletrix Zoom75", Sonix),
+        new(0x362D, 0xD107, "JZM5", Sonix),
+        new(0x046A, 0x01CF, "CHERRY MX 3.0S Wireless Pokémon Edition", Cherry),
+        new(0x342D, 0xE411, "Dark Project ALU87A Onionite", Gsky, Product: "ONIONITE87_2.4G")
     ];
 
     internal static Profile Find(ushort vid, ushort pid) => Array.Find(Profiles, p => p.Vid == vid && p.Pid == pid);
     internal static bool IsReader(string reader) => reader is "ExtraMouse:" + Compx or
-        "ExtraKeyboard:" + Cherry or "ExtraKeyboard:" + Sonix;
+        "ExtraKeyboard:" + Cherry or "ExtraKeyboard:" + Sonix or "ExtraKeyboard:" + Gsky;
 
     internal static HidDiscovery.VendorCollectionInfo SelectChannel(Profile profile, string instance,
         IReadOnlyList<HidDiscovery.VendorCollectionInfo> channels)
@@ -144,6 +166,7 @@ internal static class AdditionalPeripheralPower
     {
         if (profile.Family == Compx) return CompxMouseBattery.CreateCommand(status ? (byte)3 : (byte)4);
         if (profile.Family == Cherry) return Packet(64, 4, 0x72, 0, 0x1A, 3, 0, 0, 0x55);
+        if (profile.Family == Gsky) return Packet(33, 0, 5, 1, 1, 0x0A, 7, 0x8B);
         var query = Packet(33, 0, 0x20, 1);
         query[^1] = 0x21;
         return query;
@@ -223,6 +246,10 @@ internal static class AdditionalPeripheralPower
                 // 该位表示接入 USB 电源。接入电源也可能是在满电维持状态。
                 if (raw[9] == 0) charging = false;
                 break;
+            case Gsky:
+                if (raw is not [5, 0xA1, 1, 0x0A, 7, 0x8B, ..] || raw[8] == 0) return null;
+                level = raw[8];
+                break;
             case Sonix:
                 if (raw[0] != 0x20 || raw[1] != 1 || raw[2] != 0 || raw[3] == 0) return null;
                 level = raw[3];
@@ -240,6 +267,7 @@ internal static class AdditionalPeripheralPower
 
     private static byte[] Redact(Profile profile, byte[] request, byte[] raw)
     {
+        if (profile.Family == Gsky) return PassiveBatteryNotifications.Mask(raw, 0, 1, 2, 3, 4, 5, 8);
         int publicLength = profile.Family == Sonix ? 4 :
             profile.Family == Compx && request[1] == 3 ? 7 : 10;
         var masked = new byte[raw.Length];

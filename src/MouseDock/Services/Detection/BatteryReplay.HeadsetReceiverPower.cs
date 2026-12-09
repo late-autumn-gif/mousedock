@@ -9,6 +9,64 @@ namespace MouseDock.Services.Detection;
 
 internal static partial class BatteryReplay
 {
+    internal const string Barracuda24Model = "Razer Barracuda 2.4";
+
+    private static Result ReplayBarracuda24(Query query, Collection[] collections)
+    {
+        Result Missing(string status) => new(query.Receiver, query.Interface, query.Protocol, status,
+            Barracuda24Model, null, null, "unavailable");
+        if (query.Status != "Online") return Missing(query.Status);
+        var channels = collections.Where(c => c.Receiver == query.Receiver && !c.Excluded &&
+            (c.Vid, c.Pid, c.Page, c.Usage, c.Input, c.Output) == (0x1532, 0x053C, 0xFF00, 1, 64, 64)).Take(2).ToArray();
+        if (channels.Length != 1 || channels[0].ReportIds?.StartsWith("IN[01] OUT[01] ", StringComparison.Ordinal) != true ||
+            query.Interface.HasValue && query.Interface != channels[0].Interface) return Missing("collection-mismatch");
+
+        var start = HeadsetExpansionRazerPa.Request(false, true).AsSpan();
+        var poll = HeadsetExpansionRazerPa.Request(false).AsSpan();
+        var end = HeadsetExpansionRazerPa.Request(false, false).AsSpan();
+        bool active = false;
+        DateTimeOffset? sent = null;
+        int rounds = 0;
+        int currentLevel = -1, lastLevel = -1;
+        try
+        {
+            foreach (var sample in query.Samples ?? [])
+            {
+                if (sample?.Stage is not ("expansion-output" or "expansion-input" or "expansion-cleanup-output") || !sample.Ok)
+                    continue;
+                if (sample.Length is < 17 or > 64 || sample.Hex?.Length != 2 * sample.Length)
+                    return Missing("invalid-captured-frame");
+                var frame = Convert.FromHexString(sample.Hex);
+                if (sample.Stage == "expansion-output" && !active && frame.AsSpan().SequenceEqual(start))
+                {
+                    active = true;
+                    sent = null;
+                    currentLevel = -1;
+                }
+                else if (sample.Stage == "expansion-output" && active && currentLevel < 0 && frame.AsSpan().SequenceEqual(poll))
+                    sent = sample.At;
+                else if (sample.Stage == "expansion-input" && active && sent is { } tx && sample.At is { } rx &&
+                    rx >= tx && rx - tx <= TimeSpan.FromMilliseconds(1000) && currentLevel < 0)
+                    currentLevel = HeadsetExpansionRazerPa.Decode(frame, false).Level;
+                else if (sample.Stage == "expansion-cleanup-output" && active && currentLevel >= 0 && frame.AsSpan().SequenceEqual(end))
+                {
+                    active = false;
+                    rounds++;
+                    lastLevel = currentLevel;
+                }
+                else return Missing("invalid-captured-frame");
+            }
+        }
+        catch (Exception ex) when (ex is FormatException or System.IO.InvalidDataException)
+        {
+            return Missing("invalid-captured-frame");
+        }
+        return !active && rounds == 2 && lastLevel == query.ObservedPercent
+            ? new(query.Receiver, channels[0].Interface, query.Protocol, query.Status, Barracuda24Model,
+                lastLevel, null, "captured-redacted")
+            : Missing("invalid-captured-frame");
+    }
+
     private static Result ReplayHeadsetReceiverPower(Query query, Collection[] collections, Profile profile)
     {
         Result Missing(string status) => new(query.Receiver, query.Interface, query.Protocol, status,
@@ -42,12 +100,22 @@ internal static partial class BatteryReplay
                     (readAt - sentAt).TotalMilliseconds > 1900 ||
                     (index > 2 && sentAt < samples[index - 3].At) ||
                     tx.Length != request.Length || tx.Hex?.Length != request.Length * 2 ||
-                    rx.Length is < 2 or > 16 || rx.Hex?.Length != rx.Length * 2 ||
+                    (profile.Radio == RadioProtocol.None ? rx.Length is < 2 or > 16 : rx.Length != 64) ||
+                    rx.Hex?.Length != rx.Length * 2 ||
                     !Convert.FromHexString(tx.Hex).AsSpan().SequenceEqual(request)) return null;
                 return Convert.FromHexString(rx.Hex);
             }
 
-            Reading reading = profile.IsJbl
+            Reading reading = profile.Radio != RadioProtocol.None
+                ? ReadRadio(profile, samples.FirstOrDefault()?.Sequence ?? 0, (request, accept, _) =>
+                {
+                    byte? sequence = samples.FirstOrDefault()?.Sequence;
+                    if (index + 1 >= samples.Length || samples[index].Sequence != sequence ||
+                        samples[index + 1].Sequence != sequence) return null;
+                    var response = Exchange(request);
+                    return response != null && accept(response) ? response : null;
+                })
+                : profile.IsJbl
                 ? Exchange([JblLink]) is [JblLink, 1] &&
                     Exchange([JblBattery]) is [JblBattery, <= 100] battery &&
                     Exchange([JblLink]) is [JblLink, 1] ? WithModel(profile, battery[1]) : null

@@ -354,6 +354,8 @@ internal static partial class BatteryReplay
         if (MsiWirelessMouseProtocol.FindReader(query.Protocol) is { } msi) return ReplayMsiWirelessMouse(query, collections, msi);
         if (query.Protocol == BeitongKp70Protocol.Reader) return ReplayBeitongKp70(query, collections);
         if (query.Protocol == HyperXPulsefireSagaProProtocol.Reader) return ReplayHyperXPulsefireSagaPro(query, collections);
+        if (query.Protocol == "ExtraHeadset:BarracudaPa" && query.Model == Barracuda24Model)
+            return ReplayBarracuda24(query, collections);
         if (HeadsetReceiverPower.FindReader(query.Protocol) is { } headset)
             return ReplayHeadsetReceiverPower(query, collections, headset);
         const string headsetPrefix = "ExtraHeadset:";

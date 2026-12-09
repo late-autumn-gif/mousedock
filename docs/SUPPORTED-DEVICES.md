@@ -11,6 +11,61 @@
 
 下表混合历史实测、静态协议与待核验条目，逐行备注才是证据范围，不能统称实测支持。VID/PID 与协议的全量清单（含还没支持的）在 [device-db](device-db/README.md)，四份文件：给人看的 md、给程序吃的 json/csv、以及能直接并库的 `devices-merged.json`。
 
+## 第二批三十款鼠标键盘与耳机
+
+本批表列 30 款设备和各自的 USB 产品编号。扫描先确认同一物理实例和所需报告，再执行只读电量查询。无线接收器单独插入或无有效回复时，保持外设未确认。未在表中列出的连接和充电状态留待对应型号取证。
+
+### 鼠标
+
+| 型号 | 2.4G VID:PID |
+| --- | --- |
+| HATOR Pulsar 3 Ultra | `379A:3901` |
+| HATOR Pulsar 3 PRO | `379A:3904` |
+| HATOR Quasar 3WL | `379A:0CF0` |
+| DAREU CM610 MAX | `260D:1156` |
+| DAREU AE6 V2 | `260D:1261` |
+| DAREU A950 Wing | `260D:1154` |
+| AJAZZ AJ179 V2 | `3554:F514` |
+| GravaStar Mercury M1 Pro | `3554:F548` |
+| Pwnage Symm 3 | `3662:2012` |
+| VGN UFO Pro | `3554:FB4A` |
+
+限定 `FF02:0002` 双向 17 字节报告 `08`。读数必须通过 CompX 校验和，并在查询前后确认无线在线。本批鼠标只接入电量，充电和 DPI 待对应型号验证。[上游 CompX 设备表](https://github.com/ferloom/Wireless-Device-Battery-Monitor/blob/7f78da506cb7bb12904d1a8e988191854e781ede/src/drivers/compx.rs)
+
+### 键盘
+
+| 型号 | 2.4G VID:PID | 协议 |
+| --- | --- | --- |
+| MonsGeek M1 V5 VIA | `342D:E4C2` | Sonix |
+| MSI FORGE TKL W FRIEREN EDITION | `0DB0:0CA0` | Sonix |
+| Essential75 | `36B0:30BD` | Sonix |
+| Spade65 | `342D:E49F` | Sonix |
+| CM81 Zeno | `FFFE:003D` | Sonix |
+| ATK MAD60 | `373B:1053` | Sonix |
+| Meletrix Zoom75 | `6D66:8888` | Sonix |
+| JZM5 | `362D:D107` | Sonix |
+| CHERRY MX 3.0S Wireless Pokémon Edition | `046A:01CF` | Cherry |
+| Dark Project ALU87A Onionite | `342D:E411` | Gsky |
+
+Sonix 和 Gsky 限定 `FF60:0061` 的 33 字节无编号报告，并要求两次有效非零电量。Dark Project Onionite 须同时匹配产品串 `ONIONITE87_2.4G`，排除使用同一个编号的 Red Square 等键盘。CHERRY 宝可梦版用 64 字节 Report `04`，外接电源位保留为充电未知。[Sonix 设备表](https://github.com/ferloom/Wireless-Device-Battery-Monitor/blob/7f78da506cb7bb12904d1a8e988191854e781ede/src/drivers/sonix.rs) · [Gsky 协议](https://github.com/ferloom/Wireless-Device-Battery-Monitor/blob/7f78da506cb7bb12904d1a8e988191854e781ede/src/drivers/gsky.rs) · [CHERRY 协议](https://github.com/ferloom/Wireless-Device-Battery-Monitor/blob/7f78da506cb7bb12904d1a8e988191854e781ede/src/drivers/cherry.rs)
+
+### 耳机
+
+| 型号 | VID:PID | 通道和读取范围 |
+| --- | --- | --- |
+| Logitech G PRO X 2 LIGHTSPEED | `046D:0AF7` | 2.4G，Centurion Report `51`，电量和充电 |
+| Logitech G522 LIGHTSPEED | `046D:0B18` | 2.4G，Centurion `50 23`，电量和充电 |
+| Logitech ASTRO A20 X | `046D:0B35` | 2.4G，MI_05，Centurion `50 23`，电量和充电 |
+| ASTRO A50 Gen 4 | `9886:002C` | USB 基座的 PC 模式，电量和充电 |
+| ASTRO A50 Gen 3 | `9886:0015` | USB 基座，电量和充电，当前仅覆盖表列编号 |
+| Razer Kraken V4 | `1532:056C` | 2.4G，Report `02` 序号和 XOR 匹配，电量和充电 |
+| Razer BlackShark V3 X HyperSpeed | `1532:057D` | 2.4G，MI_00，Report `07` Feature，电量和充电 |
+| Razer Nari Essential | `1532:051E` | 2.4G，Feature `FF`，设备上报电量档位。充电时百分比未知 |
+| Razer Barracuda 2.4 | `1532:053C` | 2.4G，PA 电量查询，每轮还原查询所用转发会话。充电未知 |
+| DARKRIM SHADOW | `3654:6901` | 2.4G，RCSP 序号和 CRC 匹配，电量和充电 |
+
+Centurion 仅接受当前查询所用的软件标识，跳过 G HUB 应答及接收器 ACK。ASTRO 基座须在读取前后确认耳机在线。DARKRIM 回放仅保留电量 TLV。Nari Essential 和 A50 Gen 3 目前以公开同族协议和型号资料为依据，其实际回包待目标硬件确认。[Centurion 公开实现及实机证据](https://github.com/ferloom/Wireless-Device-Battery-Monitor/blob/7f78da506cb7bb12904d1a8e988191854e781ede/src/drivers/logitech_prox2.rs) · [ASTRO 基座协议](https://github.com/ferloom/Wireless-Device-Battery-Monitor/blob/7f78da506cb7bb12904d1a8e988191854e781ede/src/drivers/astro_a50_gen4.rs) · [Razer 和 DARKRIM 证据索引](https://github.com/ferloom/Wireless-Device-Battery-Monitor/blob/main/README.md)
+
 ## 三十款鼠标键盘与耳机
 
 本批覆盖 30 个型号和 32 个 USB 产品编号。只读查询由正常设备扫描触发，每次限定到同一物理实例和唯一匹配的 HID 集合，安全模式跳过厂商查询。未获得有效应答的接收器不会单独显示为外设。当前状态为离线验证，MouseDock 实机验证待完成。

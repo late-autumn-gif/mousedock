@@ -12,16 +12,18 @@ internal static partial class HeadsetReceiverPower
 {
     internal sealed record Profile(ushort Vid, ushort Pid, string Family, string Model, string Transport,
         ushort? Page, ushort Usage, string Interface, int? Input, int? Output, int? Feature,
-        byte? InputId = null, byte? OutputId = null, byte? FeatureId = null, string Product = null)
+        byte? InputId = null, byte? OutputId = null, byte? FeatureId = null, string Product = null,
+        RadioProtocol Radio = RadioProtocol.None)
     {
         internal string Reader => "ExtraHeadset:" + Family;
         internal bool IsJbl => Vid == 0x0ECB && FeatureId == JblBattery;
-        internal bool IsRazerStatus => Family is Nari or Barracuda2021;
+        internal bool IsRazerStatus => Family is Nari or Barracuda2021 or NariEssential;
         internal bool UsesStatusExchange => IsRazerStatus || Family is Scape or G321 or G325 or AulaA7;
         internal bool MatchesProduct(string product) => Product == null || Name(product) == Name(Product);
 
         internal bool Matches(string label, string product, ushort page, ushort usage, int input, int output, int feature) =>
-            (!Page.HasValue || (page, usage) == (Page.Value, Usage)) &&
+            (!Page.HasValue || (page, usage) == (Page.Value, Usage) ||
+                Radio == RadioProtocol.AstroGen3 && (page, usage) == ((ushort)0xFF31, Usage)) &&
             (!IsJbl || feature is >= 2 and <= 65) && MatchesProduct(product) &&
             (!Input.HasValue || Input == input) && (!Output.HasValue || Output == output) &&
             (!Feature.HasValue || Feature == feature) &&
@@ -66,7 +68,25 @@ internal static partial class HeadsetReceiverPower
         new(0x1532, 0x051C, Nari, "Razer Nari", "2.4G",
             0xFF00, 1, "MI_05", null, null, 64, FeatureId: 0xFF),
         new(0x1532, 0x0536, Barracuda2021, "Razer Barracuda X (2021)", "2.4G",
-            0xFF00, 1, null, null, null, 64, FeatureId: 0xFF)
+            0xFF00, 1, null, null, null, 64, FeatureId: 0xFF),
+        new(0x1532, 0x051E, NariEssential, "Razer Nari Essential", "2.4G",
+            0xFF00, 1, null, null, null, 64, FeatureId: 0xFF),
+        new(0x046D, 0x0AF7, "LogitechGProX2", "Logitech G PRO X 2 LIGHTSPEED", "2.4G",
+            0xFFA0, 1, "MI_03", 64, 64, null, InputId: 0x51, OutputId: 0x51, Radio: RadioProtocol.Centurion),
+        new(0x046D, 0x0B18, "LogitechG522", "Logitech G522 LIGHTSPEED", "2.4G",
+            0xFFA0, 1, "MI_03", 64, 64, null, InputId: 0x50, OutputId: 0x50, Radio: RadioProtocol.Centurion),
+        new(0x046D, 0x0B35, "LogitechAstroA20X", "Logitech ASTRO A20 X", "2.4G",
+            0xFFA0, 1, "MI_05", 64, 64, null, InputId: 0x50, OutputId: 0x50, Radio: RadioProtocol.Centurion),
+        new(0x9886, 0x002C, "AstroA50Gen4", "ASTRO A50 Gen 4", "USB 基座",
+            0xFF32, 0x74, null, 64, 64, null, InputId: 0x02, OutputId: 0x02, Radio: RadioProtocol.AstroGen4),
+        new(0x9886, 0x0015, "AstroA50Gen3", "ASTRO A50 Gen 3", "USB 基座",
+            0xFF32, 0x74, null, 64, 64, null, InputId: 0x02, OutputId: 0x02, Radio: RadioProtocol.AstroGen3),
+        new(0x1532, 0x056C, "RazerKrakenV4", "Razer Kraken V4", "2.4G",
+            0xFF14, 1, null, 64, 64, null, InputId: 0x02, OutputId: 0x02, Radio: RadioProtocol.Kraken),
+        new(0x1532, 0x057D, "RazerBlackSharkV3X", "Razer BlackShark V3 X HyperSpeed", "2.4G",
+            null, 0, "MI_00", null, null, 64, FeatureId: 0x07, Radio: RadioProtocol.BlackSharkV3X),
+        new(0x3654, 0x6901, "DarkrimShadow", "DARKRIM SHADOW", "2.4G",
+            0xFF02, 2, "MI_03", 65, 65, null, InputId: 0, OutputId: 0, Radio: RadioProtocol.Darkrim)
     ];
 
     internal const string RequestStage = "receiver-power-request";
@@ -104,14 +124,18 @@ internal static partial class HeadsetReceiverPower
 
         return ReferenceQueryGate.Run(instance + ":" + profile.Family, () =>
         {
+            bool unnumbered = profile.Radio == RadioProtocol.Darkrim;
             var rules = new ExpansionHidRules(profile.Family, c => Matches(profile, c),
                 (_, metadata) => Require(profile.HasReports(metadata.InputIds, metadata.OutputIds, metadata.FeatureIds),
                     "Required headset battery report IDs are missing"),
-                OutputAllowed: packet => profile.OutputId.HasValue && packet.AsSpan().SequenceEqual(Request(profile)),
-                FeatureOnly: profile.IsJbl || profile.IsRazerStatus);
+                UnnumberedInput: unnumbered,
+                OutputAllowed: packet => profile.Radio != RadioProtocol.None ? IsRadioQuery(profile, packet) :
+                    profile.OutputId.HasValue && packet.AsSpan().SequenceEqual(Request(profile)),
+                FeatureOnly: profile.IsJbl || profile.IsRazerStatus || profile.Radio == RadioProtocol.BlackSharkV3X);
             using var link = new VendorProtocol.ExpansionHidLink(rules, channel, trace);
-            return Read(new(link, channel.Input, channel.Output, channel.Feature, budget: WireBudgetMs), profile, trace);
-        }, WireBudgetMs + 300);
+            return Read(new(link, unnumbered ? channel.Input - 1 : channel.Input, channel.Output, channel.Feature,
+                budget: profile.Radio == RadioProtocol.None ? WireBudgetMs : RadioBudgetMs), profile, trace);
+        }, (profile.Radio == RadioProtocol.None ? WireBudgetMs : RadioBudgetMs) + 300);
     }
 
     internal static byte[] Request(Profile profile) => profile.Family switch
@@ -125,6 +149,7 @@ internal static partial class HeadsetReceiverPower
 
     internal static Reading Read(ExpansionWire wire, Profile profile, BatteryReplay.Trace trace)
     {
+        if (profile.Radio != RadioProtocol.None) return ReadRadio(wire, profile, trace);
         if (profile.IsJbl) return ReadJbl(wire, profile, trace);
         if (profile.UsesStatusExchange) return ReadStatus(wire, profile, trace);
 

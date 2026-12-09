@@ -14,7 +14,7 @@ internal static partial class BatteryReplay
 
         var candidates = collections.Where(c => c.Receiver == query.Receiver && !c.Excluded)
             .Select(c => (Channel: c, Profile: Find(c.Vid, c.Pid)))
-            .Where(item => item.Profile is { } profile && profile.Reader == query.Protocol &&
+            .Where(item => item.Profile is { } profile && profile.Reader == query.Protocol && profile.MatchesProduct(item.Channel.Product) &&
                 profile.Matches(item.Channel.InterfaceLabel, item.Channel.Page, item.Channel.Usage,
                     item.Channel.Input, item.Channel.Output, item.Channel.Feature)).Take(2).ToArray();
         if (candidates.Length != 1) return Missing("collection-mismatch");

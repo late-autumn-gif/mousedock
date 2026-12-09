@@ -17,7 +17,8 @@ internal static partial class VendorProtocol
             return ReferenceBatteryProtocol.Reading.Failed("No scoped headset profile");
         bool v11Pro = family == HeadsetExpansionIkf.V11ProFamily;
         string hyperXModel = HeadsetExpansionHyperX.Find(vid, pid).Model;
-        bool uniqueUsb = v11Pro || hyperXModel != null;
+        bool barracuda24 = (vid, pid) == (0x1532, 0x053C);
+        bool uniqueUsb = v11Pro || hyperXModel != null || barracuda24;
         var selected = channels.Where(c => c != null && c.Vid == vid && c.Pid == pid &&
             InstanceScope.Allows(c.Path) && HeadsetExpansionProfiles.Matches(family, c) &&
             (!uniqueUsb || InstanceScope.MatchesUsbInstance(InstanceScope.Current, c.Path, vid, pid))).ToArray();
@@ -33,7 +34,8 @@ internal static partial class VendorProtocol
                     (c, m) => HeadsetExpansionProfiles.Validate(family, c, m),
                     family is "AulaG9" or "Jbl" or "SonyH9Serial" or "AtkN9Serial",
                     OutputAllowed: v11Pro ? HeadsetExpansionIkf.IsV11ProQuery : hyperXModel != null
-                        ? packet => HeadsetExpansionHyperX.AllowsOutput(family, packet) : null);
+                        ? packet => HeadsetExpansionHyperX.AllowsOutput(family, packet) : barracuda24
+                        ? HeadsetExpansionRazerPa.IsBarracudaQuery : null);
                 foreach (var c in selected)
                 {
                     if (family == "V9Pro")
@@ -77,6 +79,8 @@ internal static partial class VendorProtocol
                 }
                 Require(links.Count == 1, "No unique verified headset battery collection");
                 var wire = links[0].Wire(family == "Epos" ? 14000 : 10000);
+                if (barracuda24)
+                    wire.TraceInput = raw => PassiveBatteryNotifications.Mask(raw, 0, 1, 3, 4, 5, 13, 14, 15, 16);
                 if (hyperXModel != null) return HeadsetExpansionHyperX.Read(wire, family) with { Model = hyperXModel };
                 if (family == "V9Pro" && links[0].Metadata.OutputIds.Count == 0)
                     return HeadsetExpansionBolutek.ReadV9Reported(wire);
@@ -93,6 +97,7 @@ internal static partial class VendorProtocol
                     "Ikf" or HeadsetExpansionIkf.V11ProFamily => HeadsetExpansionIkf.Read(wire, pid),
                     "Razer2020" => HeadsetExpansionRazerFeature.Read2020(wire),
                     "RazerControl" => HeadsetExpansionRazerFeature.Read2023(wire),
+                    "BarracudaPa" when pid == 0x053C => HeadsetExpansionRazerPa.Read(wire, false) with { Model = BatteryReplay.Barracuda24Model },
                     "BlacksharkPa" or "BarracudaPa" => HeadsetExpansionRazerPa.Read(wire, family == "BlacksharkPa"),
                     "RazerV3Pro" => HeadsetExpansionRazerV3.ReadPro(wire, pid == 0x101B),
                     "RazerV3Passive" => HeadsetExpansionRazerV3.ReadPassive(wire),

@@ -25,6 +25,11 @@ internal static class HeadsetExpansionRazerPa
         }
         return b;
     }
+    internal static bool IsBarracudaQuery(byte[] packet) =>
+        packet.AsSpan().SequenceEqual(Request(false)) ||
+        packet.AsSpan().SequenceEqual(Request(false, true)) ||
+        packet.AsSpan().SequenceEqual(Request(false, false));
+
     internal static ReferenceBatteryProtocol.Reading Decode(byte[] b, bool blackshark)
     {
         Require(b.Length is >= 16 and <= 64, "Invalid PA response size");

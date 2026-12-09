@@ -14,6 +14,7 @@ internal static partial class HeadsetReceiverPower
     internal const string AulaA7 = "AulaA7Pro";
     internal const string Nari = "RazerNari";
     internal const string Barracuda2021 = "RazerBarracuda2021";
+    internal const string NariEssential = "RazerNariEssential";
     private static readonly byte[] G325Header = [0x50, 0x23, 0x0B, 0, 3, 0x10, 0, 6, 0, 7, 0x0A];
     private static readonly byte[] RazerStatusHeader = [0xFF, 0x0F, 0x05, 0xFE, 0x12, 4, 0x1F, 8, 5];
 
@@ -23,7 +24,7 @@ internal static partial class HeadsetReceiverPower
         G321 => Packet(67, 0x24, 0x2B),
         G325 => Packet(64, 0x50, 0x23, 0x0B, 0, 3, 0x1A, 0, 3, 0, 7, 0x0A),
         AulaA7 => Packet(64, 0x55, 0x65, 1),
-        Nari or Barracuda2021 => Packet(64, 0xFF, 0x0A, 0, 0xFD, 4, 0x12, 0xF1, 2, 5),
+        Nari or Barracuda2021 or NariEssential => Packet(64, 0xFF, 0x0A, 0, 0xFD, 4, 0x12, 0xF1, 2, 5),
         _ => throw new InvalidDataException("This headset uses read-only feature reports")
     };
 
@@ -99,6 +100,7 @@ internal static partial class HeadsetReceiverPower
                     ? WithModel(profile, sample[2], sample[3] == 2 ? false : null) : null;
             case Nari:
             case Barracuda2021:
+            case NariEssential:
                 if (sample.Length != 15 || !sample[..9].SequenceEqual(RazerStatusHeader) ||
                     ((sample[12] << 8) | sample[13]) is not (>= 2500 and <= 5000)) return null;
                 // 充电帧内的档位字节会停留在旧值，只显示当前充电状态。
