@@ -87,7 +87,8 @@ internal static partial class AdditionalPeripheralPower
         CoolerMaster => Packet(p.Output, 0, 0x46, 0x81),
         Urx => Packet(p.Output, 0, 8, 0, 7),
         RazerBoard => RazerBatteryFeature.Request(p.Variant, argument),
-        DareuBoard => Packet(p.Output, 0x0A, 0, 4, 7, 0x80),
+        DareuBoard => p.Wired ? Packet(p.Output, 0x0A, 0, 4, 7, 0x80) :
+            Packet(p.Output, 0x0A, 0x10, 3, 7, 0x80),
         DareuMouse => Packet(p.Output, 0x0A, 0, 3, 7, 0x80),
         SxsPad => Packet(p.Output, 6, 0, 1, 0x81, argument, 0, 0, 0, 3),
         AlienwareBoard => Packet(p.Output, 0, 0x0E, 0xA1),
@@ -140,6 +141,8 @@ internal static partial class AdditionalPeripheralPower
             case DareuMouse:
                 return raw is [0x0A, 2, _, 7, 0x80, _, _, _, <= 100, 0 or 100, ..] &&
                     (raw[8] != 0 || raw[9] != 0) ? Value(raw[8]) : null;
+            case DareuBoard when !p.Wired:
+                return raw is [0x0A, 0x12, _, 7, 0x80, _, _, _, >= 1 and <= 100, 0 or 100, ..] ? Value(raw[8]) : null;
             case DareuBoard:
                 if (raw is not [0x0A, 2, _, 7, 0x80, _, _, <= 1, _, _, ..] ||
                     raw[9] is not (0 or 100) || raw[8] > 100) return null;

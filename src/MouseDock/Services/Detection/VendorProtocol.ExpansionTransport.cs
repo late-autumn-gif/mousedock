@@ -50,6 +50,8 @@ internal static partial class VendorProtocol
                     Metadata = new()
                     {
                         Revision = a.VersionNumber,
+                        ConstantOnlyOutput = caps.OutputReportByteLength != 0 &&
+                            caps.NumberOutputValueCaps == 0 && caps.NumberOutputButtonCaps == 0,
                         InputIds = ReadDescriptorReportIds(prep, 0, caps.NumberInputValueCaps, caps.NumberInputButtonCaps),
                         OutputIds = ReadDescriptorReportIds(prep, 1, caps.NumberOutputValueCaps, caps.NumberOutputButtonCaps),
                         FeatureIds = ReadDescriptorReportIds(prep, 2, caps.NumberFeatureValueCaps, caps.NumberFeatureButtonCaps),
@@ -63,7 +65,7 @@ internal static partial class VendorProtocol
                         AddProvenByteArraySizes(prep, 0, caps.InputReportByteLength, caps.NumberInputValueCaps,
                             caps.NumberInputButtonCaps, Metadata.InputSizes, Metadata.InputIds);
                         AddProvenByteArraySizes(prep, 1, caps.OutputReportByteLength, caps.NumberOutputValueCaps,
-                            caps.NumberOutputButtonCaps, Metadata.OutputSizes, Metadata.OutputIds);
+                            caps.NumberOutputButtonCaps, Metadata.OutputSizes, Metadata.OutputIds, rules.PaddedOutput);
                     }
                     rules.Validate(opened, Metadata);
                     trace?.Add("expansion-descriptor", true, result:
@@ -138,18 +140,18 @@ internal static partial class VendorProtocol
     }
 
     private static void AddProvenByteArraySizes(IntPtr prep, int type, int nativeLength, ushort count, ushort buttons,
-        Dictionary<byte, int> sizes, IReadOnlySet<byte> ids)
+        Dictionary<byte, int> sizes, IReadOnlySet<byte> ids, bool padded = false)
     {
         // 多报告集合中的 Windows 缓冲区长度仅表示最大报告。只接受可从单个值能力证明长度的报告。
         if (ids.Count <= 1 || count is 0 or > 128 || buttons != 0) return;
         ushort actual = count;
         var caps = new byte[count * HidpValueCapsStride];
         if (HidP_GetValueCaps(type, caps, ref actual, prep) != 0x110000 || actual is 0 || actual > count) return;
-        foreach (var (id, length) in NumberedByteArraySizes(caps, actual, nativeLength))
+        foreach (var (id, length) in NumberedByteArraySizes(caps, actual, nativeLength, padded))
             if (ids.Contains(id)) sizes[id] = length;
     }
 
-    internal static Dictionary<byte, int> NumberedByteArraySizes(byte[] caps, int count, int nativeLength)
+    internal static Dictionary<byte, int> NumberedByteArraySizes(byte[] caps, int count, int nativeLength, bool padded = false)
     {
         var sizes = new Dictionary<byte, int>();
         if (caps == null || count <= 0 || count > caps.Length / HidpValueCapsStride) return sizes;
@@ -161,7 +163,7 @@ internal static partial class VendorProtocol
             if (!duplicate.Add(id)) { sizes.Remove(id); continue; }
             int size = 1 + (caps[at + 20] | caps[at + 21] << 8);
             if (id != 0 && caps[at + 3] == 0 && (caps[at + 4] & 7) == 2 && caps[at + 12] == 0 &&
-                caps[at + 18] == 8 && caps[at + 19] == 0 && size > 1 && size == nativeLength)
+                caps[at + 18] == 8 && caps[at + 19] == 0 && size > 1 && (size == nativeLength || padded && size < nativeLength))
                 sizes[id] = size;
         }
         return sizes;

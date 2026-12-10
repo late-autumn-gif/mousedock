@@ -9,6 +9,7 @@ internal sealed class ExpansionHidMetadata
 {
     internal ushort Revision;
     internal bool UnnumberedInput;
+    internal bool ConstantOnlyOutput;
     internal HashSet<byte> InputIds, OutputIds, FeatureIds;
     internal Dictionary<byte, int> InputSizes, OutputSizes, FeatureSizes;
     internal bool HasInput(byte id, int size) => InputSizes.GetValueOrDefault(id) == size;
@@ -20,7 +21,7 @@ internal sealed record ExpansionHidRules(string Family,
     Func<HidDiscovery.VendorCollectionInfo, bool> Matches,
     Action<HidDiscovery.VendorCollectionInfo, ExpansionHidMetadata> Validate,
     bool Passive = false, bool UnnumberedInput = false, Func<byte[], bool> OutputAllowed = null,
-    bool FeatureOnly = false, bool NumberedByteArrays = false);
+    bool FeatureOnly = false, bool NumberedByteArrays = false, bool PaddedOutput = false);
 
 internal interface IExpansionOutputReport
 {
@@ -90,7 +91,7 @@ internal sealed class ExpansionWire
         }
         throw new InvalidDataException("Old input queue did not drain");
     }
-    internal byte[] Wait(Func<byte[], bool> accept, int budget = 1000, int reports = 128)
+    internal byte[] Wait(Func<byte[], bool> accept, int budget = 1000, int reports = 128, bool allowTimeout = false)
     {
         long until = Math.Min(deadline, Link.Now + budget);
         for (int i = 0; i < reports && Link.Now < until; i++)
@@ -107,6 +108,7 @@ internal sealed class ExpansionWire
             }
             if (ok) return b;
         }
+        if (allowTimeout) return null;
         throw new IOException("Fresh matching device response not received");
     }
     internal void Send(byte[] packet, bool setOutput = false, Action beforeWrite = null)

@@ -158,7 +158,7 @@ internal static class PeripheralSixtyRegression
         caps[74] = 0xB4;
         Check(VendorProtocol.NumberedByteArraySizes(caps, 2, 64).Count == 0, "duplicate descriptor entries cannot prove length");
         Check(Find(0x320F, 0x5055, "Rainy75") == null && Find(0x1A2C, 0x8FFF) == null &&
-            Find(0x19F5, 0x2620) == null && Find(0x38A6, 0x001A) == null,
+            Find(0x19F5, 0x2620, "2.4G Receiver") == null && Find(0x38A6, 0x001A) == null,
             "ambiguous receiver identities remain unclaimed");
         Check(Find(0x320F, 0x5055, "VXE V75 Pro")?.Model == "VXE V75 Pro" &&
             Find(0x0C45, 0xFEFE, "Wireless Gaming Keyboard") == null &&

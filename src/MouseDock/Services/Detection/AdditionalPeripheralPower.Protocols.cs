@@ -56,7 +56,9 @@ internal static partial class AdditionalPeripheralPower
             BragiHeadset => Same(0x36) || Same(0x12) || Same(0x0F) || Same(0x10),
             RazerBoard => Same(0x80) || Same(0x84),
             RogHeadset => Same() || profile.Variant != CetraStatus && Same(8),
+            ArctisLegacy when profile.Variant == Arctis2019 => Same() || Same(0x14),
             SxsPad => Same(sequence) || Same((byte)(sequence + 1)),
+            HfdDeviceInfo when profile.HasSonixFallback => Same(0x20) || Same(),
             _ => Same()
         };
     }
@@ -106,6 +108,11 @@ internal static partial class AdditionalPeripheralPower
                 reading = rogCharge != null && Battery() is { } latestRog
                     ? Value(latestRog.Level, rogCharge[5] == 1) : null;
                 break;
+            case HfdDeviceInfo when profile.HasSonixFallback:
+                // 同名键盘的接收器可能使用 Sonix 或 HFD 固件，两个命令都是有出处的只读查询。
+                if (Battery(0x20) != null) reading = Battery(0x20);
+                else reading = Battery() != null ? Battery() : null;
+                break;
             case Ganss:
                 reading = Battery();
                 break;
@@ -125,7 +132,11 @@ internal static partial class AdditionalPeripheralPower
             case SxsPad:
                 reading = Battery(sequence) != null ? Battery((byte)(sequence + 1)) : null;
                 break;
-            case AlienwareBoard or AjazzBoard:
+            case ArctisLegacy when profile.Variant == Arctis2019:
+                var connected = Poll(0x14, r => r is [6, 0x14, 3, ..]);
+                reading = connected != null && Battery() != null ? Battery() : null;
+                break;
+            case AlienwareBoard or AjazzBoard or RazerWiredHeadset:
                 reading = Battery();
                 break;
             default:

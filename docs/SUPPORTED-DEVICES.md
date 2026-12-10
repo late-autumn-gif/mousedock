@@ -11,6 +11,91 @@
 
 下表混合历史实测、静态协议与待核验条目，逐行备注才是证据范围，不能统称实测支持。VID/PID 与协议的全量清单（含还没支持的）在 [device-db](device-db/README.md)，四份文件：给人看的 md、给程序吃的 json/csv、以及能直接并库的 `devices-merged.json`。
 
+## 鼠标键盘耳机各二十款
+
+本批各选择 20 款鼠标、键盘和耳机，涵盖 69 个 USB VID:PID。部分已收录型号补充有线、接收器或新固件通道。下列通道已通过 MouseDock 离线验证，实际连接、休眠和充电转换待实机核对。读不到电量时显示 —，有依据的档位或电压换算显示 ≈。
+
+### 鼠标
+
+| 型号 | VID:PID 和连接方式 | 读取范围 |
+| --- | --- | --- |
+| AUSDOM G02 | 363C:FD07 USB、363C:FD08 2.4G | HECHI |
+| AUSDOM G02 Max | 363C:FD09 USB、363C:FD0A 2.4G | HECHI |
+| AUSDOM G03 SE | 363C:FD01 USB、363C:FD02 2.4G | HECHI |
+| AUSDOM G03 AIR | 363C:FF94 USB、363C:FF95 2.4G | HECHI |
+| AUSDOM G03 Pro | 363C:FF98 USB、363C:FF99 2.4G | HECHI |
+| AUSDOM G03 Ultra | 363C:FF9E USB、363C:FF9F 2.4G | HECHI |
+| AUSDOM G04 AIR | 363C:FF93 2.4G | HECHI |
+| AUSDOM G04 Pro | 363C:FF9A USB、363C:FF9B 2.4G | HECHI，证明 256 字节集合中的 64 字节报告 |
+| AUSDOM G04 Ultra | 363C:FF9C USB、363C:FF9D 2.4G | HECHI |
+| AUSDOM M05 Pro | 363C:EA03 2.4G | HECHI |
+| AUSDOM M06 Pro | 363C:EA00 USB、363C:EA01 2.4G | HECHI |
+| AJAZZ AJ200 | 363C:ED0A 2.4G | HECHI |
+| AJAZZ AJ200P | 363C:ED1C 2.4G | HECHI |
+| Xiaomi Gaming Mouse 2 | 2717:5110 USB、2717:5111 2.4G | 电量和充电，拒绝忙碌帧 |
+| SteelSeries Aerox 3 Wireless | 1038:1838 2.4G、1038:183A USB | 5% 档位电量 |
+| SteelSeries Aerox 3 Wireless Gen 2 | 1038:1890 2.4G、1038:1892 USB | 独立的百分比回复布局 |
+| SteelSeries Aerox 5 Wireless | 1038:1852 2.4G、1038:1854 USB | 5% 档位电量 |
+| SteelSeries Aerox 9 Wireless | 1038:1858 2.4G、1038:185A USB | 5% 档位电量 |
+| SteelSeries Prime Wireless | 1038:1840 2.4G、1038:1842 USB | 5% 档位电量 |
+| SteelSeries Prime Mini Wireless | 1038:1848 2.4G、1038:184A USB | 5% 档位电量 |
+
+HECHI 按连接方式校验回复，无线充电状态留空。AUSDOM G03 GT 与 G03 MAX 共用的 FD05/FD06 仍需要能区分型号的身份数据。[AUSDOM 官方 HUB](https://ausdomhub.com/)、[AJ200P 公开协议](https://github.com/OpenMouse-Project/mouse-protocol/blob/main/docs/ajazz-aj200p.md)、[Xiaomi 鼠标报告](https://github.com/ferloom/Wireless-Device-Battery-Monitor/blob/7f78da506cb7bb12904d1a8e988191854e781ede/src/drivers/xiaomi_mouse.rs)、[赛睿鼠标设备表与帧格式](https://github.com/ferloom/Wireless-Device-Battery-Monitor/blob/7f78da506cb7bb12904d1a8e988191854e781ede/src/drivers/steelseries.rs)。
+
+### 键盘
+
+| 型号 | VID:PID 和连接方式 | 读取范围 |
+| --- | --- | --- |
+| GANSS GS3104T-PRO | 05AC:024F 2.4G | 精确产品名，Sonix/HFD |
+| GANSS GS3108T-PRO | 05AC:024F 2.4G | 精确产品名，Sonix/HFD |
+| LANGTU LT95 Pro | 05AC:024F 2.4G | 精确产品名，Sonix/HFD |
+| LANGTU LT75 Pro | 05AC:024F 2.4G | 保留 Sonix，增加 HFD 通道 |
+| LANGTU T88 | 05AC:024F 2.4G | 精确产品名，Sonix/HFD |
+| 玄派 玄熊猫 PD100M | 05AC:024F 2.4G | 精确产品名，Sonix/HFD |
+| AULA F-NB98 | 05AC:024F 2.4G | 精确产品名，Sonix/HFD |
+| LANGTU T87 Ultra | 0C45:FEFC 2.4G | MI_03 的 FF80 集合 |
+| 京造 JZ990 Pro V2 | 0C45:FEF9 2.4G | “JZ990 Pro”产品名，65 字节 HFD |
+| ROG Azoth Extreme | 0B05:1B3F USB | 电量和充电 |
+| ROG Azoth Extreme SE | 0B05:1CEF USB | 电量和充电 |
+| ROG Strix Scope II 96 Wireless | 0B05:1AAE USB | 电量和充电 |
+| ROG Strix Scope RX TKL Wireless | 0B05:1A07 USB | 电量和充电 |
+| ZAP68 | 3151:502F 2.4G | 精确产品名，容源状态校验 |
+| AJAZZ AK870 | 3151:4011 2.4G | 容源状态校验 |
+| Razer BlackWidow V4 Low Profile HyperSpeed | 1532:02C9 2.4G | 相对电量及充电 |
+| Corsair K65 PLUS Wireless | 1B1C:2B07 2.4G | MI_01 的 FF42 控制集合 |
+| NuPhy Node 100 LP | 19F5:2620 2.4G | 增加接收器电量和充电 |
+| Dark Project ALU87A Onionite | 342D:E410 USB | 增加有线电量 |
+| DAREU EK75 Pro | 260D:0042 2.4G | 增加指定接收器的目标槽电量 |
+
+[MyFinder 逐款设备证据](https://github.com/wushuai0802/myfinder-device-battery/blob/ffc9e429fb2fdf95e29ab294b6f51483a78da426/engine/upstream-protocols.md)、[ROG 有线报告](https://github.com/wushuai0802/myfinder-device-battery/blob/ffc9e429fb2fdf95e29ab294b6f51483a78da426/engine/families/builtin/asus_rog_keyboard.json)、[OpenRazer 键盘接口](https://github.com/openrazer/openrazer/pull/2700)、[Dark Project 电量协议](https://github.com/ferloom/Wireless-Device-Battery-Monitor/blob/7f78da506cb7bb12904d1a8e988191854e781ede/src/drivers/gsky.rs)。
+
+### 耳机
+
+| 型号 | VID:PID 和连接方式 | 读取范围 |
+| --- | --- | --- |
+| SteelSeries Arctis 1 Wireless | 1038:12B3 2.4G | 经典 Report 06 |
+| SteelSeries Arctis 1 Wireless for Xbox | 1038:12B6 2.4G | 经典 Report 06 |
+| SteelSeries Arctis 7P | 1038:12D5 2.4G | 经典 Report 06 |
+| SteelSeries Arctis 7X | 1038:12D7 2.4G | 经典 Report 06 |
+| SteelSeries Arctis 7 | 1038:1260 2.4G | 经典 Report 06 |
+| SteelSeries Arctis 7 (2019 Edition) | 1038:12AD 2.4G | 先确认无线连接，再查询电量 |
+| SteelSeries Arctis 9 | 1038:12C2 2.4G | 电量估算及充电 |
+| SteelSeries Arctis Nova 7X | 1038:229E、1038:22AD 2.4G | 增加新固件百分比布局 |
+| SteelSeries Arctis Nova 7 World of Warcraft | 1038:22AB 2.4G | 增加新固件百分比布局 |
+| XIBERIA K03S | 36F9:C001 2.4G | 增加 Wireless 7.1 版通道，精确产品名 |
+| XIBERIA K02S Pro | 36F9:C001 2.4G | 精确产品名 |
+| XIBERIA S21 | 36F9:C001 2.4G | 精确产品名 |
+| XIBERIA K02BS | 10D6:4801 2.4G | 精确产品名 |
+| XIBERIA WG500S | 10D6:4801 2.4G | 精确产品名 |
+| XIBERIA S21GS | 36F9:F039 2.4G | 精确产品名 |
+| MCHOSE X9 | 3837:6045 2.4G | 精确产品名，仅采用有效在线百分比 |
+| HyperX Cloud Flight (PlayStation) | 03F0:0C8C 2.4G | 指定 Report 06 电量 |
+| HyperX Cloud Flight | 0951:16C4、0951:1723 2.4G | 放电时按电压估算，充电时电量未知 |
+| HyperX Cloud Flight S | 0951:16EA 2.4G | 原生百分比，过滤开机 0% 占位 |
+| Razer Kraken V4 Pro | 1532:0567 USB | 限频读取，校验异或和，充电状态未知 |
+
+XIBERIA HUB 打开时暂停相关查询。部分 XIBERIA 充电帧缺少百分比，电量保留未知。[HeadsetControl](https://github.com/Sapd/HeadsetControl/tree/4303f5744de9cbeaee87c5ba85e8f37968865b5a/lib/devices)、[Linux SteelSeries 状态驱动](https://github.com/torvalds/linux/blob/master/drivers/hid/hid-steelseries-arctis.c)、[HyperX 旧款状态协议](https://github.com/ferloom/Wireless-Device-Battery-Monitor/blob/7f78da506cb7bb12904d1a8e988191854e781ede/src/drivers/hyperx_legacy.rs)、[MyFinder 耳机型号与抓包](https://github.com/wushuai0802/myfinder-device-battery/blob/ffc9e429fb2fdf95e29ab294b6f51483a78da426/engine/upstream-protocols.md)。
+
 ## 只读电量通道扩充（2026-12-10）
 
 本轮涉及 8 款鼠标、5 款键盘和 10 款耳机，覆盖 29 个 USB VID:PID，包括部分已收录型号的新增连接方式。以下通道已通过 MouseDock 离线验证，目标硬件上的连接、休眠和充电转换仍待实机验证。无线接收器须通过当前物理实例的实时应答才显示型号。

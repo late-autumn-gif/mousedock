@@ -26,6 +26,9 @@ internal static class SteelSeriesHeadsetRegression
             (0x225D, "SteelSeries Arctis Nova Pro Wireless X", [6, 0xB0, 0, 0, 0, 0, 4, 8, 0, 0, 0, 0, 0, 0, 0, 8], 50, true, false),
             (0x2244, "SteelSeries Arctis Nova Elite", [1, 0xB0, 0, 0, 0, 0, 89, 60, 0, 0, 0, 0, 0, 0, 8, 8], 89, false, false),
             (0x2270, "SteelSeries Arctis Nova Elite", [1, 0xB0, 0, 0, 0, 0, 72, 70, 0, 0, 0, 0, 0, 0, 8, 8], 72, false, false),
+            (0x229E, "SteelSeries Arctis Nova 7X", [0xB0, 3, 74, 3], 74, false, false),
+            (0x22AD, "SteelSeries Arctis Nova 7X", [0xB0, 3, 61, 3], 61, false, false),
+            (0x22AB, "SteelSeries Arctis Nova 7 World of Warcraft", [0xB0, 3, 66, 3], 66, false, false),
             (0x2269, "SteelSeries Arctis Nova 3P Wireless", [0xB0, 3, 99, 61, 3], 61, false, false),
             (0x2202, "SteelSeries Arctis Nova 7", [0xB0, 3, 2, 3], 50, true, false),
             (0x22A1, "SteelSeries Arctis Nova 7", [0xB0, 3, 2, 2], 2, false, null),
@@ -64,7 +67,7 @@ internal static class SteelSeriesHeadsetRegression
                 "A short status cannot supply a percentage.");
         }
 
-        foreach (ushort pid in new ushort[] { 0x2213, 0x2271, 0x229E, 0x12E1, 0x12E6, 0x2318 })
+        foreach (ushort pid in new ushort[] { 0x2213, 0x2271, 0x229F, 0x12E1, 0x12E6, 0x2318 })
             Check(ExtraDeviceRoutes.Find(0x1038, pid, "")?.Family != HeadsetExpansionSteelSeries.Family,
                 "Unlisted variants and different base-station layouts stay outside this route.");
         Check(HeadsetExpansionSteelSeries.Find(0x04D9, 0x220E) == null, "The SteelSeries vendor ID is required.");

@@ -52,7 +52,7 @@ internal static partial class AdditionalPeripheralPower
         AulaHfdBoard => Packet(p.Output, 0, 0xAA, 0x10, 0x38, 0, 0, 0, 1),
         RogHeadset => Packet(p.Output, 0xCC, 0x12, p.Variant == CetraStatus ? CetraStatus :
             argument == 8 ? (byte)8 : (byte)7),
-        _ => throw new ArgumentOutOfRangeException(nameof(p))
+        _ => SelectedRequest(p, argument)
     };
 
     private static byte[] NordicRequest(Profile p)
@@ -97,7 +97,7 @@ internal static partial class AdditionalPeripheralPower
                 int level = Math.Min(left, right);
                 return level <= 100 ? Value(level) : null;
             default:
-                return null;
+                return DecodeSelected(p, request, raw);
         }
     }
 
@@ -124,7 +124,7 @@ internal static partial class AdditionalPeripheralPower
             case RogHeadset:
                 return PassiveBatteryNotifications.Mask(raw, 0, 1, 2, 3, 4, 5, 6);
             default:
-                return Packet(raw.Length, raw[..4]);
+                return RedactSelected(p, raw);
         }
     }
 }
