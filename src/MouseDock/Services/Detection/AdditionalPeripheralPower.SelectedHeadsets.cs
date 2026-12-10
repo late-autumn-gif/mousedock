@@ -20,9 +20,9 @@ internal static partial class AdditionalPeripheralPower
     private static Profile Actions(ushort vid, ushort pid, string model, string product, bool hasState = false) =>
         new(vid, pid, model, XiberiaActions, Product: product, Variant: hasState ? (byte)1 : (byte)0);
 
-    private static bool IsXiberiaHubRunning()
+    private static bool VendorProgramRunning(params string[] names)
     {
-        foreach (string name in new[] { "xiberia hub", "xiberia x hub" })
+        foreach (string name in names)
         {
             var existing = System.Diagnostics.Process.GetProcessesByName(name);
             foreach (var process in existing) process.Dispose();

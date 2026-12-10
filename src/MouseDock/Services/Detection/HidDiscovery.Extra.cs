@@ -124,7 +124,7 @@ public static partial class HidDiscovery
                         BatteryReplay.Current?.BindPeripheral(child, instance);
                     buckets[child] = destination;
                 }
-                if (route.LiveSampleName != null && (valid || confirmedIdentity ||
+                if (route.RequiresLiveSample && (valid && (!route.DynamicModel || !string.IsNullOrEmpty(reading.Model)) || confirmedIdentity ||
                     route.Kind == DeviceKind.Headset && reading.Model == route.LiveSampleName &&
                     reading.ChargingKnown && reading.Charging)) destination.Kind = route.Kind;
                 destination.Battery = valid ? reading.Level : -1;

@@ -29,6 +29,8 @@ internal static class HeadsetReceiverPowerRegression
                 "IN[07] OUT[06] FEATURE[]", 95, false),
             (0x3329, 0x4B19, "Audeze Maxwell", "Audeze Maxwell HID", "MI_00/COL_02", 0xFF13, 1, 62, 62, 0,
                 "IN[07] OUT[06] FEATURE[]", 60, null),
+            (0x3329, 0x4B1A, "Audeze Maxwell", "Audeze Maxwell Headset", "MI_00/COL_02", 0xFF13, 1, 62, 62, 0,
+                "IN[07] OUT[06] FEATURE[]", 85, null),
             (0x3142, 0x00C3, "FIFINE HT6 Wireless", "FIFINE HT6 USB", "MI_00/COL_02", 0xFF90, 1, 64, 64, 0,
                 "IN[55] OUT[55] FEATURE[]", 80, true),
             (0x0ECB, 0x203E, "JBL Quantum 800", "JBL Quantum800", "MI_05/COL_02", 0xFF00, 1, 64, 64, 64,
@@ -58,6 +60,7 @@ internal static class HeadsetReceiverPowerRegression
                         link.Current.Enqueue(Frame(62, aw95));
                         break;
                     case "AudezeMaxwell":
+                    case "AudezeMaxwellUsb":
                         Check(kind == "interrupt", "Maxwell uses interrupt Output");
                         byte[] report = Maxwell(row.Level);
                         link.Current.Enqueue(Fragment(report[..11]));
@@ -145,8 +148,11 @@ internal static class HeadsetReceiverPowerRegression
         Check(Read(new(MaxReply(refused), 62, 62), maxwell, null).Status == State.Sleep,
             "Maxwell negative acknowledgement discards trailing battery");
         Check(!maxwell.Matches("MI_00/COL_02", "Audeze Maxwell Dongle", 0xFF13, 1, 62, 62, 0) &&
-            Find(0x3329, 0x4B18)?.Model == "Audeze Maxwell (Xbox)" && Find(0x3329, 0x4B1A) == null,
-            "Maxwell Xbox has its own name; disconnected receiver and cable do not claim readable power");
+            Find(0x3329, 0x4B18)?.Model == "Audeze Maxwell (Xbox)" &&
+            ExtraDeviceRoutes.Find(0x3329, 0x4B1A, "Audeze Maxwell Headset")?.Transport == "USB" &&
+            ExtraDeviceRoutes.Find(0x3329, 0x4B1A, "Audeze Maxwell Dongle")?.Family != "AudezeMaxwellUsb" &&
+            Find(0x3329, 0x4B1E) == null,
+            "Use the verified Maxwell cable and reject the disconnected dongle and unconfirmed Xbox cable");
 
         var jbl = Find(0x0ECB, 0x203E);
         var offline = new TestLink { OnFeature = id => Frame(64, id, 0) };

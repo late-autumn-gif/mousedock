@@ -11,6 +11,57 @@
 
 下表混合历史实测、静态协议与待核验条目，逐行备注才是证据范围，不能统称实测支持。VID/PID 与协议的全量清单（含还没支持的）在 [device-db](device-db/README.md)，四份文件：给人看的 md、给程序吃的 json/csv、以及能直接并库的 `devices-merged.json`。
 
+## 共享接收器与有线电量扩充
+
+本轮覆盖 14 款鼠标、12 款键盘和 15 款耳机，使用 31 个 USB VID:PID。已收录型号的新增连接方式和新增型号均列在下方。MouseDock 离线验证通过，目标设备仍待实机验证。
+
+### 鼠标
+
+| 型号 | VID:PID 和连接方式 |
+| --- | --- |
+| Endgame Gear OP1w 4k、OP1w 4k v2、XM2w 4k、XM2w 4k v2 | 3367:1970 2.4G。分别核对鼠标本体 PID 1972、1984、1968、1982 |
+| SAVAGE SG5 Pro、SG6 Pro、SG7 Pro、SG5 Ultra Dock | 38C4:C746、C747、C748、C750 的 USB 通道 |
+| HyperX Pulsefire Haste Wireless | 03F0:028E 2.4G、03F0:048E USB |
+| HyperX Pulsefire Dart | 0951:16E1 2.4G |
+| SteelSeries Aerox 3 Wireless CS2 Dragon Lore Edition | 1038:1878 2.4G、1038:187A USB |
+| SteelSeries Aerox 5 Wireless Destiny 2 Lightfall Edition | 1038:185C 2.4G、1038:185E USB |
+| SteelSeries Aerox 5 Wireless Diablo IV Edition | 1038:1860 2.4G |
+| SteelSeries Aerox 9 Wireless World of Warcraft Edition | 1038:1874 2.4G |
+
+Endgame Gear 在电量读取前后分别校验本体 PID。休眠、未知型号或本次配对发生变化时丢弃读数。SAVAGE 暂保留共享接收器 38C4:C795，待取得唯一型号字段。有线 SAVAGE 和 Endgame Gear 的充电状态留空，Aerox 五个百分点一档的电量显示为 ≈。 [Endgame Gear 报文与本体 PID](https://github.com/johanneszab/vole/blob/main/re/PROTOCOL.md)、[SAVAGE 协议依据](https://github.com/wushuai0802/myfinder-device-battery/blob/ffc9e429fb2fdf95e29ab294b6f51483a78da426/engine/families/builtin/savage_sg.json)、[Pulsefire 查询](https://github.com/ferloom/Wireless-Device-Battery-Monitor/blob/7f78da506cb7bb12904d1a8e988191854e781ede/src/drivers/hyperx_haste.rs)、[SteelSeries 的型号和报文](https://github.com/ferloom/Wireless-Device-Battery-Monitor/blob/e429c70fbb457fae3e95b46f07aaf370cd1e4f97/src/drivers/steelseries.rs)。
+
+### 键盘
+
+| 型号 | VID:PID 和连接方式 |
+| --- | --- |
+| ROG Strix Morph 96 Wireless | 0B05:1ACE OMNI，本体 1CEA |
+| ROG Strix Morph 96 X Wireless | 0B05:1ACE OMNI，本体 1E0C |
+| ROG Strix Morph 96 Wireless Phantom Blade Zero Edition | 0B05:1ACE OMNI，本体 1E5D |
+| ROG Azoth 96 HE | 0B05:1ACE OMNI，本体 1EC3 |
+| ROG Azoth II | 0B05:1ACE OMNI，本体 1DA0 |
+| ROG Falcata | 0B05:1ACE OMNI，本体 1C31 |
+| ROG Falchion Ace 65 HE Wireless | 0B05:1ACE OMNI，本体 1DF1、1E3D、1E3E |
+| ROG Falchion Ace TKL HE Wireless | 0B05:1ACE OMNI，本体 1E05、1E41、1E42 |
+| ASUS TX75 Analog Gaming Keyboard | 0B05:1ACE OMNI，本体 1D6A |
+| ROG Strix Scope NX Wireless Deluxe | 0B05:19F8 2.4G |
+| ROG Azoth Extreme Edition 20 | 0B05:1DA2 USB |
+| Razer BlackWidow V4 Low Profile HyperSpeed | 1532:02CC USB |
+
+OMNI 新增型号依据配对表核对，充电字段待验证。配对表出现尚未唯一命名的 1C12 时，按型号未确认处理。 [GearLink 配对表与电量字段](https://github.com/wushuai0802/myfinder-device-battery/issues/1310)、[ROG 专用报告](https://github.com/ferloom/Wireless-Device-Battery-Monitor/blob/e429c70fbb457fae3e95b46f07aaf370cd1e4f97/src/drivers/rog_azoth.rs)、[OpenRazer 接口](https://github.com/openrazer/openrazer/pull/2700)。
+
+### 耳机
+
+| 型号 | VID:PID 和连接方式 |
+| --- | --- |
+| Jabra Evolve 65 SE、Evolve 65 TE、Evolve2 Buds、Evolve2 55、Evolve2 65、Evolve2 65 Flex、Evolve2 75、Evolve2 85、Evolve3 75、Evolve3 85 | 0B0E:2E50、2E51、2E56、2E57 的 Link 390，通过 GNP 查询本体名称、电量和充电 |
+| Audeze Maxwell | 3329:4B1A USB。集合产品名须为 Audeze Maxwell Headset |
+| ASTRO A50 Gen 3 | 9886:0014、0018、001D、0026 USB 基座 |
+| ASTRO A50 Gen 4 | 9886:002A、002D USB 基座 |
+| Razer Kraken V4 | 1532:056B USB |
+| Razer BlackShark V3 X HyperSpeed | 1532:057C USB |
+
+Link 390 只显示实时确认的耳机型号，GNP 序号需与本次请求一致。Evolve3 75 有公开实机协议依据，其余型号在 Jabra 兼容表中，MouseDock 已离线验证同一读取通道，等待实机应答。Audeze Maxwell 有线、Kraken V4 有线与 BlackShark V3 X 有线只报告电量。Audeze 的有线和无线接口缺少可唯一绑定本体的共同标识，因此保持各自实例。 [Jabra Link 390 官方兼容表](https://www.jabra.com/accessories/jabra-link-390)、[GNP 的公开实机记录](https://github.com/ferloom/Wireless-Device-Battery-Monitor/blob/7f78da506cb7bb12904d1a8e988191854e781ede/src/drivers/jabra.rs)、[Maxwell 的有线实测](https://github.com/HeyOkay/HaloBattery/blob/0a0fb7a2c324c8e8e3e044da44acb9f942bd4317/providers/audeze.py)、[ASTRO USB 基座](https://github.com/ferloom/Wireless-Device-Battery-Monitor/blob/7f78da506cb7bb12904d1a8e988191854e781ede/src/drivers/astro_a50_gen4.rs)、[Razer 有线协议](https://github.com/wushuai0802/myfinder-device-battery/tree/ffc9e429fb2fdf95e29ab294b6f51483a78da426/engine/families/builtin)。
+
 ## 鼠标键盘耳机各二十款
 
 本批各选择 20 款鼠标、键盘和耳机，涵盖 69 个 USB VID:PID。部分已收录型号补充有线、接收器或新固件通道。下列通道已通过 MouseDock 离线验证，实际连接、休眠和充电转换待实机核对。读不到电量时显示 —，有依据的档位或电压换算显示 ≈。

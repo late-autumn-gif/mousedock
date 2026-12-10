@@ -46,6 +46,27 @@ internal static partial class VendorProtocol
         [0x1DA4] = "ROG 夜魔 Extreme 20 周年版"
     };
 
+    // GearLink 的这些配对项有电量字段定义，充电状态还需分别用实机验证。
+    private static readonly Dictionary<ushort, string> RogOmniKeyboardNames = new()
+    {
+        [0x1CEA] = "ROG Strix Morph 96 Wireless",
+        [0x1E0C] = "ROG Strix Morph 96 X Wireless",
+        [0x1E5D] = "ROG Strix Morph 96 Wireless Phantom Blade Zero Edition",
+        [0x1EC3] = "ROG Azoth 96 HE",
+        [0x1DA0] = "ROG Azoth II",
+        [0x1C31] = "ROG Falcata",
+        [0x1DF1] = "ROG Falchion Ace 65 HE Wireless",
+        [0x1E3D] = "ROG Falchion Ace 65 HE Wireless",
+        [0x1E3E] = "ROG Falchion Ace 65 HE Wireless",
+        [0x1E05] = "ROG Falchion Ace TKL HE Wireless",
+        [0x1E41] = "ROG Falchion Ace TKL HE Wireless",
+        [0x1E42] = "ROG Falchion Ace TKL HE Wireless",
+        [0x1D6A] = "ASUS TX75 Analog Gaming Keyboard"
+    };
+
+    private static string RogKeyboardName(ushort pid) =>
+        RogPairedKeyboards.GetValueOrDefault(pid) ?? RogOmniKeyboardNames.GetValueOrDefault(pid);
+
     internal static bool IsRogOmni(ushort vid, ushort pid) => vid == 0x0B05 && pid == 0x1ACE;
 
     internal static bool IsRogOmniReport(ushort page, ushort usage, int input, int output, int reportId) =>
@@ -98,7 +119,9 @@ internal static partial class VendorProtocol
         int known = 0;
         for (int i = 0; i < all.Count; i++)
         {
-            if (!RogPairedKeyboards.TryGetValue(all[i], out string model)) continue;
+            // GearLink 的 1C12 有键盘回复依据，现有证据不足以在其硬件版本间唯一命名。
+            if (all[i] == 0x1C12) return null;
+            if (RogKeyboardName(all[i]) is not { } model) continue;
             known++;
             found ??= model;
         }
@@ -110,9 +133,7 @@ internal static partial class VendorProtocol
         var parts = new List<string>();
         for (int i = 0; i < pids.Count; i++)
         {
-            string model = RogPairedKeyboards.TryGetValue(pids[i], out var known)
-                ? known
-                : "未知型号 0x" + pids[i].ToString("X4");
+            string model = RogKeyboardName(pids[i]) ?? "未知型号 0x" + pids[i].ToString("X4");
             if (!parts.Contains(model)) parts.Add(model);
         }
         return string.Join("、", parts);
@@ -134,6 +155,20 @@ internal static partial class VendorProtocol
             reply[6] > 100 || reply[9] > 1 || reply[3..].IndexOfAnyExcept((byte)0) < 0) return false;
         percent = reply[6];
         charging = reply[9] == 1;
+        return true;
+    }
+
+    internal static bool TryReadRogOmniKeyboardPower(byte[] paired, byte[] battery, out int percent, out bool? charging)
+    {
+        percent = -1;
+        charging = null;
+        if (RogPairedModel(paired, out var ids) == null ||
+            !TryParseRogScopeBattery(battery, out int level, out bool isCharging)) return false;
+        bool hasChargingEvidence = false;
+        foreach (ushort id in ids) hasChargingEvidence |= RogPairedKeyboards.ContainsKey(id);
+        if (!hasChargingEvidence && level == 0) return false;
+        percent = level;
+        charging = hasChargingEvidence ? isCharging : null;
         return true;
     }
 
@@ -212,7 +247,7 @@ internal static partial class VendorProtocol
             {
                 return new(-1, false, false, ReferenceBatteryProtocol.State.Failed, ex.Message, model);
             }
-            bool decoded = TryParseRogScopeBattery(battery, out int percent, out bool charging);
+            bool decoded = TryReadRogOmniKeyboardPower(paired, battery, out int percent, out bool? charging);
             if (trace != null)
             {
                 var evidence = decoded ? new byte[battery.Length] : battery;
@@ -234,7 +269,7 @@ internal static partial class VendorProtocol
             if (trace != null) trace.Add("omni-paired-after", unchanged, raw: RogOmniPairingEvidence(confirmed), keep: true);
             if (!unchanged)
                 return ReferenceBatteryProtocol.Reading.Failed("Omni 配对列表变化或复核失败，未采用本次电量");
-            return new(percent, charging, true, charging ? ReferenceBatteryProtocol.State.Charging :
+            return new(percent, charging == true, charging.HasValue, charging == true ? ReferenceBatteryProtocol.State.Charging :
                 ReferenceBatteryProtocol.State.Online,
                 "Omni 键盘电量 02/12/01 配对=" + RogPairedModelText(pids) +
                 " PID=" + string.Join("/", pids.ConvertAll(p => "0x" + p.ToString("X4"))), model);

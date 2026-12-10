@@ -299,7 +299,7 @@ internal static partial class BatteryReplay
             if (sample.Stage == "omni-paired" &&
                 (VendorProtocol.RogOmniHasScopeRx(raw) || RogOmniMouseProtocol.IsPaired(raw))) paired = raw;
             if (paired != null && VendorProtocol.RogOmniHasScopeRx(paired) && sample.Stage == "omni-battery" &&
-                VendorProtocol.TryParseRogScopeBattery(raw, out int level, out bool charge))
+                VendorProtocol.TryReadRogOmniKeyboardPower(paired, raw, out int level, out bool? charge))
             {
                 percent = level;
                 charging = charge;

@@ -24,19 +24,19 @@ internal static partial class AdditionalPeripheralPower
     {
         internal DeviceKind Kind => Family switch
         {
-            Compx or Kc2 or Sinowealth or RkMg6 or CherryM50 or CoolerMaster or NordicMouse or VgnHubMouse or DareuMouse or HechiMouse or AeroxMouse or XiaomiGamingMouse => DeviceKind.Mouse,
+            Compx or Kc2 or Sinowealth or RkMg6 or CherryM50 or CoolerMaster or NordicMouse or VgnHubMouse or DareuMouse or HechiMouse or AeroxMouse or XiaomiGamingMouse or Endgame4k or SavageMouse or HyperXMouse => DeviceKind.Mouse,
             Aula55 or Xiberia55 or RazerMediaTek or HecateWired or BragiHeadset or EposWired or G533 or RogHeadset or MchoseTurboHeadset or ArctisLegacy or ArctisNine or XiberiaActions or
-                HyperXFlight or HyperXFlightPs or HyperXFlightS or RazerWiredHeadset => DeviceKind.Headset,
+                HyperXFlight or HyperXFlightPs or HyperXFlightS or RazerWiredHeadset or JabraLink390 => DeviceKind.Headset,
             _ => DeviceKind.Keyboard
         };
         internal string Reader => "Extra" + Kind + ":" + Family;
         internal bool Unnumbered => Report == 0;
-        internal bool FeatureOnly => Family is Sinowealth or RazerBoard or DareuBoard or DareuMouse or SxsPad or XiaomiGamingMouse or RongyuanBoard;
+        internal bool FeatureOnly => Family is Sinowealth or RazerBoard or DareuBoard or DareuMouse or SxsPad or XiaomiGamingMouse or RongyuanBoard or Endgame4k;
         internal bool FeatureQuery => FeatureOnly || Family == AlienwareBoard;
 
         internal bool MayFallBackAfter(byte[] request) => HasSonixFallback && request[1] == 0x20;
-        internal bool UsesSequence => Family is Evision or SxsPad;
-        internal byte FeatureId => Family switch { DareuBoard or DareuMouse => 0x0A, SxsPad => 6, XiaomiGamingMouse => 5, _ => 0 };
+        internal bool UsesSequence => Family is Evision or SxsPad or JabraLink390;
+        internal byte FeatureId => Family switch { DareuBoard or DareuMouse => 0x0A, SxsPad => 6, XiaomiGamingMouse => 5, Endgame4k => 0xA1, _ => 0 };
         internal bool MatchesProduct(string product) => Product == null ||
             (Family == Evision && Vid == 0x320F && Pid == 0x5055
                 ? EvisionProductKey(product) == EvisionProductKey(Product)
@@ -45,7 +45,7 @@ internal static partial class AdditionalPeripheralPower
         {
             Compx => 8, Alumix => 7, Cherry or Evision or CherryK63 => 4, Kc2 => 0xB3, Aula55 or Xiberia55 or MchoseTurboHeadset or XiberiaActions => 0x55,
             CherryM50 => 0xA0, RazerMediaTek or BragiHeadset => 2, HecateWired => 0xE0, EposWired => 1, G533 => 0x11, RogHeadset => 0xCC, HechiMouse => 0x0B, ArctisLegacy or HyperXFlightPs or HyperXFlightS => 6,
-            HyperXFlight => 0x21, RazerWiredHeadset => 2, _ => 0
+            HyperXFlight => 0x21, RazerWiredHeadset => 2, JabraLink390 => 5, _ => 0
         };
         internal byte? AlternateInputReport => Family switch { HechiMouse => 0x0A, HyperXFlightS => 0x0B, _ => null };
         internal bool HasConstantOutput => Family == XiberiaActions;
@@ -58,7 +58,7 @@ internal static partial class AdditionalPeripheralPower
             Sonix or Gsky or Alumix or Ganss => 33,
             NuPhyIo or Semico => 65,
             RainyV2 => 257,
-            Sinowealth or RkMg6 or AlienwareBoard or AjazzBoard or RogBoard or DareuBoard or DareuMouse or NordicMouse or VgnHubMouse or AeroxMouse or RongyuanBoard or CorsairK65 => 65,
+            Sinowealth or RkMg6 or AlienwareBoard or AjazzBoard or RogBoard or DareuBoard or DareuMouse or NordicMouse or VgnHubMouse or AeroxMouse or RongyuanBoard or CorsairK65 or SavageMouse or HyperXMouse => 65,
             CoolerMaster or Urx => 33, RazerBoard => 91, SxsPad => 41,
             _ => 64
         });
@@ -69,6 +69,7 @@ internal static partial class AdditionalPeripheralPower
             RazerMediaTek when Variant == 0 => 3, RazerMediaTek or Ganss => 1,
             Sonix when Pid == 0xFEFE => 1,
             RazerBoard => 3, RogHeadset when Variant != CetraStatus => 3,
+            Endgame4k or JabraLink390 => 4,
             ArctisLegacy when Variant == Arctis2019 => 3, RazerWiredHeadset => 1,
             AlienwareBoard or AjazzBoard => 1, _ => 2
         };
@@ -130,6 +131,10 @@ internal static partial class AdditionalPeripheralPower
                 HyperXFlight or HyperXFlightPs => page == 0xFF90 && usage == 0x0303,
                 HyperXFlightS => page == 0xFF13 && usage == 1,
                 RazerWiredHeadset => page == 0xFF14 && usage == 1,
+                Endgame4k => page == 0xFF01 && usage == 2,
+                SavageMouse => page == 0xFF02 && usage == 1 && feature == 0,
+                HyperXMouse => page == 0xFF00 && usage == 1 && feature == 0,
+                JabraLink390 => page == 0xFF00 && usage == 5 && feature == 0,
                 _ => false
             };
 
@@ -233,19 +238,22 @@ internal static partial class AdditionalPeripheralPower
         Array.Find(NewProfiles, p => p.Vid == vid && p.Pid == pid) ??
         Array.Find(ContinuedProfiles, p => p.Vid == vid && p.Pid == pid) ??
         Array.Find(ExtendedProfiles, p => p.Vid == vid && p.Pid == pid) ??
-        Array.Find(SelectedProfiles, p => p.Vid == vid && p.Pid == pid);
+        Array.Find(SelectedProfiles, p => p.Vid == vid && p.Pid == pid) ??
+        Array.Find(ScopedProfiles, p => p.Vid == vid && p.Pid == pid);
 
     internal static Profile Find(ushort vid, ushort pid, string product) =>
         Array.Find(Profiles, p => p.Vid == vid && p.Pid == pid && p.MatchesProduct(product)) ??
         Array.Find(NewProfiles, p => p.Vid == vid && p.Pid == pid && p.MatchesProduct(product)) ??
         Array.Find(ContinuedProfiles, p => p.Vid == vid && p.Pid == pid && p.MatchesProduct(product)) ??
         Array.Find(ExtendedProfiles, p => p.Vid == vid && p.Pid == pid && p.MatchesProduct(product)) ??
-        Array.Find(SelectedProfiles, p => p.Vid == vid && p.Pid == pid && p.MatchesProduct(product));
+        Array.Find(SelectedProfiles, p => p.Vid == vid && p.Pid == pid && p.MatchesProduct(product)) ??
+        Array.Find(ScopedProfiles, p => p.Vid == vid && p.Pid == pid && p.MatchesProduct(product));
 
     internal static bool IsReader(string reader) =>
         reader != null && (Array.Exists(Profiles, p => p.Reader == reader) ||
             Array.Exists(NewProfiles, p => p.Reader == reader) || Array.Exists(ContinuedProfiles, p => p.Reader == reader) ||
-            Array.Exists(ExtendedProfiles, p => p.Reader == reader) || Array.Exists(SelectedProfiles, p => p.Reader == reader));
+            Array.Exists(ExtendedProfiles, p => p.Reader == reader) || Array.Exists(SelectedProfiles, p => p.Reader == reader) ||
+            Array.Exists(ScopedProfiles, p => p.Reader == reader));
 
     internal static HidDiscovery.VendorCollectionInfo SelectChannel(Profile profile, string instance,
         IReadOnlyList<HidDiscovery.VendorCollectionInfo> channels)
@@ -278,7 +286,9 @@ internal static partial class AdditionalPeripheralPower
         int budget = profile.Family == BragiHeadset ? 7400 : TransactionMs;
         return ReferenceQueryGate.Run(channel.Path, () =>
         {
-            if (profile.Family == XiberiaActions && IsXiberiaHubRunning())
+            if (profile.Family == SavageMouse && VendorProgramRunning("savage", "savage_wireless_8km_esport"))
+                return ReferenceBatteryProtocol.Reading.Failed("SAVAGE driver is using the mouse");
+            if (profile.Family == XiberiaActions && VendorProgramRunning("xiberia hub", "xiberia x hub"))
                 return ReferenceBatteryProtocol.Reading.Failed("XIBERIA HUB is using the headset receiver");
             if ((profile.Family == RazerWiredHeadset || profile.Family == RazerMediaTek && profile.Variant == 2) && !AllowMediaTekPoll(channel.Path))
                 return ReferenceBatteryProtocol.Reading.Failed("Razer battery poll interval has not elapsed");
@@ -287,7 +297,7 @@ internal static partial class AdditionalPeripheralPower
                 (_, metadata) => Require(MatchesReports(profile, metadata), "Battery report descriptor mismatch"),
                 UnnumberedInput: profile.Unnumbered, OutputAllowed: request => QueryAllowed(profile, request, sequence),
                 FeatureOnly: profile.FeatureOnly,
-                NumberedByteArrays: profile.Family is Kc2 or BragiHeadset or G533 or RogHeadset or MchoseTurboHeadset or HechiMouse or HyperXFlight or HyperXFlightPs or HyperXFlightS,
+                NumberedByteArrays: profile.Family is Kc2 or BragiHeadset or G533 or RogHeadset or MchoseTurboHeadset or HechiMouse or HyperXFlight or HyperXFlightPs or HyperXFlightS or JabraLink390,
                 PaddedOutput: profile.PaddedOutput), channel, trace);
             return ReadWire(profile, new ExpansionWire(link, profile.Input, profile.Output, channel.Feature, metadata: link.Metadata, budget: budget), trace, sequence);
         }, budget + 300);
@@ -352,6 +362,7 @@ internal static partial class AdditionalPeripheralPower
     internal static ReferenceBatteryProtocol.Reading Read(Profile profile,
         Func<byte[], Func<byte[], bool>, byte[]> exchange, byte sequence = 1)
     {
+        if (profile.Family == JabraLink390) return ReadJabra(sequence, exchange);
         if (IsNewProtocol(profile)) return ReadNew(profile, sequence, exchange);
 
         bool IsLinked()

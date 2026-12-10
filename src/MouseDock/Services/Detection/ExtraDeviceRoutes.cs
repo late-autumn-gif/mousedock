@@ -11,8 +11,10 @@ internal static partial class ExtraDeviceRoutes
         internal CompxPairedMouseProtocol.Profile PairedCompx { get; init; }
         internal bool RequiresPairedIdentity => PairedCompx != null;
         internal string LiveSampleName { get; init; }
+        internal bool DynamicModel { get; init; }
+        internal bool RequiresLiveSample => LiveSampleName != null || DynamicModel;
         internal string MouseIdentityName { get; init; }
-        internal DeviceKind DiscoveredKind => RequiresPairedIdentity || LiveSampleName != null ? DeviceKind.Other : Kind;
+        internal DeviceKind DiscoveredKind => RequiresPairedIdentity || RequiresLiveSample ? DeviceKind.Other : Kind;
         internal System.Func<ushort, ushort, string, IReadOnlyList<HidDiscovery.VendorCollectionInfo>,
             BatteryReplay.Trace, ReferenceBatteryProtocol.Reading> Query { get; init; }
     }
@@ -41,7 +43,7 @@ internal static partial class ExtraDeviceRoutes
         if (AdditionalPeripheralPower.Find(vid, pid, product) is { } power)
             return new(power.Kind, power.Family, power.Wired ? "USB" : "2.4G")
             {
-                Query = AdditionalPeripheralPower.ReadDevice, LiveSampleName = power.Model,
+                Query = AdditionalPeripheralPower.ReadDevice, LiveSampleName = power.Model, DynamicModel = power.Model == null,
                 MouseIdentityName = power.Kind == DeviceKind.Mouse ? power.Model : null
             };
 

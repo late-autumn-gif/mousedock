@@ -154,7 +154,8 @@ internal static partial class HeadsetReceiverPower
             var answer = exchange(request, r =>
             {
                 if (r?.Length != 64 || r[0] != request[0] || r[2] != request[2]) return false;
-                if (feature) return r[1] == 2 && r[6] >= 2 && r[7] == 7 && r[8] == request[8];
+                if (feature) return r[1] == 2 && r[6] >= 2 && r[7] == 7 && r[8] == request[8] &&
+                    (profile.Pid != 0x057C || Xor(r.AsSpan(3, 60)) == 0);
                 return r[8] == 0x80 && r[9] == 0x80 && r[10] == request[10] && r[11] == 1 &&
                     r[12] is >= 1 and <= 48 && (r[62] == Xor(r.AsSpan(1, 61)) || r[62] == Xor(r.AsSpan(0, 62)));
             }, r =>
@@ -162,12 +163,14 @@ internal static partial class HeadsetReceiverPower
                 var sample = feature ? PassiveBatteryNotifications.Mask(r, 0, 1, 2, 6, 7, 8, 10) :
                     PassiveBatteryNotifications.Mask(r, 0, 2, 8, 9, 10, 11, 12, 13);
                 if (!feature) sample[62] = Xor(sample.AsSpan(0, 62));
+                else if (profile.Pid == 0x057C) sample[62] = Xor(sample.AsSpan(3, 59));
                 return sample;
             });
             return answer?[feature ? 10 : 13];
         }
-        return Get(false) is byte level and <= 100
-            ? WithModel(profile, level, Get(true) switch { 0 => false, 1 => true, _ => null }) : null;
+        if (Get(false) is not byte level || level > 100 || profile.Pid == 0x057C && level == 0) return null;
+        return profile.Pid == 0x057C ? WithModel(profile, level) :
+            WithModel(profile, level, Get(true) switch { 0 => false, 1 => true, _ => null });
     }
 
     internal static ushort DarkrimCrc(ReadOnlySpan<byte> bytes)
@@ -242,7 +245,8 @@ internal static partial class HeadsetReceiverPower
             RadioProtocol.AstroGen3 => Same(AstroQuery(0x54)) || Same(AstroQuery(0x72)),
             RadioProtocol.AstroGen4 => Same(AstroQuery(0x54)) || Same(AstroQuery(0x7C)),
             RadioProtocol.Kraken => Same(RazerRadioQuery(false, request[2], false)) || Same(RazerRadioQuery(false, request[2], true)),
-            RadioProtocol.BlackSharkV3X => Same(RazerRadioQuery(true, request[2], false)) || Same(RazerRadioQuery(true, request[2], true)),
+            RadioProtocol.BlackSharkV3X => Same(RazerRadioQuery(true, request[2], false)) ||
+                profile.Pid != 0x057C && Same(RazerRadioQuery(true, request[2], true)),
             RadioProtocol.Darkrim => request[2] is >= 1 and <= 15 && Same(DarkrimRequest(request[2])),
             _ => false
         };

@@ -99,6 +99,38 @@ internal static class RogScopeRegression
             pairedKeyboard[10] = 0x1C;
             Check(VendorProtocol.RogPairedModel(pairedKeyboard, out _) == null, "Multiple known keyboards remain ambiguous");
         }
+        foreach (var (pid, model) in new (ushort, string)[]
+        {
+            (0x1CEA, "ROG Strix Morph 96 Wireless"), (0x1E0C, "ROG Strix Morph 96 X Wireless"),
+            (0x1E5D, "ROG Strix Morph 96 Wireless Phantom Blade Zero Edition"), (0x1EC3, "ROG Azoth 96 HE"),
+            (0x1DA0, "ROG Azoth II"), (0x1C31, "ROG Falcata"),
+            (0x1DF1, "ROG Falchion Ace 65 HE Wireless"), (0x1E3D, "ROG Falchion Ace 65 HE Wireless"),
+            (0x1E3E, "ROG Falchion Ace 65 HE Wireless"), (0x1E05, "ROG Falchion Ace TKL HE Wireless"),
+            (0x1E41, "ROG Falchion Ace TKL HE Wireless"), (0x1E42, "ROG Falchion Ace TKL HE Wireless"),
+            (0x1D6A, "ASUS TX75 Analog Gaming Keyboard")
+        })
+        {
+            byte[] slot = (byte[])rx2.Clone();
+            slot[5] = (byte)pid; slot[6] = (byte)(pid >> 8);
+            byte[] levelReply = new byte[64];
+            new byte[] { 2, 0x12, 1, 0, 0, 0, 67, 0, 0, 1 }.CopyTo(levelReply, 0);
+            Check(VendorProtocol.RogPairedModel(slot, out _) == model &&
+                VendorProtocol.TryReadRogOmniKeyboardPower(slot, levelReply, out int level, out bool? onPower) &&
+                level == 67 && onPower == null, "GearLink exact pairing keeps unverified charging unknown");
+            var added = new BatteryReplay.Trace();
+            added.Add("omni-paired", true, raw: slot, keep: true);
+            added.Add("omni-battery", true, raw: levelReply, keep: true);
+            added.Add("omni-paired-after", true, raw: slot, keep: true);
+            Check(BatteryReplay.Replay(query with { Status = "Online", Model = model, Samples = added.Snapshot() },
+                [pairing, battery]) is { Percent: 67, Charging: null }, "GearLink replay preserves unknown charge state");
+            levelReply[6] = 0;
+            Check(!VendorProtocol.TryReadRogOmniKeyboardPower(slot, levelReply, out _, out _),
+                "Ignore zero placeholders where charging is unverified");
+            slot[9] = 0x25; slot[10] = 0x1C;
+            Check(VendorProtocol.RogPairedModel(slot, out _) == null, "Two paired keyboards stay ambiguous");
+            slot[9] = 0x12;
+            Check(VendorProtocol.RogPairedModel(slot, out _) == null, "An unresolved 1C12 keyboard cannot be ignored in a dual pairing");
+        }
         var duplicateRx2 = (byte[])rx2.Clone();
         duplicateRx2[9] = 0x25; duplicateRx2[10] = 0x1C;
         Check(!VendorProtocol.RogOmniHasScopeRx(duplicateRx2), "Duplicate RX2 slots must not be accepted");

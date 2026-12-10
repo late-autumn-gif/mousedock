@@ -16,6 +16,13 @@ internal static class HeadsetRadioRegression
             (0x046D, 0x0B35, "Logitech ASTRO A20 X", 0xFFA0, 1, "MI_05", "IN[50] OUT[50] FEATURE[]", 73, State.Charging),
             (0x9886, 0x002C, "ASTRO A50 Gen 4", 0xFF32, 0x74, "MI_04", "IN[02] OUT[02] FEATURE[]", 95, State.Charging),
             (0x9886, 0x0015, "ASTRO A50 Gen 3", 0xFF31, 0x74, "MI_04", "IN[02] OUT[02] FEATURE[]", 64, State.Online),
+            (0x9886, 0x0014, "ASTRO A50 Gen 3", 0xFF31, 0x74, "MI_04", "IN[02] OUT[02] FEATURE[]", 64, State.Online),
+            (0x9886, 0x0018, "ASTRO A50 Gen 3", 0xFF32, 0x74, "MI_04", "IN[02] OUT[02] FEATURE[]", 64, State.Online),
+            (0x9886, 0x001D, "ASTRO A50 Gen 3", 0xFF31, 0x74, "MI_04", "IN[02] OUT[02] FEATURE[]", 64, State.Online),
+            (0x9886, 0x0026, "ASTRO A50 Gen 3", 0xFF32, 0x74, "MI_04", "IN[02] OUT[02] FEATURE[]", 64, State.Online),
+            (0x9886, 0x002A, "ASTRO A50 Gen 4", 0xFF31, 0x74, "MI_04", "IN[02] OUT[02] FEATURE[]", 95, State.Charging),
+            (0x9886, 0x002D, "ASTRO A50 Gen 4", 0xFF32, 0x74, "MI_04", "IN[02] OUT[02] FEATURE[]", 95, State.Charging),
+            (0x1532, 0x057C, "Razer BlackShark V3 X HyperSpeed", 0xFF82, 1, "MI_00", "IN[] OUT[] FEATURE[07]", 72, State.Online),
             (0x1532, 0x056C, "Razer Kraken V4", 0xFF14, 1, "MI_05", "IN[02] OUT[02] FEATURE[]", 72, State.Charging),
             (0x1532, 0x057D, "Razer BlackShark V3 X HyperSpeed", 0xFF00, 1, "MI_00", "IN[] OUT[] FEATURE[07]", 72, State.Charging),
             (0x3654, 0x6901, "DARKRIM SHADOW", 0xFF02, 2, "MI_03", "IN[00] OUT[00] FEATURE[]", 64, State.Charging)
@@ -64,6 +71,12 @@ internal static class HeadsetRadioRegression
                 silent.Commands.Count == 1 && silent.Now <= 810, row.Model + " silent receiver does not claim a battery");
         }
 
+        var v3xUsb = Find(0x1532, 0x057C);
+        var cable = new Link(v3xUsb);
+        check(v3xUsb.Transport == "USB" &&
+            Read(new(cable, 0, 0, 64), v3xUsb, null) is { Level: 72, ChargingKnown: false } &&
+            cable.Commands.Count == 1 && Read(new(new Link(v3xUsb) { Corrupt = true }, 0, 0, 64), v3xUsb, null).Level < 0,
+            "BlackShark cable sends only the verified percentage query and requires the reply checksum");
         var astro = Find(0x9886, 0x002C);
         var dropped = new Link(astro) { Disconnect = true };
         check(Read(new(dropped, 64, 64), astro, null).Level == -1 && dropped.Commands.Count == 3,
@@ -169,8 +182,11 @@ internal static class HeadsetRadioRegression
                     for (int i = 0; i < 62; i++) kraken[62] ^= kraken[i];
                     return kraken;
                 case RadioProtocol.BlackSharkV3X:
-                    return Packet(64, 7, 2, request[2], 0, 0, 0, 2, 7, request[8], 0,
+                    var v3x = Packet(64, 7, 2, request[2], 0, 0, 0, 2, 7, request[8], 0,
                         Commands.Count == 1 ? (byte)72 : (byte)1, 0xAB);
+                    for (int i = 3; i < 62; i++) v3x[62] ^= v3x[i];
+                    if (Corrupt) v3x[62] ^= 1;
+                    return v3x;
                 case RadioProtocol.Darkrim:
                     var report = Packet(64, 0xFE, request[2], 0x10, 0, 2, 0, 0, 6, 0, 1, 1, 0xC0, 2, 1, 0xAB);
                     BinaryPrimitives.WriteUInt16BigEndian(report.AsSpan(15), DarkrimCrc(report.AsSpan(0, 15)));

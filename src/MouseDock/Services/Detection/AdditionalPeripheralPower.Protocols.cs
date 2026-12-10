@@ -59,6 +59,8 @@ internal static partial class AdditionalPeripheralPower
             ArctisLegacy when profile.Variant == Arctis2019 => Same() || Same(0x14),
             SxsPad => Same(sequence) || Same((byte)(sequence + 1)),
             HfdDeviceInfo when profile.HasSonixFallback => Same(0x20) || Same(),
+            Endgame4k => Same(0x0E) || Same(0xB4),
+            JabraLink390 => IsJabraQuery(packet, sequence),
             _ => Same()
         };
     }
@@ -136,6 +138,9 @@ internal static partial class AdditionalPeripheralPower
                 var connected = Poll(0x14, r => r is [6, 0x14, 3, ..]);
                 reading = connected != null && Battery() != null ? Battery() : null;
                 break;
+            case Endgame4k:
+                reading = ReadEndgame(Poll, Battery);
+                break;
             case AlienwareBoard or AjazzBoard or RazerWiredHeadset:
                 reading = Battery();
                 break;
@@ -145,7 +150,7 @@ internal static partial class AdditionalPeripheralPower
         }
         return reading is { Level: >= 0 } ? reading with
         {
-            Model = profile.Model,
+            Model = profile.Model ?? reading.Model,
             MouseTypeConfirmed = profile.Kind == MouseDock.Models.DeviceKind.Mouse
         } : Reading.Failed("No valid live peripheral battery response");
     }

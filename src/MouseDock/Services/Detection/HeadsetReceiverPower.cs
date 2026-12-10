@@ -26,7 +26,8 @@ internal static partial class HeadsetReceiverPower
 
         internal bool Matches(string label, string product, ushort page, ushort usage, int input, int output, int feature) =>
             (!Page.HasValue || (page, usage) == (Page.Value, Usage) || IsJblV3 && page == Page.Value ||
-                Radio == RadioProtocol.AstroGen3 && (page, usage) == ((ushort)0xFF31, Usage)) &&
+                (Radio == RadioProtocol.AstroGen3 || Radio == RadioProtocol.AstroGen4 && Pid is 0x002A or 0x002D) &&
+                    (page, usage) == ((ushort)0xFF31, Usage)) &&
             (!IsJbl || feature is >= 2 and <= 65) &&
             (!IsJblV3 || input is >= 16 and <= 65 && feature is >= 11 and <= 65) &&
             MatchesProduct(product) &&
@@ -45,6 +46,8 @@ internal static partial class HeadsetReceiverPower
     [
         new(0x413C, 0xA515, "AlienwareAw920H", "Alienware AW920H", "2.4G",
             0xFF13, 1, "MI_05", 62, 62, null, InputId: 0x07, OutputId: 0x06),
+        new(0x3329, 0x4B1A, "AudezeMaxwellUsb", "Audeze Maxwell", "USB",
+            0xFF13, 1, null, 62, 62, null, InputId: 0x07, OutputId: 0x06, Product: "Audeze Maxwell Headset"),
         new(0x3329, 0x4B19, "AudezeMaxwell", "Audeze Maxwell", "2.4G",
             0xFF13, 1, null, 62, 62, null, InputId: 0x07, OutputId: 0x06, Product: "Audeze Maxwell HID"),
         new(0x3329, 0x4B18, "AudezeMaxwellXbox", "Audeze Maxwell (Xbox)", "2.4G",
@@ -95,13 +98,22 @@ internal static partial class HeadsetReceiverPower
             0xFF32, 0x74, null, 64, 64, null, InputId: 0x02, OutputId: 0x02, Radio: RadioProtocol.AstroGen4),
         new(0x9886, 0x0015, "AstroA50Gen3", "ASTRO A50 Gen 3", "USB 基座",
             0xFF32, 0x74, null, 64, 64, null, InputId: 0x02, OutputId: 0x02, Radio: RadioProtocol.AstroGen3),
+        AstroBase(0x002A, false), AstroBase(0x002D, false),
+        AstroBase(0x0014, true), AstroBase(0x0018, true), AstroBase(0x001D, true), AstroBase(0x0026, true),
         new(0x1532, 0x056C, "RazerKrakenV4", "Razer Kraken V4", "2.4G",
             0xFF14, 1, null, 64, 64, null, InputId: 0x02, OutputId: 0x02, Radio: RadioProtocol.Kraken),
         new(0x1532, 0x057D, "RazerBlackSharkV3X", "Razer BlackShark V3 X HyperSpeed", "2.4G",
             null, 0, "MI_00", null, null, 64, FeatureId: 0x07, Radio: RadioProtocol.BlackSharkV3X),
+        new(0x1532, 0x057C, "RazerBlackSharkV3XUsb", "Razer BlackShark V3 X HyperSpeed", "USB",
+            0xFF82, 1, "MI_00", null, null, 64, FeatureId: 0x07, Radio: RadioProtocol.BlackSharkV3X),
         new(0x3654, 0x6901, "DarkrimShadow", "DARKRIM SHADOW", "2.4G",
             0xFF02, 2, "MI_03", 65, 65, null, InputId: 0, OutputId: 0, Radio: RadioProtocol.Darkrim)
     ];
+
+    private static Profile AstroBase(ushort pid, bool gen3) => new(0x9886, pid, gen3 ? "AstroA50Gen3" : "AstroA50Gen4",
+        gen3 ? "ASTRO A50 Gen 3" : "ASTRO A50 Gen 4", "USB 基座",
+        0xFF32, 0x74, null, 64, 64, null, InputId: 0x02, OutputId: 0x02,
+        Radio: gen3 ? RadioProtocol.AstroGen3 : RadioProtocol.AstroGen4);
 
     internal const string RequestStage = "receiver-power-request";
     internal const string ResponseStage = "receiver-power-response";
@@ -261,6 +273,7 @@ internal static partial class HeadsetReceiverPower
                 if (sample[2] != 0) return Offline("Lenovo wireless link inactive");
                 if (sample[7] <= 100) return WithModel(profile, sample[7]);
                 break;
+            case "AudezeMaxwellUsb":
             case "AudezeMaxwell":
             case "AudezeMaxwellXbox":
             case "AudezeMaxwell2":

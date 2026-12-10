@@ -29,7 +29,7 @@ internal static partial class BatteryReplay
             model.FeatureQuery && !HasId(3, model.FeatureId) ||
             model.Family == Compx && channel.ReportIds != "IN[08] OUT[08] FEATURE[]" ||
             query.Interface.HasValue && query.Interface != channel.Interface) return Missing("collection-mismatch");
-        if (query.Model != model.Model) return Missing("model-mismatch");
+        if (model.Model != null && query.Model != model.Model) return Missing("model-mismatch");
 
         var samples = (query.Samples ?? []).Where(s => s?.Stage is RequestStage or ResponseStage).ToArray();
         if (samples.Length != 2 * model.Exchanges && !(model.HasSonixFallback && samples.Length == 6))
@@ -70,9 +70,9 @@ internal static partial class BatteryReplay
         }, sequence);
 
         int? reported = reading.IsBatteryEstimated ? null : reading.Level;
-        return index == samples.Length && reading.Level >= 0 && reported == query.ObservedPercent &&
+        return index == samples.Length && reading.Level >= 0 && reading.Model == query.Model && reported == query.ObservedPercent &&
             reading.Status.ToString() == query.Status
-            ? new(query.Receiver, channel.Interface, query.Protocol, query.Status, model.Model,
+            ? new(query.Receiver, channel.Interface, query.Protocol, query.Status, reading.Model,
                 reading.Level, reading.ChargingKnown ? reading.Charging : null,
                 reading.IsBatteryEstimated ? "captured-estimated" : "captured-redacted")
             : Missing("invalid-captured-frame");

@@ -4,6 +4,7 @@
 
 ### 设备兼容性
 
+- 补充 14 款鼠标、12 款键盘和 15 款耳机的只读电量通道。Endgame Gear 4K、Jabra Link 390 和 ROG OMNI 按本体身份匹配，另补充 Audeze、ASTRO 和 Razer 的有线或基座通道。见[本批兼容清单](docs/SUPPORTED-DEVICES.md#共享接收器与有线电量扩充)。
 - 扩充鼠标、键盘和耳机各 20 款的只读电量支持，覆盖 69 个 USB 产品编号。补充 AUSDOM HECHI、赛睿 Aerox 与经典 Arctis、Sonix/HFD 键盘、XIBERIA 和 HyperX Cloud Flight 等通道，按物理实例验证实时应答。见[本批型号与通道](docs/SUPPORTED-DEVICES.md#鼠标键盘耳机各二十款)。
 - 扩充 8 款鼠标、5 款键盘和 10 款耳机的只读电量适配，覆盖 29 个 USB 产品编号。部分型号补充有线或无线通道。赛睿底座按实际档位显示估算电量，接收器需要有效应答才能确认型号。见[本轮型号与通道](docs/SUPPORTED-DEVICES.md#只读电量通道扩充2026-12-10)。
 - 继续适配鼠标、键盘和耳机各二十款。补充 JBL Quantum HIDV3、Airoha、赛睿、Glorious 及 Razer 键盘的只读电量通道。部分既有设备补足型号识别或有线通道。见[第四批六十款型号与通道](docs/SUPPORTED-DEVICES.md#第四批六十款鼠标键盘与耳机)。

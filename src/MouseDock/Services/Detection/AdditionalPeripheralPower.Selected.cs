@@ -99,7 +99,7 @@ internal static partial class AdditionalPeripheralPower
         HfdDeviceInfo => p.Output == 33 ? Packet(33, 0, 0xAA, 0x10, 0x18) : Packet(65, 0, 0xAA, 0x10, 0x30, 0, 0, 0, 1),
         RongyuanBoard => Packet(p.Output, 0, 0xF7, 0, 0, 0, 0, 0, 0, 8),
         CorsairK65 => Packet(p.Output, 0, 9, 2, 0x0F),
-        _ => SelectedHeadsetRequest(p, argument)
+        _ => ScopedRequest(p, argument)
     };
 
     private static byte[] SonixStatusRequest()
@@ -143,7 +143,7 @@ internal static partial class AdditionalPeripheralPower
                 int permille = U16(raw, 3);
                 return raw is [1, 2, 0, ..] && permille is >= 1 and <= 1000 ? Value(permille / 10) : null;
             default:
-                return DecodeSelectedHeadset(p, request, raw);
+                return DecodeScoped(p, request, raw);
         }
     }
 
@@ -155,7 +155,7 @@ internal static partial class AdditionalPeripheralPower
         HfdDeviceInfo => PassiveBatteryNotifications.Mask(raw, 0, 1, 2, 3, 25),
         RongyuanBoard => PassiveBatteryNotifications.Mask(raw, 0, 1, 2, 3, 4, 5, 7, 9),
         CorsairK65 => Packet(raw.Length, raw[..5]),
-        _ => RedactSelectedHeadset(p, raw)
+        _ => RedactScoped(p, raw)
     };
 
     private static byte[] RedactSonixStatus(byte[] raw)

@@ -101,7 +101,7 @@ internal static partial class AdditionalPeripheralPower
     {
         wire.CheckTime();
         Require(wire.Feature == request.Length && wire.Link.SetFeature(request), "Battery Feature query failed");
-        int delay = p.Family == Sinowealth ? 200 : p.Family == SxsPad ? 70 : p.Family is DareuBoard or DareuMouse ? 35 : 100;
+        int delay = p.Family == Endgame4k ? 150 : p.Family == Sinowealth ? 200 : p.Family == SxsPad ? 70 : p.Family is DareuBoard or DareuMouse ? 35 : 100;
         for (int attempt = 0; attempt < 3; attempt++)
         {
             wire.Link.Delay(delay);
