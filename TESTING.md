@@ -1,5 +1,12 @@
 # 测试
 
+## 只读电量通道扩充（2026-12-10）
+
+- `dotnet build MouseDock.sln -c Release -v quiet` 通过，0 警告、0 错误。两个测试项目编译通过，协议测试保留 12 条既有警告。
+- 隐藏 Windows 桌面运行完整协议及集成测试，44,479 条断言通过。新增通道专项 `--verify-peripheral-extensions` 通过 394 条断言，`--verify-feedback-report` 通过 43 条。
+- 专项覆盖 Pathfinder 公布的 63% 报文、AULA F87 的 16% 报文、短帧、校验和、错误板号、离线状态、重复实例、安全模式和脱敏回放。Nova Pro 底座仅接受带正确报告号及状态的应答，档位输出保留估算标记。
+- 隐藏桌面上的界面测试全部通过，电量 29/29、DPI 10/10、耳机音频切换 1/1。Windows PnP 在 29 个目标 USB 编号中未发现连接项。[逐款型号、通道与证据](docs/SUPPORTED-DEVICES.md#只读电量通道扩充2026-12-10)
+
 ## 第四批六十款鼠标键盘与耳机（2026-12-09）
 
 - `dotnet build MouseDock.sln -c Release -v quiet` 通过，0 警告、0 错误。两个测试项目均编译通过，协议测试项目保留 12 条既有警告。

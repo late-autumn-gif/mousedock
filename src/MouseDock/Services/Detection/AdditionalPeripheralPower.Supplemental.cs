@@ -88,18 +88,19 @@ internal static partial class AdditionalPeripheralPower
         Urx => Packet(p.Output, 0, 8, 0, 7),
         RazerBoard => RazerBatteryFeature.Request(p.Variant, argument),
         DareuBoard => Packet(p.Output, 0x0A, 0, 4, 7, 0x80),
+        DareuMouse => Packet(p.Output, 0x0A, 0, 3, 7, 0x80),
         SxsPad => Packet(p.Output, 6, 0, 1, 0x81, argument, 0, 0, 0, 3),
         AlienwareBoard => Packet(p.Output, 0, 0x0E, 0xA1),
         AjazzBoard => Packet(p.Output, 0, 0xAA, 0x10, 0x30, 0, 0, 0, 1),
         RogBoard => Packet(p.Output, 0, 0x12, 1),
-        _ => throw new ArgumentOutOfRangeException(nameof(p))
+        _ => ExtendedRequest(p, argument)
     };
 
     private static byte[] ReadSupplementalFeature(Profile p, ExpansionWire wire, byte[] request, Func<byte[], bool> accepts)
     {
         wire.CheckTime();
         Require(wire.Feature == request.Length && wire.Link.SetFeature(request), "Battery Feature query failed");
-        int delay = p.Family == Sinowealth ? 200 : p.Family == SxsPad ? 70 : p.Family == DareuBoard ? 35 : 100;
+        int delay = p.Family == Sinowealth ? 200 : p.Family == SxsPad ? 70 : p.Family is DareuBoard or DareuMouse ? 35 : 100;
         for (int attempt = 0; attempt < 3; attempt++)
         {
             wire.Link.Delay(delay);
@@ -120,7 +121,7 @@ internal static partial class AdditionalPeripheralPower
         {
             case Sinowealth:
                 return raw is [0, 0xA1 or 0xA2, 0, 2, 2, 0, 0x83, <= 1, <= 100, ..] &&
-                    (p.Vid != 0x258A || raw[1] == 0xA1) ? Value(raw[8], p.Vid == 0x3770 ? raw[7] == 1 : null) : null;
+                    (p.Vid is not (0x258A or 0x373E) || raw[1] == 0xA1) ? Value(raw[8], p.Vid == 0x3770 ? raw[7] == 1 : null) : null;
             case RkMg6:
                 if ((raw[0] & 0x1F) != 1 || (raw[1] & 0x0F) != 1 || raw[2] != 2 || (raw[3] & 0x10) == 0) return null;
                 int battery = BinaryPrimitives.ReadUInt16LittleEndian(raw.AsSpan(6));
@@ -136,6 +137,9 @@ internal static partial class AdditionalPeripheralPower
             case RazerBoard:
                 return ReadRazerKeyboard(p, 0x80, raw, out byte value)
                     ? Value((value * 100 + 127) / 255) : null;
+            case DareuMouse:
+                return raw is [0x0A, 2, _, 7, 0x80, _, _, _, <= 100, 0 or 100, ..] &&
+                    (raw[8] != 0 || raw[9] != 0) ? Value(raw[8]) : null;
             case DareuBoard:
                 if (raw is not [0x0A, 2, _, 7, 0x80, _, _, <= 1, _, _, ..] ||
                     raw[9] is not (0 or 100) || raw[8] > 100) return null;
@@ -153,7 +157,7 @@ internal static partial class AdditionalPeripheralPower
                 return raw is [0x12, 1, ..] && raw[p.Variant] is >= 1 and <= 100 && raw[8] <= 1
                     ? Value(raw[p.Variant], raw[8] == 1) : null;
             default:
-                return null;
+                return DecodeExtended(p, request, raw);
         }
     }
 
@@ -174,10 +178,10 @@ internal static partial class AdditionalPeripheralPower
             RkMg6 => PassiveBatteryNotifications.Mask(raw, 0, 1, 2, 3, 6, 7),
             CoolerMaster => PassiveBatteryNotifications.Mask(raw, 0, 1, 10, 11, 12),
             RogBoard => PassiveBatteryNotifications.Mask(raw, 0, 1, 8, p.Variant),
-            DareuBoard => PassiveBatteryNotifications.Mask(raw, 0, 1, 3, 4, 7, 8, 9),
+            DareuBoard or DareuMouse => PassiveBatteryNotifications.Mask(raw, 0, 1, 3, 4, 7, 8, 9),
             Sinowealth => Packet(raw.Length, raw[..9]),
             SxsPad => Packet(raw.Length, raw[..11]),
-            _ => Packet(raw.Length, raw[..4])
+            _ => RedactExtended(p, raw)
         };
     }
 }

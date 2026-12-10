@@ -23,7 +23,7 @@ internal static partial class AdditionalPeripheralPower
             Ganss => Packet(length, 0, 0xAA, 0x10, 0x18),
             Semico => Packet(length, 0, 0xAA, 0x55, 0xCC, 0x33, 0x0E),
             RainyV2 => Packet(length, 0, 0xBE, 0xBB, 4, 0xED),
-            Aula55 => Packet(length, 0x55, 0x65, 1),
+            Aula55 or MchoseTurboHeadset => Packet(length, 0x55, 0x65, 1),
             Xiberia55 => Packet(length, 0x55, 0x65),
             RazerMediaTek => MediaTekRequest(argument),
             G533 => Packet(length, 0x11, 0xFF, 7, 1),
@@ -55,6 +55,7 @@ internal static partial class AdditionalPeripheralPower
             RazerMediaTek => Same(0x21) || profile.Variant == 0 && Same(0x2A),
             BragiHeadset => Same(0x36) || Same(0x12) || Same(0x0F) || Same(0x10),
             RazerBoard => Same(0x80) || Same(0x84),
+            RogHeadset => Same() || profile.Variant != CetraStatus && Same(8),
             SxsPad => Same(sequence) || Same((byte)(sequence + 1)),
             _ => Same()
         };
@@ -98,6 +99,12 @@ internal static partial class AdditionalPeripheralPower
                 var initial = Battery(0x21);
                 var status = initial != null ? Poll(0x2A, r => TryMediaTek(profile, r, 0x2A, out _)) : null;
                 reading = status != null && Battery(0x21) is { } latest ? Value(latest.Level, status[13] == 1) : null;
+                break;
+            case RogHeadset when profile.Variant != CetraStatus:
+                var rogLevel = Battery();
+                var rogCharge = rogLevel != null ? Poll(8, IsRogChargeResponse) : null;
+                reading = rogCharge != null && Battery() is { } latestRog
+                    ? Value(latestRog.Level, rogCharge[5] == 1) : null;
                 break;
             case Ganss:
                 reading = Battery();
@@ -151,7 +158,7 @@ internal static partial class AdditionalPeripheralPower
                 int battery = raw[8] ^ raw[2];
                 int level = battery & 0x7F;
                 if (level is < 1 or > 100) return null;
-                return Value(level, (battery & 0x80) != 0) with { IsBatteryEstimated = p.Pid == 0xA011 };
+                return Value(level, (battery & 0x80) != 0) with { IsBatteryEstimated = p.Pid is 0xA011 or 0x8F01 };
             case Alumix:
                 return raw is [7, 5, 0xA1, 1, 0x0A, 7, 0x8B, ..] && raw[9] is >= 1 and <= 100 ? Value(raw[9]) : null;
             case Ganss:
@@ -164,6 +171,8 @@ internal static partial class AdditionalPeripheralPower
                 if (raw is not [0xBE, 0xBB, 6 or 10 or 14, >= 1 and <= 100, <= 2, ..] || raw[raw[2] - 1] != 0xED ||
                     raw[4] == 1 && raw[3] != 100) return null;
                 return raw[4] == 1 ? new(100, false, true, State.Full, "Keyboard battery full") : Value(raw[3], raw[4] == 2);
+            case MchoseTurboHeadset:
+                return raw is [0x55, 0x65, <= 100, 2, ..] ? Value(raw[2], false) : null;
             case Aula55:
                 if (raw is not [0x55, 0x65, >= 1 and <= 100, 0 or 2 or 3 or 4, ..]) return null;
                 if (raw[3] == 4) return raw[2] == 100 ? new(100, false, true, State.Full, "Headset battery full") : null;

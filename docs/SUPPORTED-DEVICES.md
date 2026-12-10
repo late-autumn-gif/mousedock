@@ -11,6 +11,52 @@
 
 下表混合历史实测、静态协议与待核验条目，逐行备注才是证据范围，不能统称实测支持。VID/PID 与协议的全量清单（含还没支持的）在 [device-db](device-db/README.md)，四份文件：给人看的 md、给程序吃的 json/csv、以及能直接并库的 `devices-merged.json`。
 
+## 只读电量通道扩充（2026-12-10）
+
+本轮涉及 8 款鼠标、5 款键盘和 10 款耳机，覆盖 29 个 USB VID:PID，包括部分已收录型号的新增连接方式。以下通道已通过 MouseDock 离线验证，目标硬件上的连接、休眠和充电转换仍待实机验证。无线接收器须通过当前物理实例的实时应答才显示型号。
+
+### 鼠标
+
+| 型号 | 本轮通道和 VID:PID | 适配范围 |
+| --- | --- | --- |
+| Darmoshark N5 | USB `1915:073C` | 校验和，两种位置的电量字段 |
+| Darmoshark M3 PRO | 2.4G `1915:0725`、`1915:0734`，USB `1915:072D` | 只接受带校验和的固件回复，充电未知 |
+| Orbital Pathfinder V1 | 2.4G `1915:0746`，USB `1915:0747` | 校验和、电量和充电状态 |
+| Attack Shark R5 Ultra | 2.4G `373E:0047` | 指定 HID 集合的 Feature 电量，充电未知 |
+| DAREU A980 Pro | USB `260D:1148` | Togran Feature 电量，充电未知 |
+| Teevolution Terra Pro | 2.4G `3554:F523` | 要求 RapidSync 产品名，读取前后确认无线链路 |
+| VGN Dragonfly 3 Pro | 2.4G `391D:1A03` | VGN HUB 查询，拒绝离线标记和零值占位 |
+| ATK A9 Ultimate | USB `373B:11B6` | 有线 CompX 电量，保留共享 8K 接收器原有路由 |
+
+### 键盘
+
+| 型号 | 本轮通道和 VID:PID | 适配范围 |
+| --- | --- | --- |
+| AULA F87 Pro V2 C | USB `38A6:2712` | 校验产品名及回复中的键盘 VID:PID，保留已有 2.4G 通道 |
+| AULA NOVA98 | USB `38A6:273B` | 校验产品名及回复中的键盘 VID:PID |
+| NuPhy WH80 | 2.4G `19F5:8F01` | NuPhy IO 模式及电量回读，支持充电状态，按档位显示 ≈ |
+| Razer BlackWidow V4 Low Profile Tenkeyless HyperSpeed | 2.4G `1532:02D2`，USB `1532:02D4` | 按连接方式核对接口与事务 ID，读取相对电量和充电 |
+| Razer Joro | USB `1532:02CD` | 仅 USB，读取相对电量和充电 |
+
+### 耳机
+
+| 型号 | 本轮通道和 VID:PID | 适配范围 |
+| --- | --- | --- |
+| MCHOSE V9 Turbo | 2.4G `3837:600D` | 有效在线百分比，充电无有效读数时显示 — |
+| ROG Cetra Open Wireless | 2.4G `0B05:1CAC` | 显示连接耳塞中的较低电量，盒内电量不参与，充电未知 |
+| ROG Delta II Phantom Blade Zero Edition | 2.4G `0B05:1E6B` | 电量和充电 |
+| ROG Pelta | USB `0B05:1B82` | 补充有线电量和充电 |
+| SteelSeries Arctis 7P+ | 2.4G `1038:2212` | 五档电量，显示 ≈ |
+| SteelSeries Arctis 7X+ | 2.4G `1038:2216` | 五档电量，显示 ≈ |
+| SteelSeries Arctis 7+ Destiny 2 Edition | 2.4G `1038:2236` | 五档电量，显示 ≈ |
+| SteelSeries Arctis Nova Pro Wireless | 底座 `1038:12E0` | MI_04 的 Report 06，九档电量，显示 ≈ |
+| SteelSeries Arctis Nova Pro Wireless X | 底座 `1038:12E5`、`1038:225D` | MI_04 的 Report 06，九档电量，显示 ≈ |
+| SteelSeries Arctis Nova Elite | 底座 `1038:2244`、`1038:2270` | MI_03 的 `01 B0` 直接状态回复，识别充电与掉线 |
+
+公开依据包括 [Darmoshark 与 Orbital](https://github.com/ferloom/Wireless-Device-Battery-Monitor/blob/7f78da506cb7bb12904d1a8e988191854e781ede/src/drivers/darmoshark_m3pro.rs)、[HaloBattery HID 协议记录](https://github.com/HeyOkay/HaloBattery/blob/0a0fb7a2c324c8e8e3e044da44acb9f942bd4317/docs/protocols.md)、[MyFinder 键鼠协议及抓包](https://github.com/wushuai0802/myfinder-device-battery/blob/ffc9e429fb2fdf95e29ab294b6f51483a78da426/engine/upstream-protocols.md)、[OpenRazer 接口与 transaction ID](https://github.com/openrazer/openrazer/blob/master/driver/razerkbd_driver.c)、[ROG 耳机状态查询](https://github.com/ferloom/Wireless-Device-Battery-Monitor/blob/7f78da506cb7bb12904d1a8e988191854e781ede/src/drivers/rog_pelta.rs)、[OpenChatMix 赛睿底座通道记录](https://github.com/Swiftlyx/OpenChatMix)和 [Nova Pro 底座报告说明](https://github.com/dvalfrid/rigstats/blob/main/docs/control-architecture.md)。
+
+Darmoshark `1915:0723` 的型号映射和 Attack Shark X820 Ultra 的共享 `3151:5006` 接收器尚缺少可唯一确认鼠标本体的响应。两项继续等待设备身份报文。
+
 ## 第四批六十款鼠标键盘与耳机
 
 本批扩充鼠标、键盘、耳机各 20 款的只读电量通道。六款 VGN 鼠标强化了原有通道的具体型号识别，部分键盘补充了有线读取。设备按物理实例选接口，接收器须有有效应答。下表通过 MouseDock 离线检查，待目标 Windows 硬件复测。

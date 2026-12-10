@@ -18,6 +18,14 @@ internal static class SteelSeriesHeadsetRegression
         var fixtures = new (ushort Pid, string Model, byte[] Prefix, int Level, bool Estimated, bool? Charging)[]
         {
             (0x220E, "SteelSeries Arctis 7+", [0xB0, 2, 3, 1], 75, true, true),
+            (0x2212, "SteelSeries Arctis 7P+", [0xB0, 2, 3, 1], 75, true, true),
+            (0x2216, "SteelSeries Arctis 7X+", [0xB0, 2, 4, 3], 100, true, false),
+            (0x2236, "SteelSeries Arctis 7+ Destiny 2 Edition", [0xB0, 2, 2, 3], 50, true, false),
+            (0x12E0, "SteelSeries Arctis Nova Pro Wireless", [6, 0xB0, 0, 0, 0, 0, 7, 2, 0, 0, 0, 0, 0, 0, 0, 8], 87, true, false),
+            (0x12E5, "SteelSeries Arctis Nova Pro Wireless X", [6, 0xB0, 0, 0, 0, 0, 4, 8, 0, 0, 0, 0, 0, 0, 0, 2], 50, true, true),
+            (0x225D, "SteelSeries Arctis Nova Pro Wireless X", [6, 0xB0, 0, 0, 0, 0, 4, 8, 0, 0, 0, 0, 0, 0, 0, 8], 50, true, false),
+            (0x2244, "SteelSeries Arctis Nova Elite", [1, 0xB0, 0, 0, 0, 0, 89, 60, 0, 0, 0, 0, 0, 0, 8, 8], 89, false, false),
+            (0x2270, "SteelSeries Arctis Nova Elite", [1, 0xB0, 0, 0, 0, 0, 72, 70, 0, 0, 0, 0, 0, 0, 8, 8], 72, false, false),
             (0x2269, "SteelSeries Arctis Nova 3P Wireless", [0xB0, 3, 99, 61, 3], 61, false, false),
             (0x2202, "SteelSeries Arctis Nova 7", [0xB0, 3, 2, 3], 50, true, false),
             (0x22A1, "SteelSeries Arctis Nova 7", [0xB0, 3, 2, 2], 2, false, null),
@@ -35,7 +43,16 @@ internal static class SteelSeriesHeadsetRegression
             byte[] reply = Frame(sample.Prefix);
             var link = new Link(Frame([7, 0xB7, 5]), reply);
             int output = profile.ReportId == 0 ? 65 : 64;
-            var reading = HeadsetExpansionSteelSeries.Read(new ExpansionWire(link, 64, output), profile);
+            var trace = new BatteryReplay.Trace();
+            var reading = HeadsetExpansionSteelSeries.Read(new ExpansionWire(link, 64, output), profile, trace);
+            byte id = profile.ReportId;
+            var collection = new BatteryReplay.Collection("arctis", 2, 0x1038, sample.Pid, null, 0xFFC0, 1, output,
+                output, 0, false, false, InterfaceLabel: $"MI_{profile.Interface:X2}", ReportIds: $"IN[{id:X2}] OUT[{id:X2}] FEATURE[]");
+            var query = new BatteryReplay.Query("arctis", 2, "ExtraHeadset:" + HeadsetExpansionSteelSeries.Family,
+                reading.Status.ToString(), sample.Model, sample.Estimated ? null : sample.Level, trace.Snapshot());
+            Check(BatteryReplay.Replay(query, [collection]).Percent == sample.Level &&
+                BatteryReplay.Replay(query, [collection with { InterfaceLabel = "MI_01" }]).Percent == null,
+                "Replay verifies the corresponding interface and carries the decoded battery level.");
             Check(reading.Level == sample.Level && reading.Model == sample.Model &&
                 reading.IsBatteryEstimated == sample.Estimated &&
                 reading.ChargingKnown == sample.Charging.HasValue && reading.Charging == (sample.Charging == true),
@@ -47,7 +64,7 @@ internal static class SteelSeriesHeadsetRegression
                 "A short status cannot supply a percentage.");
         }
 
-        foreach (ushort pid in new ushort[] { 0x2212, 0x2244, 0x229E, 0x12E0, 0x12E5, 0x2318 })
+        foreach (ushort pid in new ushort[] { 0x2213, 0x2271, 0x229E, 0x12E1, 0x12E6, 0x2318 })
             Check(ExtraDeviceRoutes.Find(0x1038, pid, "")?.Family != HeadsetExpansionSteelSeries.Family,
                 "Unlisted variants and different base-station layouts stay outside this route.");
         Check(HeadsetExpansionSteelSeries.Find(0x04D9, 0x220E) == null, "The SteelSeries vendor ID is required.");
@@ -67,6 +84,16 @@ internal static class SteelSeriesHeadsetRegression
         Check(Parse(0x2202, [0x00, 0xB0]) == null &&
             !HeadsetExpansionSteelSeries.AllowsOutput(Frame([1, 0x38, 1, 5]), 1, 64),
             "Request echoes and configuration writes are excluded.");
+
+        var baseFrame = Frame([6, 0xB0, 0, 0, 0, 0, 6]);
+        baseFrame[15] = 1;
+        Check(HeadsetExpansionSteelSeries.Decode(Profile(0x12E0), baseFrame, 64) is { Level: -1, Status: State.Sleep },
+            "The unlinked base station cannot publish its stored headset level.");
+        baseFrame[15] = 8;
+        baseFrame[6] = 9;
+        Check(HeadsetExpansionSteelSeries.Decode(Profile(0x12E0), baseFrame, 64) == null &&
+            !HeadsetExpansionSteelSeries.Matches(Channel(0x12E0, "test&mi_03#base", size: 64), Profile(0x12E0)),
+            "A Nova Pro base requires a supported level and its MI_04 control collection.");
 
         var nova7 = Profile(0x22A1);
         var omni = Profile(0x2290);
