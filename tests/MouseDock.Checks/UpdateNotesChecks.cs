@@ -59,6 +59,12 @@ internal static class UpdateNotesChecks
                 .All(name => update.Devices.Any(item => item.Contains(name))) &&
             update.Fixes.Any(item => item.Contains("浅色")),
             "The 1.3.1 announcement must list the supported devices under device compatibility.");
+        var currentUpdate = ReleaseNotes.Read(new StringReader(changelog), "1.3.2");
+        Require(currentUpdate.Features.Count == 0 &&
+            new[] { "VAXEE", "PMO", "Cloud Stinger Core Wireless", "Endgame Gear", "Jabra Link 390" }
+                .All(name => currentUpdate.Devices.Any(item => item.Contains(name))) &&
+            currentUpdate.Fixes.Any(item => item.Contains("罗技 HID++")),
+            "The 1.3.2 announcement must list device additions under device compatibility.");
         var entries = archived.Features.Concat(archived.Devices).Concat(archived.Fixes)
             .Concat(update.Features).Concat(update.Devices).Concat(update.Fixes);
         Require(!entries.Any(item => item.Contains("玻璃任务栏") || item.Contains("373B:11DC") || item.Contains("分支整合记录")),
