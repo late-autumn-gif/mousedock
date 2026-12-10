@@ -1817,7 +1817,8 @@ namespace MouseDock.Services.Detection
                             : "尚未取得有效电量，请查看设备报告中的读取诊断")
                 };
                 // 轮询率和辅助集合描述接收器。没有已知路由或外设型号时，不生成设备条目。
-                if (ExtraRoute == null && ReferenceModel == null && GenericHighPollingReceiver.IsMatch(Product ?? "") &&
+                if (ExtraRoute == null && ReferenceModel == null &&
+                    (AdditionalPeripheralPower.IsVaxeeSharedReceiver(Vid, Pid) || GenericHighPollingReceiver.IsMatch(Product ?? "")) &&
                     (string.IsNullOrWhiteSpace(device.ConfirmedModel) || GenericHighPollingReceiver.IsMatch(device.ConfirmedModel)) &&
                     DeviceRoutes.Find(Vid, Pid, Product) == null) return null;
                 return device;

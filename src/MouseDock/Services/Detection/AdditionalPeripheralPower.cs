@@ -24,19 +24,20 @@ internal static partial class AdditionalPeripheralPower
     {
         internal DeviceKind Kind => Family switch
         {
-            Compx or Kc2 or Sinowealth or RkMg6 or CherryM50 or CoolerMaster or NordicMouse or VgnHubMouse or DareuMouse or HechiMouse or AeroxMouse or XiaomiGamingMouse or Endgame4k or SavageMouse or HyperXMouse => DeviceKind.Mouse,
+            Compx or Kc2 or Sinowealth or RkMg6 or CherryM50 or CoolerMaster or NordicMouse or VgnHubMouse or DareuMouse or HechiMouse or AeroxMouse or XiaomiGamingMouse or Endgame4k or SavageMouse or HyperXMouse or VaxeePower => DeviceKind.Mouse,
             Aula55 or Xiberia55 or RazerMediaTek or HecateWired or BragiHeadset or EposWired or G533 or RogHeadset or MchoseTurboHeadset or ArctisLegacy or ArctisNine or XiberiaActions or
-                HyperXFlight or HyperXFlightPs or HyperXFlightS or RazerWiredHeadset or JabraLink390 => DeviceKind.Headset,
+                HyperXFlight or HyperXFlightPs or HyperXFlightS or RazerWiredHeadset or JabraLink390 or StingerCore => DeviceKind.Headset,
             _ => DeviceKind.Keyboard
         };
         internal string Reader => "Extra" + Kind + ":" + Family;
         internal bool Unnumbered => Report == 0;
-        internal bool FeatureOnly => Family is Sinowealth or RazerBoard or DareuBoard or DareuMouse or SxsPad or XiaomiGamingMouse or RongyuanBoard or Endgame4k;
+        internal bool FeatureOnly => Family is Sinowealth or RazerBoard or DareuBoard or DareuMouse or SxsPad or XiaomiGamingMouse or RongyuanBoard or Endgame4k or VaxeePower or StingerCore;
         internal bool FeatureQuery => FeatureOnly || Family == AlienwareBoard;
 
         internal bool MayFallBackAfter(byte[] request) => HasSonixFallback && request[1] == 0x20;
+        internal bool MayOmitResponse(byte[] request) => Family == VaxeePower && request[2] == 0x10;
         internal bool UsesSequence => Family is Evision or SxsPad or JabraLink390;
-        internal byte FeatureId => Family switch { DareuBoard or DareuMouse => 0x0A, SxsPad => 6, XiaomiGamingMouse => 5, Endgame4k => 0xA1, _ => 0 };
+        internal byte FeatureId => Family switch { DareuBoard or DareuMouse => 0x0A, SxsPad => 6, XiaomiGamingMouse => 5, Endgame4k => 0xA1, VaxeePower => 0x0E, StingerCore => 0xFF, _ => 0 };
         internal bool MatchesProduct(string product) => Product == null ||
             (Family == Evision && Vid == 0x320F && Pid == 0x5055
                 ? EvisionProductKey(product) == EvisionProductKey(Product)
@@ -70,13 +71,15 @@ internal static partial class AdditionalPeripheralPower
             Sonix when Pid == 0xFEFE => 1,
             RazerBoard => 3, RogHeadset when Variant != CetraStatus => 3,
             Endgame4k or JabraLink390 => 4,
+            VaxeePower or StingerCore => 3,
             ArctisLegacy when Variant == Arctis2019 => 3, RazerWiredHeadset => 1,
             AlienwareBoard or AjazzBoard => 1, _ => 2
         };
         internal int WaitMs => Family is Evision or RainyV2 ? 2000 : Family == RogHeadset ? 1200 : ReplyMs;
 
         internal bool Matches(string label, ushort page, ushort usage, int input, int output, int feature) =>
-            (FeatureOnly ? feature == Output : Family == AlienwareBoard ? input == Output && feature == Output :
+            (Family == StingerCore ? feature is 32 or 64 :
+                FeatureOnly ? feature == Output : Family == AlienwareBoard ? input == Output && feature == Output :
                 Family switch
                 {
                     CoolerMaster => input == output && input is 33 or 65,
@@ -135,6 +138,8 @@ internal static partial class AdditionalPeripheralPower
                 SavageMouse => page == 0xFF02 && usage == 1 && feature == 0,
                 HyperXMouse => page == 0xFF00 && usage == 1 && feature == 0,
                 JabraLink390 => page == 0xFF00 && usage == 5 && feature == 0,
+                VaxeePower => page == 0xFF05 && usage == 1,
+                StingerCore => page == 0xFF00 && usage == 1,
                 _ => false
             };
 
@@ -145,6 +150,9 @@ internal static partial class AdditionalPeripheralPower
             CoolerMaster or AeroxMouse => this with { ReportLength = output },
             _ => this
         };
+
+        internal Profile BindFeatureLength(int feature) =>
+            Family == StingerCore ? this with { ReportLength = feature } : this;
 
         internal bool Matches(HidDiscovery.VendorCollectionInfo channel)
         {
@@ -282,7 +290,7 @@ internal static partial class AdditionalPeripheralPower
         if (Find(vid, pid, product) is not { } profile || SelectChannel(profile, instance, channels) is not { } channel)
             return ReferenceBatteryProtocol.Reading.Failed("Missing or ambiguous battery collection");
 
-        profile = profile.BindReportLength(channel.Output, channel.Input);
+        profile = profile.BindReportLength(channel.Output, channel.Input).BindFeatureLength(channel.Feature);
         int budget = profile.Family == BragiHeadset ? 7400 : TransactionMs;
         return ReferenceQueryGate.Run(channel.Path, () =>
         {
@@ -330,7 +338,11 @@ internal static partial class AdditionalPeripheralPower
                 {
                     trace?.Add(RequestStage, true, sequence, request, keep: true);
                     raw = ReadSupplementalFeature(profile, wire, request, accepts);
-                    if (raw == null) return null;
+                    if (raw == null)
+                    {
+                        if (profile.MayOmitResponse(request)) trace?.Add(ResponseStage, false, sequence);
+                        return null;
+                    }
                 }
                 else
                 {

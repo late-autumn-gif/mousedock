@@ -11,6 +11,30 @@
 
 下表混合历史实测、静态协议与待核验条目，逐行备注才是证据范围，不能统称实测支持。VID/PID 与协议的全量清单（含还没支持的）在 [device-db](device-db/README.md)，四份文件：给人看的 md、给程序吃的 json/csv、以及能直接并库的 `devices-merged.json`。
 
+## VAXEE PMO 与 HyperX 电量扩充
+
+| 设备 | 连接与 USB VID:PID | 只读能力 |
+| --- | --- | --- |
+| VAXEE XE Wireless | USB `3057:1003` | 档位电量，独立查询充电 |
+| ZYGEN NP-01S Wireless | USB `3057:1004` | 同上 |
+| VAXEE AX Wireless | USB `3057:1005` | 同上 |
+| ZYGEN NP-01 Wireless | USB `3057:1006` | 同上 |
+| VAXEE XE-S Wireless、XE-S-L Wireless | USB `3057:1007`、`3057:1008` | 同上 |
+| VAXEE x NINJUTSO Sora Wireless | USB `3057:1009` | 同上 |
+| VAXEE E1 Wireless | USB `3057:1010` | 同上 |
+| ZYGEN NP-01S V2 Wireless | USB `3057:1011` | 同上 |
+| VAXEE XE V2 Wireless | USB `3057:1012` | 同上 |
+| ZYGEN NP-01S Ergo Wireless | USB `3057:1013` | 同上 |
+| PMO Aurora 80、WAVE 75 RGB、PMO 80、PMO P75 | USB `36B0:3004`、`36B0:3009`、`36B0:3012`、`36B0:302B` | PMO Hub 固件，确认设备信息后读取电量 |
+| HyperX Cloud Stinger Core Wireless | 2.4G `0951:170B` | 电压估算电量、充电、满电 |
+| HyperX Cloud Stinger Core Wireless（PlayStation） | 2.4G `0951:1713`、`03F0:0A93`、`03F0:0B93` | 同上 |
+| HyperX Cloud Stinger Core Wireless DTS | 2.4G `03F0:0A8E` | 同上 |
+
+- VAXEE 电量每 5 个百分点一档，显示 `≈`。充电短帧的零值和请求回显无法区分，保留未知。已知共享接收器 `3057:0005/1001/1002/2001/2002` 需要唯一的配对型号证据，接收器单独接入时隐藏外设条目。[直连型号与报告](https://github.com/stuffz/mouse-battery-monitor/blob/main/docs/VAXEE.md) · [VAXEE 长短帧格式](https://github.com/ferloom/Wireless-Device-Battery-Monitor/blob/7f78da506cb7bb12904d1a8e988191854e781ede/src/drivers/vaxee.rs)
+- PMO 只使用只读会话，核对设备信息中的型号枚举或 USB 编号，确认后读两次电量，退出时关闭会话。共用 `36B0:3009` 的 TMKB T68E 候选设备缺少匹配身份时跳过电量。PMO 充电位仍待取证。[PMO Hub 型号表与实机样本](https://github.com/wushuai0802/myfinder-device-battery/blob/main/docs/compatibility.md) · [WAVE 75 官方资料](https://wiki.wobkey.com/en/products/pmokey-wave-75/user-manual)
+- HyperX 在电量读取前后核对无线链路，过滤空闲帧和回显。百分比按公开充放电曲线换算并显示 `≈`，只有明确的满电状态显示满电。[HyperBatteryMonitor 读数与曲线](https://github.com/davidsantanaalves/HyperBatteryMonitor/blob/main/Devices/CloudStingerCoreWirelessDevice.cs) · [接收器版本依据](https://github.com/ferloom/Wireless-Device-Battery-Monitor/blob/7f78da506cb7bb12904d1a8e988191854e781ede/src/drivers/hyperx_legacy.rs)
+- 既有 Logitech HID++ 键盘路由从同一配对槽读取型号与电量，在发布读数前复核设备身份。包含 MX Keys 系列、MX Mechanical 系列、ERGO K860、K380s 等离线名称样本。需要接收器上出现单个可确认的键盘且具备既有电量能力。名称分片和唯一身份字段从报文诊断中脱敏。[HID++ DEVICE NAME 读取](https://github.com/pwr-Solaar/Solaar/blob/master/lib/logitech_receiver/hidpp20.py) · [Solaar 型号表](https://github.com/pwr-Solaar/Solaar/blob/master/docs/devices.md)
+
 ## 共享接收器与有线电量扩充
 
 本轮覆盖 14 款鼠标、12 款键盘和 15 款耳机，使用 31 个 USB VID:PID。已收录型号的新增连接方式和新增型号均列在下方。MouseDock 离线验证通过，目标设备仍待实机验证。

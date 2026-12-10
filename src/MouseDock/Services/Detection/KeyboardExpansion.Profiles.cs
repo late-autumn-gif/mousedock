@@ -76,6 +76,8 @@ internal static class KeyboardExpansionProfiles
                 "RapooEvent" => Mi(2) && Page(0xFF00,2) && c.Input == 10,
                 "Fa09" => Mi(1) && Page(0xFF02,2) && c.Input == 20,
                 "Pmo" => Mi(1) && Page(0xFF60,0x61) && c.Input is 33 or 65 && c.Output == c.Input,
+                KeyboardExpansionPmo.CableFamily => Mi(1) && Page(0xFF60,0x61) &&
+                    c.Input is 33 or 65 && c.Output == c.Input && c.Feature == 0,
                 "Ipi" => Mi(2) && Page(0xFF60,0x61) && Io(20,65),
                 "Titan" => Mi(1) && (Page(0xFF87,0x20) || Page(0xFF88,0x21) || Page(0xFF00,1)) &&
                     c.Input == 32 && c.Output == 32,
@@ -199,6 +201,7 @@ internal static class KeyboardExpansionProfiles
             (0x24AE,0x1907) when Named(product, RapooV700Product) => RapooV700Family,
             (0x3554,0xFA09) => "Fa09",
             (0x36B0,0x3002) => "Pmo",
+            (0x36B0,_) when KeyboardExpansionPmo.IsCablePid(pid) => KeyboardExpansionPmo.CableFamily,
             (0x372E,0x106C) => "Ipi",
             (0x056D,0xC077) => "Titan",
             (0x260D,0x0037 or 0x0051 or 0x0211) => "Dareu",
@@ -229,6 +232,7 @@ internal static class KeyboardExpansionProfiles
         RapooV700Family => ReadRapooV700(wire),
         "Fa09" => KeyboardExpansionFa09.Read(wire),
         "Pmo" => KeyboardExpansionPmo.Read(wire),
+        KeyboardExpansionPmo.CableFamily => KeyboardExpansionPmo.Read(wire, p.Pid),
         "Ipi" => KeyboardExpansionIpi.Read(wire),
         "Titan" => KeyboardExpansionTitan.Read(wire),
         "Dareu" => KeyboardExpansionDareu.Read(wire,p.Pid),

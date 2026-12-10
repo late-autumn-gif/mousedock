@@ -117,19 +117,19 @@ internal sealed class KeyboardExpansionWire
         return Wait(b => (allowEcho || !b.AsSpan().SequenceEqual(packet)) && accept(b), budget, recordTrace);
     }
 
-    internal byte[] CleanupExchange(byte[] packet, Func<byte[], bool> accept)
+    internal byte[] CleanupExchange(byte[] packet, Func<byte[], bool> accept, bool recordTrace = true)
     {
         long until = Link.Now + 1000;
         for (int i = 0; i < 32; i++)
             if (Link.Read(1) is not { Length: > 0 }) break;
         RequireCleanup(packet?.Length == Output && Link.Write(packet,250));
-        Trace?.Add("keyboard-cleanup-output",true,raw:packet,keep:true);
+        if (recordTrace) Trace?.Add("keyboard-cleanup-output",true,raw:packet,keep:true);
         for (int i = 0; i < 32 && Link.Now < until; i++)
         {
             var b = Link.Read(50);
             if (b is not { Length: > 0 }) continue;
             bool ok = !b.AsSpan().SequenceEqual(packet) && accept(b);
-            Trace?.Add("keyboard-cleanup-input",ok,raw:b,keep:true);
+            if (recordTrace) Trace?.Add("keyboard-cleanup-input",ok,raw:b,keep:true);
             if (ok) return b;
         }
         throw new IOException("Keyboard cleanup acknowledgement missing");

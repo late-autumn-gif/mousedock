@@ -24,7 +24,7 @@ internal static partial class VendorProtocol
             return ReferenceBatteryProtocol.Reading.Failed("No scoped keyboard profile");
         // Capture the approved paths before crossing the ThreadStatic instance-scope boundary.
         var selected = channels.Where(c => c != null && InstanceScope.Allows(c.Path) && profile.Matches(c) &&
-            (profile.Family != KeyboardExpansionNotifications.RapooV700Family ||
+            (profile.Family is not (KeyboardExpansionNotifications.RapooV700Family or KeyboardExpansionPmo.CableFamily) ||
                 InstanceScope.MatchesUsbInstance(InstanceScope.Current, c.Path, vid, pid))).ToArray();
         bool split = profile.Family is "MchoseBy" or "Shared024F" or "RogOmni" or "Logi";
         if (selected.Length == 0 || selected.Select(c => c.Path).Distinct(StringComparer.OrdinalIgnoreCase).Count() != selected.Length ||

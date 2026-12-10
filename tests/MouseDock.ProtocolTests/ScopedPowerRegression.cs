@@ -20,6 +20,7 @@ internal static class ScopedPowerRegression
         {
             var (page, usage) = original.Family switch
             {
+                VaxeePower => ((ushort)0xFF05, (ushort)1),
                 "SavageMousePower" => ((ushort)0xFF02, (ushort)1),
                 "SteelSeriesAeroxMousePower" => ((ushort)0xFFC0, (ushort)1),
                 RazerWiredHeadsetFamily => ((ushort)0xFF14, (ushort)1),
@@ -48,8 +49,15 @@ internal static class ScopedPowerRegression
             };
             var trace = new BatteryReplay.Trace();
             var reading = ReadWire(p, new(link, p.Input, p.Output, featureLength), trace);
-            Check(reading.Level == (p.Family == "SteelSeriesAeroxMousePower" ? 15 : p.Family == RazerBoard ? 80 : 67) &&
+            int expected = p.Family switch
+            {
+                "SteelSeriesAeroxMousePower" => 15, RazerBoard => 80, VaxeePower => 85, StingerCore => 70, _ => 67
+            };
+            Check(reading.Level == expected &&
                 reading.Model == p.Model && link.Sends == p.Exchanges, p.Model + " live reply");
+            if (p.Family is StingerCore or VaxeePower)
+                Check(reading.IsBatteryEstimated && reading.ChargingKnown && reading.Charging,
+                    p.Model + " reports estimated level and known charging");
             string reports = p.FeatureOnly ? $"IN[] OUT[] FEATURE[{p.FeatureId:X2}]" :
                 $"IN[{p.InputReport:X2}] OUT[{p.Report:X2}] FEATURE[]";
             var collection = new BatteryReplay.Collection("receiver", 2, p.Vid, p.Pid, p.Model, page, usage,
@@ -61,6 +69,50 @@ internal static class ScopedPowerRegression
             Check(ReadWire(p, new(silent, p.Input, p.Output, featureLength), null).Level < 0 && silent.Sends == 1,
                 p.Model + " missing response supplies no level");
         }
+
+        foreach (ushort pid in new ushort[] { 0x0005, 0x1001, 0x1002, 0x2001, 0x2002 })
+            Check(Find(0x3057, pid) == null, "No VAXEE receiver is assigned a mouse model");
+        var vaxee = Find(0x3057, 0x1011);
+        var shortFrames = new Link { Reply = (q, _) => q[2] == 0x10 ? q : Packet(64, 0x0E, 0xA5, 0x0B, 1, 1, 10) };
+        var vaxeeTrace = new BatteryReplay.Trace();
+        Check(ReadWire(vaxee, new(shortFrames, 64, 64, 64), vaxeeTrace) is
+            { Level: 50, ChargingKnown: false, IsBatteryEstimated: true }, "VAXEE short level and charging request echo");
+        var vaxeeCollection = new BatteryReplay.Collection("vaxee", 1, vaxee.Vid, vaxee.Pid, vaxee.Model,
+            0xFF05, 1, 0, 0, 64, false, false, ReportIds: "IN[] OUT[] FEATURE[0E]");
+        var vaxeeQuery = new BatteryReplay.Query("vaxee", 1, vaxee.Reader, "Online", vaxee.Model, null, vaxeeTrace.Snapshot());
+        Check(BatteryReplay.Replay(vaxeeQuery, [vaxeeCollection]) is { Percent: 50, Charging: null, ValueKind: "captured-estimated" },
+            "VAXEE replay preserves unknown charge after bounded timeout");
+        var badVaxeeReport = vaxeeCollection with { ReportIds = "IN[] OUT[] FEATURE[0F]" };
+        Check(BatteryReplay.Replay(vaxeeQuery, [badVaxeeReport]).Percent == null, "VAXEE requires the correct Feature report");
+        var explicitNotCharging = new Link { Reply = (q, _) => q[2] == 0x10
+            ? Packet(64, 0x0E, 0xA5, 0x10, 3, 1, 1, 0) : Packet(64, 0x0E, 0xA5, 0x0B, 3, 1, 1, 20) };
+        Check(ReadWire(vaxee, new(explicitNotCharging, 64, 64, 64), null) is
+            { Level: 100, ChargingKnown: true, Charging: false }, "VAXEE accepts the explicit charging reply");
+        foreach (byte[] bad in new[] { Packet(63, 0x0E, 0xA5, 0x0B, 1, 1, 18),
+            Packet(64, 0x0E, 0xA5, 0x0B, 3, 1, 1, 21), Packet(64, 0x0E, 0xA5, 0x10, 3, 1, 1, 1),
+            Packet(64, 0x0E, 0xA5, 0x0B, 3, 1, 0, 18), Packet(64, 0x0E, 0xA5, 0x0B, 3, 1, 1, 0) })
+        {
+            var malformed = new Link { Reply = (_, _) => bad };
+            Check(ReadWire(vaxee, new(malformed, 64, 64, 64), null).Level < 0, "VAXEE rejects an invalid battery frame");
+        }
+        var stinger = Find(0x03F0, 0x0A93).BindFeatureLength(32);
+        Check(stinger.Matches("MI_03/COL_03", 0xFF00, 1, 0, 0, 32) &&
+            !stinger.Matches("MI_02/COL_03", 0xFF00, 1, 0, 0, 32) &&
+            !stinger.Matches("MI_03/COL_03", 0xFF00, 1, 0, 0, 48), "Stinger requires the known collection geometry");
+        var unlinked = new Link { Reply = (q, _) => Packet(q.Length, 0xFF, 1, 0) };
+        Check(ReadWire(stinger, new(unlinked, 32, 32, 32), null).Level < 0 && unlinked.Sends == 1,
+            "Stinger does not query a sleeping headset");
+        var stale = new Link { Reply = (q, _) => StingerLink(q.Length) };
+        Check(ReadWire(stinger, new(stale, 32, 32, 32), null).Level < 0 && stale.Sends == 2,
+            "Stinger rejects a stale link report in place of a battery report");
+        var disconnected = new Link { Reply = (q, count) => count < 3 ? Reply(stinger, q) : Packet(q.Length, 0xFF, 1, 0) };
+        Check(ReadWire(stinger, new(disconnected, 32, 32, 32), null).Level < 0 && disconnected.Sends == 3,
+            "Stinger drops a valid battery response if the subsequent link query fails");
+        var full = new Link { Reply = (q, _) => q[5] == 0x0C ? StingerBatteryFixture(q.Length, 6, 4130) : StingerLink(q.Length) };
+        Check(ReadWire(stinger, new(full, 32, 32, 32), null) is
+            { Level: 100, Status: ReferenceBatteryProtocol.State.Full, IsBatteryEstimated: false }, "Stinger explicit full state");
+        var invalidVoltage = new Link { Reply = (q, _) => q[5] == 0x0C ? StingerBatteryFixture(q.Length, 5, 5000) : StingerLink(q.Length) };
+        Check(ReadWire(stinger, new(invalidVoltage, 32, 32, 32), null).Level < 0, "Stinger rejects an out-of-range voltage");
 
         var endgame = Find(0x3367, 0x1970);
         var egRoute = ExtraDeviceRoutes.Find(0x3367, 0x1970, "4K Dongle");
@@ -170,8 +222,25 @@ internal static class ScopedPowerRegression
             "SteelSeriesAeroxMousePower" => Packet(p.Input, q[1], 4),
             RogBoard => Packet(p.Input, 0x12, 1, 0, 0, 0, 67, 0, 0, 1),
             RazerWiredHeadsetFamily => KrakenFixture(p.Input),
+            VaxeePower => Packet(p.Input, 0x0E, 0xA5, q[2], 3, 1, 1, q[2] == 0x0B ? (byte)17 : (byte)1),
+            StingerCore => q[5] == 0x0C ? StingerBatteryFixture(p.Input, 5, 4000) : StingerLink(p.Input),
             _ => throw new InvalidOperationException("Unknown test family")
         };
+    }
+
+    private static byte[] StingerLink(int length)
+    {
+        var report = Packet(length, 0xFF, 0x10, 5);
+        report[11] = 1;
+        return report;
+    }
+
+    private static byte[] StingerBatteryFixture(int length, byte state, ushort millivolts)
+    {
+        var report = Packet(length, 0xFF, 0x12, 5);
+        report[9] = state;
+        BinaryPrimitives.WriteUInt16LittleEndian(report.AsSpan(11), millivolts);
+        return report;
     }
 
     private static byte[] KrakenFixture(int length)

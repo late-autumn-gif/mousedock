@@ -37,6 +37,10 @@ internal static class ReceiverClassificationRegression
         }
         Check(Classify("Wireless Receiver", 1, 3) is { Kind: DeviceKind.Mouse, Transport: "2.4G", Level: -1 },
             "receiver without a generic 4K or 8K name keeps existing classification");
+        foreach (ushort pid in new ushort[] { 0x0005, 0x1001, 0x1002, 0x2001, 0x2002 })
+            Check(Classify("VAXEE Wireless Receiver", 1, 3, 0x3057, pid) == null &&
+                Classify("VAXEE", 1, 0, 0x3057, pid) == null,
+                "A shared VAXEE receiver is not a confirmed mouse, even with a vendor name");
         foreach (string product in new[] { "Keychron Receiver", "F87 Receiver", "87 Pro Receiver" })
             Check(Classify(product, 1, 3).Kind == DeviceKind.Keyboard,
                 $"{product}: explicit keyboard identity keeps precedence");

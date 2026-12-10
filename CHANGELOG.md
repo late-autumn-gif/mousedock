@@ -4,6 +4,7 @@
 
 ### 设备兼容性
 
+- 增加 11 款 VAXEE／ZYGEN 鼠标、4 款 PMO 键盘的有线电量，以及 3 个 HyperX Cloud Stinger Core Wireless 版本的 2.4G 电量与充电状态。VAXEE 共用接收器须确认本体后才能作为鼠标显示，罗技共享接收器的已验证键盘显示 HID++ 返回的型号。见[型号与连接方式](docs/SUPPORTED-DEVICES.md#vaxee-pmo-与-hyperx-电量扩充)。
 - 补充 14 款鼠标、12 款键盘和 15 款耳机的只读电量通道。Endgame Gear 4K、Jabra Link 390 和 ROG OMNI 按本体身份匹配，另补充 Audeze、ASTRO 和 Razer 的有线或基座通道。见[本批兼容清单](docs/SUPPORTED-DEVICES.md#共享接收器与有线电量扩充)。
 - 扩充鼠标、键盘和耳机各 20 款的只读电量支持，覆盖 69 个 USB 产品编号。补充 AUSDOM HECHI、赛睿 Aerox 与经典 Arctis、Sonix/HFD 键盘、XIBERIA 和 HyperX Cloud Flight 等通道，按物理实例验证实时应答。见[本批型号与通道](docs/SUPPORTED-DEVICES.md#鼠标键盘耳机各二十款)。
 - 扩充 8 款鼠标、5 款键盘和 10 款耳机的只读电量适配，覆盖 29 个 USB 产品编号。部分型号补充有线或无线通道。赛睿底座按实际档位显示估算电量，接收器需要有效应答才能确认型号。见[本轮型号与通道](docs/SUPPORTED-DEVICES.md#只读电量通道扩充2026-12-10)。

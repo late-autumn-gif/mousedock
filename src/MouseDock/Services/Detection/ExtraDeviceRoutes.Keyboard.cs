@@ -8,9 +8,10 @@ internal static partial class ExtraDeviceRoutes
     {
         if (route != null || !VendorProtocol.ExtraKeyboardCandidate(vid, pid, product)) return;
         string family = VendorProtocol.ExtraKeyboardFamily(vid, pid, product);
-        route = new(DeviceKind.Keyboard, family,
+        bool pmoCable = family == KeyboardExpansionPmo.CableFamily;
+        route = new(DeviceKind.Keyboard, family, pmoCable ? "USB" :
             VendorProtocol.IsRog8kReceiver(vid, pid) || family == KeyboardExpansionNotifications.RapooV700Family ? "2.4G" : null,
             SharedReceiver: family == "Logi")
-        { Query = VendorProtocol.ReadExtraKeyboard };
+        { Query = VendorProtocol.ReadExtraKeyboard, DynamicModel = pmoCable };
     }
 }

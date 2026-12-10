@@ -19,7 +19,7 @@ internal static partial class BatteryReplay
                     item.Channel.Input, item.Channel.Output, item.Channel.Feature)).Take(2).ToArray();
         if (candidates.Length != 1) return Missing("collection-mismatch");
         var (channel, model) = candidates[0];
-        model = model.BindReportLength(channel.Output, channel.Input);
+        model = model.BindReportLength(channel.Output, channel.Input).BindFeatureLength(channel.Feature);
         var layout = System.Text.RegularExpressions.Regex.Match(channel.ReportIds ?? "",
             @"^IN\[([0-9A-F,]*)\] OUT\[([0-9A-F,]*)\] FEATURE\[([0-9A-F,]*)\]$");
         bool HasId(int group, byte id) => layout.Groups[group].Value.Split(',').Contains($"{id:X2}");
@@ -53,7 +53,8 @@ internal static partial class BatteryReplay
                 return null;
             }
             previous = received;
-            if (!rx.Ok && index == 2 && model.MayFallBackAfter(request) && rx.Hex == null && rx.Length == 0)
+            if (!rx.Ok && (index == 2 && model.MayFallBackAfter(request) || model.MayOmitResponse(request)) &&
+                rx.Hex == null && rx.Length == 0)
                 return null;
             try
             {

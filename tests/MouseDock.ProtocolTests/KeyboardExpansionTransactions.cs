@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Text;
 using MouseDock.Services.Detection;
 
 internal static class KeyboardExpansionTransactions
@@ -29,9 +30,11 @@ internal static class KeyboardExpansionTransactions
             int feature = 0,byte featureId = 0,ushort revision = 0) =>
             new(link,input,output,feature,id,id,featureId,revision);
 
-        ReferenceBatteryProtocol.Reading Logitech(bool identityChanges, bool twoKeyboards)
+        ReferenceBatteryProtocol.Reading Logitech(bool identityChanges, bool twoKeyboards,
+            string name = "MX Mechanical Mini", bool loseFragment = false, BatteryReplay.Trace? trace = null)
         {
             int samples = 0, identities = 0;
+            byte[] modelBytes = Encoding.UTF8.GetBytes(name);
             var longInput = new Input(_ => throw new InvalidDataException("Unexpected long-channel write"));
             var shortInput = new Input(packet =>
             {
@@ -41,6 +44,7 @@ internal static class KeyboardExpansionTransactions
                 if (slot != 2 && !(twoKeyboards && slot == 5)) return [];
 
                 byte feature = packet[2], function = (byte)(packet[3] >> 4);
+                if (loseFragment && feature == 8 && function == 1 && packet[4] != 0) return [];
                 byte[] parameters = (feature, function) switch
                 {
                     (0, 1) => [2, 0, packet[6]],
@@ -48,6 +52,8 @@ internal static class KeyboardExpansionTransactions
                     (0, 0) when packet[4] == 0 && packet[5] == 3 => [9],
                     (0, 0) when packet[4] == 0x10 && packet[5] == 4 => [10],
                     (8, 2) => [0],
+                    (8, 0) => [(byte)modelBytes.Length],
+                    (8, 1) => modelBytes.Skip(packet[4]).Take(16).ToArray(),
                     (9, 0) => [1, 2, 3, 4, (byte)(identityChanges ? ++identities : 5)],
                     (10, 1) => [(byte)(60 + ++samples), 4, 2, 0],
                     _ => throw new InvalidDataException("Unexpected HID++ keyboard feature")
@@ -61,11 +67,26 @@ internal static class KeyboardExpansionTransactions
                 longInput.Enqueue(reply);
                 return [];
             });
-            return KeyboardExpansionLogitech.Read(Wire(shortInput, 7, 7, 0x10), Wire(longInput, 20, 20, 0x11));
+            return KeyboardExpansionLogitech.Read(new(shortInput, 7, 7, 0, 0x10, 0x10, 0, trace: trace),
+                new(longInput, 20, 20, 0, 0x11, 0x11, 0, trace: trace));
         }
 
-        Check(Logitech(false, false) is { Level: 62, Charging: true, Identity: not null },
+        var logiTrace = new BatteryReplay.Trace();
+        Check(Logitech(false, false, trace: logiTrace) is
+            { Level: 62, Charging: true, Identity: not null, Model: "Logitech MX Mechanical Mini" },
             "HID++ correlates long replies and takes the second fresh battery sample");
+        Check(logiTrace.Snapshot().Count(s => s.Stage == "keyboard-input" && s.Hex != null &&
+            (s.Hex.Substring(4, 2) == "09" || s.Hex.Substring(4, 2) == "08" && s.Hex[6] is '0' or '1') &&
+            s.Hex[8..].All(c => c == '0')) == 5, "HID++ diagnostic omits name and unit identifiers");
+        foreach (string model in new[] { "MX Keys", "MX Keys S", "MX Keys Mini", "MX Mechanical",
+            "ERGO K860", "K380", "K380s", "K580", "K780", "Craft", "K375s", "K850" })
+            Check(Logitech(false, false, model).Model == "Logitech " + model, "HID++ reports model " + model);
+        Check(Logitech(false, false, "Logitech MX Keys S").Model == "Logitech MX Keys S", "HID++ preserves a single brand prefix");
+        Check(Reject(() => Logitech(false, false, "Logitech Wireless Keyboard")) &&
+            Reject(() => Logitech(false, false, name: "MX\u0000 Keys")) &&
+            Reject(() => Logitech(false, false, name: "")) &&
+            Reject(() => Logitech(false, false, name: new string('x', 65))) &&
+            Reject(() => Logitech(false, false, loseFragment: true)), "HID++ rejects generic, malformed and missing names");
         Check(Reject(() => Logitech(true, false)), "HID++ rejects a replaced paired keyboard");
         Check(Reject(() => Logitech(false, true)), "HID++ refuses to merge two keyboard slots");
 
@@ -345,6 +366,62 @@ internal static class KeyboardExpansionTransactions
         var pmoBad = Pmo(true);
         Check(Reject(() => KeyboardExpansionPmo.Read(Wire(pmoBad,32,33))) &&
             pmoBad.Outputs.Any(b => b[2] == 0x11),"PMO battery failure still stops session");
+
+        Input PmoCable(int length, byte type, ushort echoedPid = 0, byte? battery = 89)
+        {
+            return new Input(packet =>
+            {
+                byte command = packet[2];
+                if (packet.Length != length || packet[0] != 0 || packet[1] != 0xAA ||
+                    command is not (0x10 or 0x11 or 0x12 or 0x30) ||
+                    packet[5] != (command == 0x30 ? 24 : length == 65 ? 56 : 26))
+                    throw new InvalidDataException("Undocumented PMO cable command");
+                if (command == 0x30 && !battery.HasValue) return [];
+                var reply = Frame(length - 1, (0, 0xAA), (1, command), (4, packet[5]), (7, 0x55));
+                if (command == 0x12)
+                {
+                    reply[19] = type;
+                    if (echoedPid != 0)
+                    {
+                        reply[8] = 0xAA; reply[9] = 0xBB; reply[10] = 0xB0; reply[11] = 0x36;
+                        reply[12] = (byte)echoedPid; reply[13] = (byte)(echoedPid >> 8);
+                    }
+                }
+                if (command == 0x30) { reply[8] = battery.GetValueOrDefault(); reply[9] = 1; }
+                return [reply];
+            });
+        }
+        foreach (var (pid, type, model) in new (ushort, byte, string)[]
+        {
+            (0x3004, 101, "PMO Aurora 80"), (0x302B, 102, "PMO P75"),
+            (0x3009, 103, "PMO WAVE 75 RGB"), (0x3012, 151, "PMO 80")
+        })
+        {
+            Check(ExtraDeviceRoutes.Find(0x36B0, pid, model) is
+                { Family: KeyboardExpansionPmo.CableFamily, DynamicModel: true, Transport: "USB" },
+                model + " uses live USB model verification");
+            foreach (int length in new[] { 33, 65 })
+            {
+                var cable = PmoCable(length, type);
+                Check(KeyboardExpansionPmo.Read(Wire(cable, length - 1, length), pid) is
+                    { Level: 89, ChargingKnown: false } cableReading && cableReading.Model == model &&
+                    cable.Outputs.Select(b => b[2]).SequenceEqual(new byte[] { 0x10, 0x12, 0x30, 0x30, 0x11 }),
+                    model + " validates the session and both battery replies");
+            }
+        }
+        var pmoEchoedId = PmoCable(65, 2, 0x302B);
+        Check(KeyboardExpansionPmo.Read(Wire(pmoEchoedId, 64, 65), 0x302B).Model == "PMO P75",
+            "PMO accepts a documented VID/PID echo with firmware-specific type");
+        foreach (var pmoInvalid in new[] { PmoCable(65, 0), PmoCable(65, 102), PmoCable(65, 103, 0x302B) })
+            Check(Reject(() => KeyboardExpansionPmo.Read(Wire(pmoInvalid, 64, 65), 0x3009)) &&
+                pmoInvalid.Outputs.Select(b => b[2]).SequenceEqual(new byte[] { 0x10, 0x12, 0x11 }),
+                "PMO closes a shared-PID session when the model is missing or conflicts");
+        foreach (byte? level in new byte?[] { null, 0, 101 })
+        {
+            var pmoFailed = PmoCable(65, 103, battery: level);
+            Check(Reject(() => KeyboardExpansionPmo.Read(Wire(pmoFailed, 64, 65), 0x3009)) &&
+                pmoFailed.Outputs.Last()[2] == 0x11, "PMO closes after battery timeout or invalid level");
+        }
 
         var direct = new Input(_ => []);
         direct.Feature = packet =>

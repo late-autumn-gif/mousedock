@@ -60,6 +60,8 @@ internal static partial class AdditionalPeripheralPower
             SxsPad => Same(sequence) || Same((byte)(sequence + 1)),
             HfdDeviceInfo when profile.HasSonixFallback => Same(0x20) || Same(),
             Endgame4k => Same(0x0E) || Same(0xB4),
+            VaxeePower => Same(0x0B) || Same(0x10),
+            StingerCore => Same(0) || Same(1),
             JabraLink390 => IsJabraQuery(packet, sequence),
             _ => Same()
         };
@@ -140,6 +142,16 @@ internal static partial class AdditionalPeripheralPower
                 break;
             case Endgame4k:
                 reading = ReadEndgame(Poll, Battery);
+                break;
+            case VaxeePower:
+                var vaxee = Battery(0x0B);
+                var vaxeeCharge = vaxee != null ? Poll(0x10, r => VaxeeValue(r, 0x10) is <= 1) : null;
+                reading = vaxee != null && Battery(0x0B) is { } latestVaxee
+                    ? Value(latestVaxee.Level, VaxeeValue(vaxeeCharge, 0x10) is byte flag ? flag == 1 : null) with
+                        { IsBatteryEstimated = true } : null;
+                break;
+            case StingerCore:
+                reading = ReadStinger(profile, Poll);
                 break;
             case AlienwareBoard or AjazzBoard or RazerWiredHeadset:
                 reading = Battery();

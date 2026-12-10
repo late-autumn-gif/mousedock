@@ -35,6 +35,22 @@ internal static partial class AdditionalPeripheralPower
         new(0x0B0E, 0x2E51, null, JabraLink390, Interface: 3),
         new(0x0B0E, 0x2E56, null, JabraLink390, Interface: 3),
         new(0x0B0E, 0x2E57, null, JabraLink390, Interface: 3),
+        Vaxee(0x1003, "VAXEE XE Wireless"),
+        Vaxee(0x1004, "ZYGEN NP-01S Wireless"),
+        Vaxee(0x1005, "VAXEE AX Wireless"),
+        Vaxee(0x1006, "ZYGEN NP-01 Wireless"),
+        Vaxee(0x1007, "VAXEE XE-S Wireless"),
+        Vaxee(0x1008, "VAXEE XE-S-L Wireless"),
+        Vaxee(0x1009, "VAXEE x NINJUTSO Sora Wireless"),
+        Vaxee(0x1010, "VAXEE E1 Wireless"),
+        Vaxee(0x1011, "ZYGEN NP-01S V2 Wireless"),
+        Vaxee(0x1012, "VAXEE XE V2 Wireless"),
+        Vaxee(0x1013, "ZYGEN NP-01S Ergo Wireless"),
+        new(0x0951, 0x170B, "HyperX Cloud Stinger Core Wireless", StingerCore, Interface: 3, Variant: 1),
+        new(0x0951, 0x1713, "HyperX Cloud Stinger Core Wireless (PlayStation)", StingerCore, Interface: 3),
+        new(0x03F0, 0x0A93, "HyperX Cloud Stinger Core Wireless (PlayStation)", StingerCore, Interface: 3),
+        new(0x03F0, 0x0B93, "HyperX Cloud Stinger Core Wireless (PlayStation)", StingerCore, Interface: 3),
+        new(0x03F0, 0x0A8E, "HyperX Cloud Stinger Core Wireless DTS", StingerCore, Interface: 3),
     ];
     internal static IReadOnlyList<Profile> ScopedPowerProfiles { get; } = Array.AsReadOnly(ScopedProfiles);
 
@@ -43,6 +59,8 @@ internal static partial class AdditionalPeripheralPower
         Endgame4k => Packet(p.Output, 0xA1, argument),
         SavageMouse => Packet(p.Output, 0, 0x8B, 0, 0, 0, 0, 0, 0, 0x74),
         HyperXMouse => Packet(p.Output, 0, 0x51),
+        VaxeePower => Packet(p.Output, 0x0E, 0xA5, argument, 1, 1),
+        StingerCore => StingerRequest(p.Output, argument),
         _ => SelectedHeadsetRequest(p, argument)
     };
 
@@ -84,6 +102,9 @@ internal static partial class AdditionalPeripheralPower
                 return raw[5] == 2
                     ? raw[4] == 100 ? new(100, false, true, State.Full, "Pulsefire battery full") : null
                     : Value(raw[4], raw[5] == 1);
+            case VaxeePower:
+                return request[2] == 0x0B && VaxeeValue(raw, 0x0B) is byte steps && steps is >= 1 and <= 20
+                    ? Value(steps * 5) : null;
             default:
                 return DecodeSelectedHeadset(p, request, raw);
         }
@@ -95,6 +116,8 @@ internal static partial class AdditionalPeripheralPower
         Endgame4k => PassiveBatteryNotifications.Mask(raw, 0, 1, 16),
         SavageMouse => Packet(raw.Length, raw[..2]),
         HyperXMouse => Packet(raw.Length, raw[..6]),
+        VaxeePower => Packet(raw.Length, raw[..(raw[3] == 3 ? 7 : 6)]),
+        StingerCore => PassiveBatteryNotifications.Mask(raw, 0, 1, 2, 9, 11, 12),
         JabraLink390 => RedactJabra(raw),
         _ => RedactSelectedHeadset(p, raw)
     };

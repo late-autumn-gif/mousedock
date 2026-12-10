@@ -1,5 +1,12 @@
 # 测试
 
+## VAXEE PMO 与 HyperX 电量扩充（2026-12-10）
+
+- `dotnet build MouseDock.sln -c Release -v quiet` 通过，0 警告、0 错误。两个测试项目编译通过，协议测试项目保留 12 条既有警告。
+- 隐藏 Windows 桌面通过 46,249 条完整离线协议与集成断言，`--verify-scoped-peripherals` 通过 742 条，`--verify-feedback-report` 通过 43 条。电量界面 29/29、DPI 10/10、耳机音频切换 1/1。
+- 覆盖 VAXEE 长短应答、充电回显、接收器单插、HyperX 链路中断和异常电压、PMO 共享 PID 与会话清理，以及罗技分片型号、配对变动、旧应答和诊断脱敏。VAXEE 与 HyperX 验证了脱敏诊断回放，PMO 与罗技使用离线交换测试。
+- Windows PnP 对 24 个目标 USB 编号的在场查询为 0 个节点。MouseDock 实机读数和充电转换待验证。[逐款型号、通道和证据](docs/SUPPORTED-DEVICES.md#vaxee-pmo-与-hyperx-电量扩充)
+
 ## 共享接收器与有线电量扩充（2026-12-10）
 
 - Release 应用构建通过，0 警告、0 错误。两个测试项目编译通过，协议测试项目保留 12 条既有警告。
