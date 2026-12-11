@@ -30,6 +30,11 @@ internal static partial class AdditionalPeripheralPower
             EposWired => Packet(length, 1, 0xEB, 0xFE, 1, 0, 4, 0, 1, 0, 4, 0, 0xA5, 0, 0x12, 0, 3, 0),
             HecateWired => Packet(length, 0xE0, 0x35, 0xBB, 1),
             BragiHeadset => Packet(length, 2, argument == 0x36 ? (byte)8 : (byte)9, 2, argument),
+            VgnV4Cable => VgnCableRequest(),
+            LofreeFlowLite => FlowLiteRequest(argument),
+            AjazzWireless when argument == 0x20 => SonixStatusRequest(),
+            AjazzWireless => length == 33 ? Packet(length, 0, 0xAA, 0x10, 0x18) :
+                Packet(length, 0, 0xAA, 0x10, 0x30, 0, 0, 0, 1),
             _ => SupplementalRequest(profile, argument)
         };
     }
@@ -58,7 +63,8 @@ internal static partial class AdditionalPeripheralPower
             RogHeadset => Same() || profile.Variant != CetraStatus && Same(8),
             ArctisLegacy when profile.Variant == Arctis2019 => Same() || Same(0x14),
             SxsPad => Same(sequence) || Same((byte)(sequence + 1)),
-            HfdDeviceInfo when profile.HasSonixFallback => Same(0x20) || Same(),
+            HfdDeviceInfo or AjazzWireless when profile.HasSonixFallback => Same(0x20) || Same(),
+            LofreeFlowLite => Same(3) || Same(4),
             Endgame4k => Same(0x0E) || Same(0xB4),
             VaxeePower => Same(0x0B) || Same(0x10),
             StingerCore => Same(0) || Same(1),
@@ -112,10 +118,21 @@ internal static partial class AdditionalPeripheralPower
                 reading = rogCharge != null && Battery() is { } latestRog
                     ? Value(latestRog.Level, rogCharge[5] == 1) : null;
                 break;
+            case AjazzWireless when profile.HasSonixFallback:
+                byte[] sonix = Poll(0x20, IsAjazzSonixReply);
+                if (sonix is { } && sonix[3] == 0)
+                    return new(-1, false, false, State.Sleep, "Keyboard wireless link inactive");
+                reading = sonix != null ? Battery(0x20) : Battery() != null ? Battery() : null;
+                break;
             case HfdDeviceInfo when profile.HasSonixFallback:
                 // 同名键盘的接收器可能使用 Sonix 或 HFD 固件，两个命令都是有出处的只读查询。
                 if (Battery(0x20) != null) reading = Battery(0x20);
                 else reading = Battery() != null ? Battery() : null;
+                break;
+            case LofreeFlowLite:
+                bool Online(byte[] frame) => IsFlowLiteReply(frame, 3) && frame[6] == 1;
+                reading = Poll(3, Online) != null && Battery(4) != null && Battery(4) is { } flow &&
+                    Poll(3, Online) != null ? flow : null;
                 break;
             case Ganss:
                 reading = Battery();
@@ -171,6 +188,13 @@ internal static partial class AdditionalPeripheralPower
     {
         switch (p.Family)
         {
+            case VgnV4Cable:
+                return raw is [9, 0x87, 0, _, 1, 0, >= 2 and <= 56, >= 1 and <= 100, ..] ? Value(raw[7]) : null;
+            case LofreeFlowLite:
+                return request[1] == 4 && IsFlowLiteReply(raw, 4) && raw[6] is >= 1 and <= 100 && raw[7] <= 1
+                    ? Value(raw[6], raw[7] == 1) : null;
+            case AjazzWireless:
+                return DecodeAjazzWireless(request, raw);
             case Kc2:
                 return raw is [0xB4, 6, ..] && (raw[20] & 0x7F) is >= 1 and <= 100 ? Value(raw[20] & 0x7F) : null;
             case Evision:
@@ -331,11 +355,16 @@ internal static partial class AdditionalPeripheralPower
             Semico or G533 => Packet(raw.Length, raw[..7]),
             EposWired => Packet(raw.Length, raw[..19]),
             Aula55 or Xiberia55 => Packet(raw.Length, raw[..4]),
+            VgnV4Cable => PassiveBatteryNotifications.Mask(raw, 0, 1, 2, 4, 5, 6, 7),
+            AjazzWireless when raw[0] == 0x20 => RedactSonixStatus(raw),
+            AjazzWireless => PassiveBatteryNotifications.Mask(raw, 0, 1, 2, 3, 4, 12, 13, 14, 15, 24, 25),
+            LofreeFlowLite => PassiveBatteryNotifications.Mask(raw, 0, 1, 2, 3, 4, 6, 7),
             _ => RedactSupplemental(p, raw)
         };
         if (p.Family == RazerMediaTek)
             sample[62] = Xor(sample.AsSpan(p.Variant == 0 ? 1 : 0, p.Variant == 0 ? 61 : 62));
         if (p.Family == NuPhyIo) sample[3] = (byte)(sample[4] + sample[5] + sample[6] + sample[7] + sample[8]);
+        if (p.Family == LofreeFlowLite) sample[^1] = (byte)(0x55 - Sum8(sample));
         return sample;
     }
 }

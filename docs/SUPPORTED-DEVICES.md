@@ -11,6 +11,51 @@
 
 下表混合历史实测、静态协议与待核验条目，逐行备注才是证据范围，不能统称实测支持。VID/PID 与协议的全量清单（含还没支持的）在 [device-db](device-db/README.md)，四份文件：给人看的 md、给程序吃的 json/csv、以及能直接并库的 `devices-merged.json`。
 
+## G-Wolves、AULA、Sony 等六十款设备
+
+本批新增或扩充 20 款鼠标、20 款键盘和 20 款耳机的只读电量通道。下表所列通道通过 MouseDock 离线验证，仍待实机验证。
+
+### 鼠标
+
+| G-Wolves 型号 | USB 直连 VID:PID |
+| --- | --- |
+| HTM Plus、HSK Pro 2.0、HTXU、Fenrir Pro | `33E4:3808/6808/5608/3608` |
+| VUK、HT-S2、Fenrir Max、HTS Ultra、HTR | `33E4:3908/7904/3708/5308/7704` |
+| Fenrir、HT-S2 Pro、HSK Pro、HTX Mini、HTX | `33E4:3508/7908/5808/2708/5708` |
+| HSK Plus、HSK Lite、HTR Pro、HSK Pro ACE、HTX ACE、HSK Plus ACE | `33E4:5908/7204/7708/5804/5704/5904` |
+
+型号按 USB 直连编号确定。两代命令分别读取电量及充电状态，要求厂商 HID 集合的 Feature Report 0 长度符合描述符，并校验有效状态与百分比。上述适配范围为表中的直连端点。[G-Wolves 官方型号表](https://mouse.xyz/Config/env-models.json) · [两代 G-Wolves 响应格式](https://github.com/ferloom/Wireless-Device-Battery-Monitor/blob/7f78da506cb7bb12904d1a8e988191854e781ede/src/drivers/gwolves.rs)
+
+### 键盘
+
+| 型号 | 连接和 USB VID:PID |
+| --- | --- |
+| AULA F75 HE | USB `38A6:2729/2742` |
+| AULA MINI 60 HE PRO | USB `0C45:80A2/80B2` |
+| AULA MINI 68 HE PRO | USB `38A6:2723` |
+| AULA MINI60HE MAX、MINI68 HE MAX | USB `0C45:80A1`、`38A6:2724` |
+| AULA F87 Pro V2 C／D／Z | USB `38A6:2738/2747`、`38A6:2711/2737/2746`、`38A6:2710/2736/2748` |
+| AULA F108 Pro V2、F108 Pro V2 C | USB `38A6:271A/2739`、`38A6:273A/2749` |
+| AULA NOVA75 Pro、EPOMAKER AULA F75 V2、AULA F75 V2 | USB `38A6:275C/273F/2768` |
+| AULA NOVA98、F75 Master | USB `38A6:275D/2758` |
+| VGN V98 Pro V4、V98 Pro V4 TIMI | USB `391D:200B/200C`、`391D:201C` |
+| AJAZZ AK980 PRO | 2.4G `0C45:FEFE`，精确产品名 |
+| Lofree Flow2 84 | USB `388D:0002`，需存在对应 SONiX 集合 |
+| Lofree Flow Lite84 | 2.4G `3554:FA0A`，精确产品名 |
+
+AULA 核对设备信息里的 USB 身份。VGN 使用描述符确认的 64 字节 Report 09。AJAZZ 支持 33 和 65 字节的接收器通道，两种 HFD 回包均核对本体编号与无线工作模式。Flow Lite84 在电量读取前后确认在线并读取充电位，其余本批键盘通道仅确认电量。部分已收录型号增加了有线端点、硬件版本或接收器通道。[AULA HUB](https://hub.aulacn.com/) · [AULA USB 报文与 VID/PID](https://github.com/wushuai0802/myfinder-device-battery/blob/61628447ef22a8bc6d51f985e964f2f786943d5c/engine/providers/aula_f87v2c.py) · [VGN V4 报文](https://github.com/wushuai0802/myfinder-device-battery/blob/61628447ef22a8bc6d51f985e964f2f786943d5c/engine/providers/vgn_v4_keyboard.py) · [AJAZZ 双通道实测记录](https://github.com/wushuai0802/myfinder-device-battery/blob/61628447ef22a8bc6d51f985e964f2f786943d5c/engine/providers/ajazz_ak980.py) · [Flow2 84 USB 编号](https://letmedrive.cn/en/k/lofree-flow-2-84) · [Flow Lite84 读数与接收器证据](https://github.com/HeyOkay/HaloBattery/blob/0a0fb7a2c324c8e8e3e044da44acb9f942bd4317/providers/lofree.py)
+
+### 耳机
+
+| Sony 型号 | 经典蓝牙电量 |
+| --- | --- |
+| WH-1000XM3、WH-1000XM4、WH-1000XM5、WH-1000XM6 | 耳机电量 |
+| WH-CH720N、WH-CH520、WH-XB910N、ULT WEAR、WH-H910N、WI-C100 | 耳机电量 |
+| WF-1000XM3、WF-1000XM4、WF-1000XM5、WF-1000XM6 | 优先读取在线耳塞的最低电量 |
+| WF-C500、WF-C510、WF-C700N、WF-C710N、LinkBuds S、LinkBuds Fit | 优先读取在线耳塞的最低电量 |
+
+仅在已配对且在线的经典蓝牙音频设备缺少 Windows 系统电量时，尝试 Sony Sound Connect 的两个已知 RFCOMM 服务。协议读数必须通过长度、校验和和应答命令验证。两侧读数可用时显示较低值，已确认的充电及满电状态随读数更新。安全模式跳过此查询，设备无有效应答时电量显示 `—`。[Sony 官方型号表](https://www.sony.com/electronics/support/wireless-headphones-bluetooth-headphones/wf-c710n/articles/00346846) · [Sony Sound Connect 协议库](https://github.com/mos9527/SonyHeadphonesClient) · [两代协议与公开 WH-1000XM5 报文](https://github.com/ferloom/Wireless-Device-Battery-Monitor/blob/7f78da506cb7bb12904d1a8e988191854e781ede/src/drivers/sony_mdr.rs)
+
 ## VAXEE PMO 与 HyperX 电量扩充
 
 | 设备 | 连接与 USB VID:PID | 只读能力 |

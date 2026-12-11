@@ -86,7 +86,7 @@ internal static partial class AdditionalPeripheralPower
                 return raw[1] == 0x30 && raw[9] != 1 && raw[8] is >= 1 and <= 100 ? Value(raw[8]) : null;
             case AulaHfdBoard:
                 return raw[0] == 0x55 && raw[1] == 0x10 && raw[2] == request[3] && raw[3] == 0 &&
-                    U16(raw, 12) == 0x38A6 && U16(raw, 14) == p.Pid && raw[25] is >= 1 and <= 100 ?
+                    raw[4] == 0 && U16(raw, 12) == p.Vid && U16(raw, 14) == p.Pid && raw[25] is >= 1 and <= 100 ?
                     Value(raw[25]) : null;
             case RogHeadset:
                 if (!IsRogResponse(raw, request[2])) return null;

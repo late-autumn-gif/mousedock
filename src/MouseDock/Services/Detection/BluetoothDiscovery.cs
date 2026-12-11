@@ -238,6 +238,8 @@ namespace MouseDock.Services.Detection
             var infos = await DeviceInformation.FindAllAsync(BluetoothDevice.GetDeviceSelector()).AsTask().ConfigureAwait(false);
             Trace($"经典蓝牙枚举到 {infos.Count} 台");
 
+            using var sonyBudget = new CancellationTokenSource();
+            bool sonyBudgetStarted = false;
             foreach (var info in infos)
             {
                 BluetoothDevice device = null;
@@ -274,6 +276,19 @@ namespace MouseDock.Services.Detection
                     bool recognitionEnabled = preferences?.CanRead("bt-" + device.BluetoothAddress.ToString("X"),
                         VendorMap.PhysicalKeyFromName(info.Name)) ?? true;
                     int level = recognitionEnabled ? systemReading?.Level ?? -1 : -1;
+                    ReferenceBatteryProtocol.Reading sonyReading = null;
+                    var sonyModel = SonyMdrBattery.Find(info.Name);
+                    if (SonyMdrBattery.MayRead(recognitionEnabled, HidDiscovery.IsSafeMode,
+                        info.Pairing.IsPaired, device.ConnectionStatus == BluetoothConnectionStatus.Connected,
+                        kind == DeviceKind.Headset, level, sonyModel))
+                    {
+                        if (!sonyBudgetStarted) { sonyBudget.CancelAfter(3600); sonyBudgetStarted = true; }
+                        using var sampleBudget = CancellationTokenSource.CreateLinkedTokenSource(sonyBudget.Token);
+                        sampleBudget.CancelAfter(2300);
+                        sonyReading = await SonyMdrBattery.ReadAsync(device, sonyModel, sampleBudget.Token).ConfigureAwait(false);
+                        if (sonyReading != null) level = sonyReading.Level;
+                    }
+                    bool online = device.ConnectionStatus == BluetoothConnectionStatus.Connected;
 
                     sink.Add(new DetectedDevice
                     {
@@ -281,12 +296,14 @@ namespace MouseDock.Services.Detection
                         Name = string.IsNullOrWhiteSpace(info.Name) ? "蓝牙设备" : info.Name,
                         Kind = kind,
                         Transport = "蓝牙",
-                        Level = level,
-                        Charging = recognitionEnabled && (systemReading?.Charging ?? false),
-                        Connected = true,
+                        Level = online ? level : -1,
+                        Charging = online && recognitionEnabled && (sonyReading?.Charging ?? systemReading?.Charging ?? false),
+                        ChargeFull = online && sonyReading?.Status == ReferenceBatteryProtocol.State.Full,
+                        Connected = online,
                         Detail = device.BluetoothAddress.ToString("X12"),
                         PhysicalKey = VendorMap.PhysicalKeyFromName(info.Name),
-                        Note = !recognitionEnabled ? "用户已取消识别，未查询电量" : level >= 0
+                        Note = !recognitionEnabled ? "用户已取消识别，未查询电量" : !online ? "蓝牙已断开" :
+                            sonyReading != null ? "Sony MDR 蓝牙电量" : level >= 0
                             ? "Windows 系统电量" : "已连接，但 Windows 未提供有效电量"
                     });
                 }

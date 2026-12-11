@@ -36,6 +36,12 @@ if (args.Contains("--verify-scoped-peripherals"))
     Console.WriteLine($"PASS {checks} scope, model and battery checks; no hardware I/O.");
     return;
 }
+if (args.Contains("--verify-manufacturer-peripherals"))
+{
+    int checks = ManufacturerPowerRegression.Run() + SonyMdrBatteryRegression.Run().GetAwaiter().GetResult();
+    Console.WriteLine($"PASS {checks} manufacturer peripheral checks; no hardware I/O.");
+    return;
+}
 if (args.Contains("--verify-selected-peripherals"))
 {
     Console.WriteLine($"PASS {SelectedPeripheralRegression.Run() + SteelSeriesHeadsetRegression.Run()} peripheral checks; no hardware I/O.");
@@ -498,6 +504,7 @@ assertions += PeripheralFollowupRegression.Run();
 assertions += PeripheralExtensionsRegression.Run();
 assertions += SelectedPeripheralRegression.Run();
 assertions += ScopedPowerRegression.Run();
+assertions += ManufacturerPowerRegression.Run() + SonyMdrBatteryRegression.Run().GetAwaiter().GetResult();
 assertions += HeadsetExpansionSerialRegression.Run();
 assertions += HeadsetExpansionTransactions.Run();
 assertions += SonyInzoneH9IiRegression.Run();
