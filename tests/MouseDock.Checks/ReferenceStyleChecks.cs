@@ -129,6 +129,49 @@ internal static class ReferenceStyleChecks
         }
     }
 
+    internal static void SingleDeviceGlyphs()
+    {
+        string[] styles = ["ring", "tile", "pill", "battery", "plain", "multi"];
+        var preview = new DrawingVisual();
+        using var drawing = preview.RenderOpen();
+        for (int row = 0; row < styles.Length; row++)
+        {
+            var style = styles[row];
+            var size = IconComposition.Measure(style, 1);
+            for (int mode = 0; mode < 2; mode++)
+            {
+                var icon = new ReferenceBatteryIcon
+                {
+                    StyleName = style, Width = size.Width, Height = size.Height, HideBackground = mode == 1
+                };
+                icon.ApplyPalette(ReferenceThemes.Resolve("reference-mint", mode == 0 ? "dark" : "light"), true);
+                BitmapSource Render(DeviceKind kind)
+                {
+                    icon.DeviceModels = [new() { Kind = kind, Level = 76 }];
+                    Arrange(icon);
+                    return Snapshot(icon);
+                }
+                var mouse = Render(DeviceKind.Mouse);
+                var headset = Render(DeviceKind.Headset);
+                Require(!Pixels(mouse).SequenceEqual(Pixels(headset)),
+                    $"{style} did not render a distinguishable glyph for a single device.");
+                double x = mode * 224;
+                double y = row * 112;
+                drawing.DrawRectangle(mode == 0 ? Brushes.Black : Brushes.WhiteSmoke, null, new Rect(x, y, 224, 112));
+                drawing.DrawImage(mouse, new Rect(new Point(x, y), size));
+                drawing.DrawImage(headset, new Rect(new Point(x + 112, y), size));
+            }
+        }
+        drawing.Close();
+        var bitmap = new RenderTargetBitmap(448, styles.Length * 112, 96, 96, PixelFormats.Pbgra32);
+        bitmap.Render(preview);
+        var encoder = new PngBitmapEncoder();
+        encoder.Frames.Add(BitmapFrame.Create(bitmap));
+        Directory.CreateDirectory("artifacts/reference-styles");
+        using var output = File.Create("artifacts/reference-styles/single-device-glyphs.png");
+        encoder.Save(output);
+    }
+
     internal static void Rendering()
     {
         var ring = new DeviceBatteryRing { Level = 100, ShowGlyph = false, AnimateCharge = false };

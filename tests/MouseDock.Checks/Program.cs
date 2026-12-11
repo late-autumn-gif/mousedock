@@ -190,6 +190,7 @@ internal static class Program
             ("Reference styles load complete embedded character artwork", ReferenceStyleChecks.Portraits),
             ("Reference styles match reference surfaces and grouped device rows", ReferenceStyleChecks.PaletteAndGrouping),
             ("Floating ring groups align readable percentages", ReferenceStyleChecks.GroupedRingLayout),
+            ("Single-device floating styles render the correct device glyph", ReferenceStyleChecks.SingleDeviceGlyphs),
             ("Reference styles retain live values colors and vertical geometry", ReferenceStyleChecks.Rendering),
             ("Reference styles expose floating battery character and photo choices", ReferenceStyleChecks.Floating),
             ("Taskbar follow tracks growing and shrinking icon groups", TaskbarFollowChecks.Motion),
