@@ -61,7 +61,8 @@ internal static partial class VendorProtocol
                         "Shared 024F receiver has conflicting keyboard protocol collections");
                     var combined = new ExtraKeyboardSplitLink(rx[0], tx[0]);
                     return KeyboardExpansionMchoseBy.Read(new(combined, rx[0].Channel.Input,
-                        tx[0].Channel.Output, 0, 19, 19, 0, trace: trace));
+                        tx[0].Channel.Output, 0, 19, 19, 0, trace: trace),
+                        KeyboardExpansionMchoseBy.HasUnconfirmedFullReply(vid, pid, product, rx[0].Revision));
                 }
                 Require(profile.Family != "Shared024F" || links.Count == 1,
                     "Shared 024F receiver has ambiguous NOVA collections");

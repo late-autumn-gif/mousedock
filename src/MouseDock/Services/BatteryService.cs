@@ -500,9 +500,17 @@ namespace MouseDock.Services
                     incoming.ConfirmedModel = existing.ConfirmedModel;
                 }
 
+                // 这条满电回包已经被读取器降级，不能再从历史缓存补回 100%。
+                bool rejectedFull = incoming.Level < 0 && incoming.HandledByLabel == nameof(Detection.HandledBy.ExtraKeyboard) &&
+                    incoming.Detail == "41E4:2001" &&
+                    incoming.Note?.Contains(Detection.KeyboardExpansionMchoseBy.UnconfirmedFullDiagnostic, StringComparison.Ordinal) == true;
+                if (rejectedFull && _lastKnown.TryGetValue(incoming.Id, out var previousFull) && previousFull.Level == 100)
+                    _lastKnown.Remove(incoming.Id);
+
                 // 设备还在，只是这一次没读到（厂商通道忙/设备刚唤醒）：
                 // 保留上一次的有效读数，避免百分比闪成「—」；连续 6 次读不到再清零
-                if (incoming.RecognitionEnabled && existing != null && incoming.Level < 0 && string.IsNullOrEmpty(incoming.BatteryBand) && existing.Level >= 0 && !incoming.ChargeFull && !incoming.Charging)
+                if (incoming.RecognitionEnabled && existing != null && incoming.Level < 0 && string.IsNullOrEmpty(incoming.BatteryBand) &&
+                    existing.Level >= 0 && !(rejectedFull && existing.Level == 100) && !incoming.ChargeFull && !incoming.Charging)
                 {
                     // 设备休眠 / 通道忙：一直沿用上一次成功的读数，只标记为「旧值」，
                     // 这样鼠标静止十秒、几分钟都不会突然变成 —

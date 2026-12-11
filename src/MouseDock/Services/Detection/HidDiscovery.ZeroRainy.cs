@@ -12,7 +12,8 @@ public static partial class HidDiscovery
         foreach(var b in buckets.Values)
         {
             if(!ZeroRainyProtocol.Candidate(b.Vid,b.Pid,b.Product))continue;
-            b.HandledBy=HandledBy.ZeroRainy;b.ZeroRainyModel=null;b.Battery=-1;b.Charging=false;b.ReadStale=false;b.Identity="";b.BatterySource="";b.RainyIdentified=false;
+            b.HandledBy=HandledBy.ZeroRainy;b.ZeroRainyModel=null;b.Battery=-1;b.IsBatteryEstimated=false;
+            b.Charging=b.ChargeFull=false;b.ReadStale=false;b.Identity="";b.BatterySource="";b.RainyIdentified=false;
             var channels=collections.Where(c=>c.Vid==b.Vid && c.Pid==b.Pid && InstanceScope.ForPath(c.Path,"")==b.InstanceId &&
                 ZeroRainyProtocol.Channel(c.Path,c.Vid,c.Pid,c.Product,c.UsagePage,c.Usage,c.Input,c.Output,c.Feature)).GroupBy(c=>c.Path,StringComparer.OrdinalIgnoreCase).Select(g=>g.First()).ToList();
             if(channels.Count==1 && ZeroRainyProtocol.RainyName(b.Product))b.ZeroRainyModel="WOBKEY Rainy 75";
@@ -38,8 +39,20 @@ public static partial class HidDiscovery
             }
             r??=ReferenceBatteryProtocol.Reading.Failed("读取器未返回结果");
             if(r.Model!=null)b.ZeroRainyModel=r.Model;
-            if(r.Level is >=0 and <=100 && r.Status is ReferenceBatteryProtocol.State.Online or ReferenceBatteryProtocol.State.Charging){b.Battery=r.Level;b.Charging=r.ChargingKnown&&r.Charging;b.BatterySource=r.Diagnostic;}
-            else b.BatteryFailures.Add(r.Diagnostic);
+            if(r.Level is >=0 and <=100 && r.Status is ReferenceBatteryProtocol.State.Online or ReferenceBatteryProtocol.State.Charging)
+            {
+                b.Battery = r.Level;
+                b.IsBatteryEstimated = r.IsBatteryEstimated;
+                b.Charging = r.ChargingKnown && r.Charging;
+                b.BatterySource = r.Diagnostic;
+            }
+            else
+            {
+                b.Charging = ZeroRainyProtocol.IsAtkA9Receiver(b.Vid, b.Pid) &&
+                    r.Model == ZeroRainyProtocol.AtkA9Model && r.Status == ReferenceBatteryProtocol.State.Charging &&
+                    r.ChargingKnown && r.Charging;
+                b.BatteryFailures.Add(r.Diagnostic);
+            }
             if (r.Dpi is { } dpi)
             {
                 b.DpiSettings = dpi;

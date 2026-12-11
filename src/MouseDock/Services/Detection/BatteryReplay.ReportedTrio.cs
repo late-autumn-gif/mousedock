@@ -20,9 +20,9 @@ internal static partial class BatteryReplay
             v9 ? VendorProtocol.IsMchoseV9Pro(c.Vid, c.Pid, c.Product) && c.InterfaceLabel == "MI_00/COL_05" &&
                 c.Page == 0xFF90 && c.Usage == 1 && c.Input == 64 && c.Output == 64 && c.Feature == 0 &&
                 c.UsbRevision == 0x12 && c.ReportIds == "IN[55] OUT[] FEATURE[]" :
-            c.Vid == 0x41E4 && c.Pid == 0x2001 && c.Product == "MCHOSE 2.4G Wireless" &&
+            KeyboardExpansionMchoseBy.HasUnconfirmedFullReply(c.Vid, c.Pid, c.Product, c.UsbRevision) &&
                 c.InterfaceLabel == "MI_01/COL_01" && c.Page == 0xFF02 && c.Usage == 2 &&
-                c.Input == 20 && c.Output == 20 && c.Feature == 0 && c.UsbRevision == 0x3000 &&
+                c.Input == 20 && c.Output == 20 && c.Feature == 0 &&
                 c.ReportIds == "IN[13] OUT[13] FEATURE[]")).ToArray();
         if (candidates.Length != 1) return Missing("collection-mismatch");
         if (query.Status is not ("Online" or "Charging")) return Missing();
@@ -123,8 +123,10 @@ internal static partial class BatteryReplay
                 {
                     if (transaction[i].Stage != "keyboard-output" || transaction[i + 1].Stage != "keyboard-input" ||
                         !Bytes(transaction[i]).AsSpan().SequenceEqual(KeyboardExpansionMchoseBy.Request(20))) return Missing();
-                    result = KeyboardExpansionMchoseBy.Decode(Bytes(transaction[i + 1]));
+                    result = KeyboardExpansionMchoseBy.Decode(Bytes(transaction[i + 1]), checkUnconfirmedFull: true);
                 }
+                if (result?.Diagnostic == KeyboardExpansionMchoseBy.UnconfirmedFullDiagnostic)
+                    return Missing("unverified-full");
             }
             return result?.Level is >= 0 and <= 100 ? new(query.Receiver, candidates[0].Interface,
                 query.Protocol, query.Status, result.Model, result.Level,

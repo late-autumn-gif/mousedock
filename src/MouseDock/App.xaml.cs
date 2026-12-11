@@ -594,7 +594,7 @@ namespace MouseDock
                 catch { replacement.Dispose(); throw; }
                 previous?.Dispose();
                 string trayText = level >= 0
-                    ? $"MouseDock · {dev.DisplayName} {level}%" + (charging ? "（充电中）" : "")
+                    ? $"MouseDock · {dev.DisplayName} {dev.CompactLevelText}%" + (charging ? "（充电中）" : "")
                     : charging ? $"MouseDock · {dev.DisplayName}（充电中，电量未知）" : "MouseDock · 电量，一起看见（双击唤起）";
                 _tray.Text = Settings.MultiTray ? "MouseDock · 设置与设备" :
                     trayText.Length <= 63 ? trayText : trayText.Substring(0, 60) + "…";

@@ -79,7 +79,8 @@ internal static class ZeroRainyProtocol
                     if (evidence != null)
                     {
                         // Keep only fields used to diagnose identity, level and charging.
-                        int visiblePayload = command == AtkA9IdentityCommand ? 6 : 1;
+                        int visiblePayload = command == AtkA9IdentityCommand ? 6 :
+                            command == 0x07 && raw[6] >= 3 ? 3 : 1;
                         evidence.Add("rx", true, command, raw[..(7 + visiblePayload)], keep: true);
                     }
                     return raw;
@@ -110,12 +111,13 @@ internal static class ZeroRainyProtocol
                 return Fail("ZERO接收器未取得两次CID/MID=1/1；不按公共接收器确认型号");
             identified=true;
         }
-        int level=-1;bool charging=false,known=false;
+        int level=-1, firstLevel=-1;bool charging=false,known=false;
         for(int i=0;i<2;i++)
         {
             var raw=Query(atk?VendorProtocol.BuildAtkZeroRequest(7,receiver):VendorProtocol.BuildRainy75BatteryRequest(),atk?(byte)7:(byte)0x1A);
             bool valid=atk?VendorProtocol.TryParseAtkZeroBattery(raw,out level):VendorProtocol.TryParseRainy75OfficialBattery(raw,out level,out charging);
             if(!valid)return Fail($"第{i+1}/2次未取得有效电量响应");
+            if (i == 0) firstLevel = level;
         }
         if(atk)
         {
@@ -129,10 +131,15 @@ internal static class ZeroRainyProtocol
             if (ReadA9Identity() != a9Identity) return Fail("A9 电量查询前后鼠标身份不一致");
             identified = true;
             model = AtkA9Model;
+            // 厂商充电百分比会波动。两份样本不一致时保留独立确认的充电状态。
+            if (charging && firstLevel != level)
+                return new(-1, true, true, ReferenceBatteryProtocol.State.Charging,
+                    "A9 充电中，本轮两次估算电量不一致", model);
         }
         var reading = new ReferenceBatteryProtocol.Reading(level,charging,known,charging?ReferenceBatteryProtocol.State.Charging:ReferenceBatteryProtocol.State.Online,
-            (a9 ? "A9 BitMouse 两次有效电量响应" : atkZero ? "ZERO两次电量响应" :"Evision两次有效电量响应；型号按接收器产品串推定，待实机确认")+
-            (known?"；充电字段已知":"；充电状态未知")+"；不推断独立RF在线位"+trace,model);
+            (a9 ? "A9 BitMouse 设备上报估算电量" : atkZero ? "ZERO两次电量响应" :"Evision两次有效电量响应；型号按接收器产品串推定，待实机确认")+
+            (known?"；充电字段已知":"；充电状态未知")+"；不推断独立RF在线位"+trace,model)
+            { IsBatteryEstimated = a9 };
         if (!readDpi || !atkZero || !identified ||
             (!receiver && !string.Equals(product?.Trim(), AtkZeroDpi.Model, StringComparison.OrdinalIgnoreCase)) ||
             (dpiChange != null && dpiChange.Expected.Protocol != MouseDpiProtocol.AtkZero)) return reading;

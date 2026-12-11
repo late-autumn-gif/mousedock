@@ -38,7 +38,7 @@ internal static partial class VendorProtocol
                 var reading = ZeroRainyProtocol.Read(new ZeroRainyLink(h,ev),vid,pid,product,
                     readDpi && dpiReports,dpiChange,evidence);
                 scan?.AddQuery(InstanceScope.Current, path, ZeroRainyProtocol.AtkA9Reader,
-                    reading.Status.ToString(), reading.Model, reading.Level, evidence);
+                    reading.Status.ToString(), reading.Model, reading.IsBatteryEstimated ? -1 : reading.Level, evidence);
                 return reading;
             }
             finally{if(ev!=IntPtr.Zero)CloseHandle(ev);CloseHandle(h);}

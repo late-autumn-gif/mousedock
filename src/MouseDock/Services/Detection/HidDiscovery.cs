@@ -1726,7 +1726,14 @@ namespace MouseDock.Services.Detection
                                 (Vid == 0x089D && Pid == 0x062F) || (HandledBy == HandledBy.Inphic && (Vid==0x1D57 || Pid==0x5C2F)) ? "2.4G" : "USB";
                     charging = Battery >= 0 && AulaOnline && Charging;
                 }
-                if(HandledBy == HandledBy.ZeroRainy){name=ZeroRainyModel ?? Product ?? "未确认型号的设备";kind=VendorProtocol.IsAtkZeroBitMouse(Vid,Pid)||ZeroRainyProtocol.IsAtkA9Receiver(Vid,Pid)?DeviceKind.Mouse:DeviceKind.Keyboard;transport=Pid is 0x1154 or 0x5055?"有线":"2.4G";charging=Battery>=0&&Charging;}
+                if (HandledBy == HandledBy.ZeroRainy)
+                {
+                    bool a9 = ZeroRainyProtocol.IsAtkA9Receiver(Vid, Pid);
+                    name = ZeroRainyModel ?? Product ?? "未确认型号的设备";
+                    kind = VendorProtocol.IsAtkZeroBitMouse(Vid, Pid) || a9 ? DeviceKind.Mouse : DeviceKind.Keyboard;
+                    transport = Pid is 0x1154 or 0x5055 ? "有线" : "2.4G";
+                    charging = Charging && (Battery >= 0 || a9 && ZeroRainyModel == ZeroRainyProtocol.AtkA9Model);
+                }
                 if(HandledBy == HandledBy.MchoseG7){name=G7Model ?? Product ?? "未确认型号的接收器";kind=DeviceKind.Mouse;transport=Vid==0xA8A4?"有线":"2.4G";charging=Battery>=0 && Charging;}
                 if (HandledBy == HandledBy.OriginalGpw)
                 {

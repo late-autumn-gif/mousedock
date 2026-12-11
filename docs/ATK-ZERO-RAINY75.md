@@ -66,4 +66,6 @@
 
 MouseDock 1.2.7 的用户报告确认同一物理接收器产品字符串为 `NK mouse 8K NANO dongle`，`MI_02/COL_02` 为 `FF05:0001`，输入和输出各 64 字节，双向均为报告 08，Feature 为 0 字节。原报告没有协议请求或响应。型号和协议字段依据 [ATK Control 型号表](https://github.com/NasirA1991/atk-control/blob/main/atk_control/devices.py)及[协议记录](https://github.com/NasirA1991/atk-control/blob/main/docs/PROTOCOL.md)。
 
-MouseDock 只在符合上述条件的唯一集合上查询。电量前后向鼠标发 `0x4A` 并核对同一 CID/MID，只接受 2/1、2/14 或 2/27。两次 `0x07` 电量均须有效，成功后展示后一次百分比，`0x0F` 充电仅接受 0/1。诊断记录请求和用于判断的应答字段。适配范围为该 2.4G 接收器的只读电量和充电，DPI、有线及蓝牙尚未纳入。离线回归使用合成应答，用户设备待实机确认。
+MouseDock 只在符合上述条件的唯一集合上查询。电量前后向鼠标发 `0x4A` 并核对同一 CID/MID，只接受 2/1、2/14 或 2/27。两次 `0x07` 电量均须有效，`0x0F` 充电仅接受 0/1。适配范围为该 2.4G 接收器的只读电量和充电。DPI、有线及蓝牙待取证。
+
+2026-12-11 更新：ATK 说明设备百分比是估算值，充电或拔线时可能变化。MouseDock 用 `≈` 标记该型号的电量。充电期间同轮两次百分比不同，只显示独立确认的充电状态。若 `0x07` 回包声明了电压字段，诊断一并保留这两个字节。协议没有已确认的充电速率字段。12 月 11 日上传的 ZIP 仅包含键盘，鼠标充电的实际读数和状态转换仍待实机确认。[ATK 官方充电说明](https://www.atk.store/pages/mouse-troubleshooting#battery-and-charging) · [ATK Control 数据字段](https://github.com/NasirA1991/atk-control/blob/main/docs/PROTOCOL.md#0xff05--64-byte-protocol)

@@ -107,6 +107,22 @@ internal static class ReportedTrioRegression
         var bytimeout = new Link { OnWrite = n => n == 1 ? By(80) : null };
         Check(Reject(() => KeyboardExpansionMchoseBy.Read(new(bytimeout, 20, 20, 0, 19, 19, 0))), "G89 missing second response rejected");
 
+        var reportedFull = Convert.FromHexString("134A0100026401000000000000000000000000C5");
+        var unverifiedTrack = new Link { OnWrite = _ => reportedFull };
+        Check(KeyboardExpansionMchoseBy.Read(new(unverifiedTrack, 20, 20, 0, 19, 19, 0), checkUnconfirmedFull: true)
+            is { Level: -1, Diagnostic: KeyboardExpansionMchoseBy.UnconfirmedFullDiagnostic } && unverifiedTrack.Writes == 2,
+            "repeated full response from the affected receiver remains unknown");
+        var recoveredTrack = new Link { OnWrite = n => n == 1 ? reportedFull : By(78) };
+        Check(KeyboardExpansionMchoseBy.Read(new(recoveredTrack, 20, 20, 0, 19, 19, 0), checkUnconfirmedFull: true).Level == 78 &&
+            KeyboardExpansionMchoseBy.Decode(reportedFull).Level == 100,
+            "valid lower battery recovers and other receivers keep their full reporting");
+        Check(KeyboardExpansionMchoseBy.HasUnconfirmedFullReply(0x41E4, 0x2001, "MCHOSE 2.4G Wireless", 0x3000) &&
+            KeyboardExpansionMchoseBy.HasUnconfirmedFullReply(0x41E4, 0x2001, "MCHOSE 2.4G Wireless", 0x3001) &&
+            !KeyboardExpansionMchoseBy.HasUnconfirmedFullReply(0x41E4, 0x2001, "MCHOSE 2.4G Wireless", 0x2008) &&
+            !KeyboardExpansionMchoseBy.HasUnconfirmedFullReply(0x41E4, 0x2001, "MCHOSE 2.4G Wireless-G87", 0x3001) &&
+            !KeyboardExpansionMchoseBy.HasUnconfirmedFullReply(0x41E4, 0x2004, "MCHOSE 2.4G Wireless", 0x3001),
+            "unverified full policy is limited to the reported receiver product and revisions");
+
         BatteryReplay.Collection Capture(string receiver, int id, HidDiscovery.VendorCollectionInfo c, string label, ushort revision, string ids) =>
             new(receiver, id, c.Vid, c.Pid, c.Product, c.UsagePage, c.Usage, c.Input, c.Output, c.Feature, false, false,
                 InterfaceLabel: label, UsbRevision: revision, ReportIds: ids);
@@ -114,6 +130,17 @@ internal static class ReportedTrioRegression
         var collections = new[] { Capture("r1", 1, rapooChannel, "MI_01/COL_09", 0x0105, "IN[07] OUT[07] FEATURE[]"),
             Capture("r2", 2, v9Channel, "MI_00/COL_05", 0x12, "IN[55] OUT[] FEATURE[]"),
             Capture("r3", 3, bychannel, "MI_01/COL_01", 0x3000, "IN[13] OUT[13] FEATURE[]") };
+        var oldByTrace = new BatteryReplay.Trace();
+        KeyboardExpansionMchoseBy.Read(new(new Link { OnWrite = _ => reportedFull }, 20, 20, 0, 19, 19, 0, trace: oldByTrace));
+        var oldFull = new BatteryReplay.Query("r3", 3, "ExtraKeyboard:MchoseBy", "Online", null, 100, oldByTrace.Snapshot());
+        foreach (ushort revision in new ushort[] { 0x3000, 0x3001 })
+        {
+            var channel = collections[2] with { UsbRevision = revision };
+            Check(BatteryReplay.Replay(oldFull, [channel]) is { Percent: null, Status: "unverified-full" },
+                "old capture remains replayable without reporting unverified full");
+            Check(BatteryReplay.Replay(oldFull with { ObservedPercent = 82, Samples = bytrace.Snapshot() }, [channel]).Percent == 82,
+                "valid lower battery replays on both affected revisions");
+        }
         foreach (var (receiver, protocol, samples, expected) in new[] {
             ("r1", "ExtraMouse:RapooVt3Max", trace.Snapshot(), 45), ("r2", "ExtraHeadset:V9Pro", v9trace.Snapshot(), 71),
             ("r1", "ExtraMouse:RapooVt3Max", snapshotTrace.Snapshot(), 45),

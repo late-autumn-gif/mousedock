@@ -65,7 +65,7 @@ internal static class ZeroRainyRegression
             var link = new Link(true) { A9Model = model, Percent = percent };
             var reading = ZeroRainyProtocol.Read(link, a9Vid, a9Pid, a9Product, readDpi: true);
             Check(reading.Level == percent && reading.Model == ZeroRainyProtocol.AtkA9Model &&
-                reading.ChargingKnown && reading.Charging && reading.Dpi == null &&
+                reading.IsBatteryEstimated && reading.ChargingKnown && reading.Charging && reading.Dpi == null &&
                 link.Commands.SequenceEqual(new byte[] { 0x4A, 7, 7, 0x0F, 0x4A }),
                 "A9 identity surrounds battery reads and does not unlock ZERO DPI");
         }
@@ -92,23 +92,37 @@ internal static class ZeroRainyRegression
         var a9UnknownCharge = ZeroRainyProtocol.Read(new Link(true) { A9Model = 1, BadCharge = true },
             a9Vid, a9Pid, a9Product);
         Check(a9UnknownCharge.Level == 42 && !a9UnknownCharge.ChargingKnown, "Unknown A9 charge retains valid battery");
+        var a9Trace = new BatteryReplay.Trace();
+        var a9Fluctuation = ZeroRainyProtocol.Read(new Link(true) { A9Model = 1, NextPercent = 99, Voltage = 4038 },
+            a9Vid, a9Pid, a9Product, evidence: a9Trace);
+        Check(a9Fluctuation is { Level: -1, ChargingKnown: true, Charging: true, Model: ZeroRainyProtocol.AtkA9Model },
+            "A9 inconsistent estimates do not generate a charging percentage");
+        var batteryReplies = a9Trace.Snapshot().Where(s => s.Stage == "rx" && s.Sequence == 7).ToArray();
+        Check(batteryReplies.Length == 2 && batteryReplies.All(s => s.Length == 10 && s.Hex!.EndsWith("C60F")) &&
+            a9Trace.Snapshot().Single(s => s.Stage == "rx" && s.Sequence == 0x0F).Length == 8,
+            "A9 report preserves documented voltage bytes without extra packet fields");
         InstanceScope.BeginScan();
         string a9Instance = InstanceScope.Register(a9Path, new[] { (@"USB\VID_373B&PID_11DC\SYNTHETIC_A9", "usbccgp") });
         var a9Bucket = new HidDiscovery.Bucket { Vid = a9Vid, Pid = a9Pid, Product = a9Product,
             InstanceId = a9Instance, Kind = DeviceKind.Mouse };
-        HidDiscovery.QueryZeroRainy(new() { [a9Instance] = a9Bucket }, new()
+        var a9Buckets = new Dictionary<string, HidDiscovery.Bucket> { [a9Instance] = a9Bucket };
+        var a9Channels = new List<HidDiscovery.VendorCollectionInfo>
         {
             new() { Path = a9Path, Vid = a9Vid, Pid = a9Pid, Product = a9Product,
                 UsagePage = 0xFF05, Usage = 1, Input = 64, Output = 64 }
-        }, false, null, (path, vid, pid) =>
+        };
+        HidDiscovery.QueryZeroRainy(a9Buckets, a9Channels, false, null, (path, vid, pid) =>
         {
             Check(path == a9Path && InstanceScope.Allows(path), "A9 query is bound to its physical receiver");
             return ZeroRainyProtocol.Read(new Link(true) { A9Model = 14 }, vid, pid, a9Product);
         });
         var a9Device = a9Bucket.ToDevice();
-        Check(a9Device.Level == 42 && a9Device.Name == ZeroRainyProtocol.AtkA9Model &&
+        Check(a9Device.Level == 42 && a9Device.IsBatteryEstimated && a9Device.Name == ZeroRainyProtocol.AtkA9Model &&
             a9Device.Kind == DeviceKind.Mouse && a9Device.ReceiverDiscovered && a9Device.Transport == "2.4G",
             "A9 reading is delivered through regular device discovery");
+        HidDiscovery.QueryZeroRainy(a9Buckets, a9Channels, false, null, (_, _, _) => a9Fluctuation);
+        Check(a9Bucket.ToDevice() is { Level: -1, Charging: true, IsBatteryEstimated: false, ChargeFull: false },
+            "A9 charging state survives discovery when the percentage is withheld");
         return n;
     }
     private sealed class Link(bool atk):ReferenceBatteryProtocol.ILink
@@ -116,6 +130,8 @@ internal static class ZeroRainyRegression
         public long Now{get;private set;}public Queue<byte[]> Input=new();public List<byte>Commands=new();
         public bool WrongModel,Pending,MissingSecond,BadCharge,WrongCode,WrongOpcode;public byte Percent=42,Charge=1;private int batteries;
         public byte A9Model, HighModelByte, NextModel;
+        public byte? NextPercent;
+        public ushort Voltage;
         public bool ShortIdentity, WrongMarker, Truncated, NoReply;
         private int identityReads;
         public byte[]? Read(int ms){Now+=Math.Max(1,ms);return Input.Count>0?Input.Dequeue():null;}
@@ -140,7 +156,13 @@ internal static class ZeroRainyRegression
                 else if (command == 7)
                 {
                     if (++batteries > 1 && MissingSecond) return true;
-                    reply[7] = Percent;
+                    reply[7] = batteries > 1 ? NextPercent ?? Percent : Percent;
+                    if (Voltage > 0)
+                    {
+                        reply[6] = 3;
+                        reply[8] = (byte)Voltage;
+                        reply[9] = (byte)(Voltage >> 8);
+                    }
                 }
                 else reply[7] = BadCharge ? (byte)2 : Charge;
                 Input.Enqueue(Truncated ? reply[..13] : reply);
