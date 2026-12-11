@@ -12,7 +12,7 @@ internal static class SonyMdrBatteryRegression
             checks++;
         }
 
-        Check(Models.Count == 20 && Models.Select(m => m.Name).Distinct().Count() == 20, "twenty exact models");
+        Check(Models.Count == 35 && Models.Select(m => m.Name).Distinct().Count() == 35, "thirty-five exact models");
         foreach (var model in Models)
         {
             Check(Find("Sony " + model.Name) == model && Find(model.Name + " Adapter") == null, model.Name + " exact model recognition");
@@ -29,7 +29,8 @@ internal static class SonyMdrBatteryRegression
         }
 
         Check(Find("WH-ULT900N")?.Name == "ULT WEAR" && Find("WF-LS900N")?.Name == "LinkBuds S" &&
-            Find("WF-LS910N")?.Name == "LinkBuds Fit" && Find("Sony") == null, "only documented aliases");
+            Find("WF-LS910N")?.Name == "LinkBuds Fit" && Find("WF-L900")?.Name == "LinkBuds" &&
+            Find("Sony") == null, "only documented aliases");
         var headset = Find("WH-1000XM5");
         var buds = Find("WF-1000XM5");
         byte[] captured = Convert.FromHexString("3E0C010000000423000F00433C");
@@ -69,24 +70,44 @@ internal static class SonyMdrBatteryRegression
                 bool info = message.Payload[0] == 0;
                 byte receiveSequence = info ? (byte)0 : (byte)1;
                 responses.Enqueue([.. Encode(1, (byte)(1 - receiveSequence), []),
-                    .. Encode(0x0C, receiveSequence, info ? [1, 0] : [0x23, 1, 76, 0, 85, 1])]);
+                    .. Encode(0x0C, receiveSequence, info ? [1, 0, 2, 0, 0, 1, 0, 0] : [0x23, 1, 76, 0, 85, 1])]);
             }
             return Task.CompletedTask;
         }
         Task<byte[]> Receive(CancellationToken _) => Task.FromResult(responses.Dequeue());
-        var sample = await ReadSessionAsync(buds, true, Send, Receive, CancellationToken.None);
+        var sample = await ReadSessionAsync(buds, Send, Receive, CancellationToken.None);
         Check(sample is { Level: 76, Charging: true } && requests.Count == 4 &&
             requests[0].Payload.AsSpan().SequenceEqual(new byte[] { 0, 0 }) &&
             requests[2].Payload.AsSpan().SequenceEqual(new byte[] { 0x22, 1 }) &&
             requests[2].Sequence == 1 && requests[3].Type == 1 && requests[3].Sequence == 0,
             "newer earbud handshake, reply acknowledgement and live battery query");
+
+        var legacyCommands = new List<byte>();
+        var legacyResponses = new Queue<byte[]>();
+        Task LegacySend(byte[] bytes, CancellationToken _)
+        {
+            var frame = TakeFrame(bytes.ToList())!.Value;
+            if (frame.Type != 0x0C) return Task.CompletedTask;
+            legacyCommands.Add(frame.Payload[0]);
+            legacyResponses.Enqueue(Encode(0x0C, 0, frame.Payload[0] == 0 ? [1, 0, 0x70, 0] : [0x11, 0, 52, 0]));
+            return Task.CompletedTask;
+        }
+        Check(await ReadSessionAsync(Find("WH-1000XM2"), LegacySend, _ => Task.FromResult(legacyResponses.Dequeue()),
+            CancellationToken.None) is { Level: 52 } && legacyCommands.SequenceEqual(new byte[] { 0, 0x10 }),
+            "old handshake never receives the newer battery opcode");
         using var stop = new CancellationTokenSource(40);
-        var timedOut = await ReadSessionAsync(headset, false, (_, _) => Task.CompletedTask, async token =>
+        var commandsWithoutHandshake = new List<byte>();
+        var timedOut = await ReadSessionAsync(headset, (bytes, _) =>
+        {
+            commandsWithoutHandshake.Add(TakeFrame(bytes.ToList())!.Value.Payload[0]);
+            return Task.CompletedTask;
+        }, async token =>
         {
             await Task.Delay(Timeout.Infinite, token);
             return [];
         }, stop.Token);
-        Check(timedOut == null, "no response after scan deadline");
+        Check(timedOut == null && commandsWithoutHandshake.SequenceEqual(new byte[] { 0 }),
+            "no battery command if the handshake times out");
         return checks;
     }
 }

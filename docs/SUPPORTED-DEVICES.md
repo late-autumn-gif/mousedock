@@ -11,6 +11,40 @@
 
 下表混合历史实测、静态协议与待核验条目，逐行备注才是证据范围，不能统称实测支持。VID/PID 与协议的全量清单（含还没支持的）在 [device-db](device-db/README.md)，四份文件：给人看的 md、给程序吃的 json/csv、以及能直接并库的 `devices-merged.json`。
 
+## LAMZU、Logitech、Sony 各十五款设备
+
+### LAMZU 鼠标
+
+| 型号 | USB 直连 VID:PID |
+| --- | --- |
+| TACHI、INCA、Maya、THORN、THORN V2 | `37B0:0005/0009/0011/0017/0021` |
+| Tachi Lite、MAYA X V2、Atlantis OG Champion、Atlantis Mini、MAYA M | `37B0:001C/001F/0025/0028/002C` |
+| ORCUS、Atlantis Mini V2、Orcus V2、LX11、Inca V2 | `37B0:0042/0046/0056/0058/005A` |
+
+使用 Aurora 的 Feature 0 `0x83` 读取当前电量与充电状态。发送前核对有线设备编号、厂商接口、报告长度和物理实例。需要两次有效回包，过滤零值占位。本表仅列 USB 直连端点，共用 1K／4K／8K 接收器不接入这组型号路由。[LAMZU 官方型号配置](https://lamzu.net/Config/env-models.json) · [Aurora 只读电量命令](https://github.com/OpenMouse-Project/mouse-protocol/blob/7b3b6579d557b912c2c70e6e2217491784c7b1c5/src/drivers/lamzu/hid.ts)
+
+### Logitech 键盘
+
+| 型号 | 接收器配对编号（WPID） | 读取方式 |
+| --- | --- | --- |
+| K340、MK700、K350、MK320、K800、K520 | `2007/2008/200A/200F/2010/2011` | HID++ 1.0，电量档位及可确认的充电状态 |
+| K270、K230、K400、MK270、K830 | `4003/400D/400E 或 4024/4023/4032` | HID++ 2.0 读取电量，名称缺失时按配对编号识别 |
+| K400 Plus、K780、K375s、Craft | `404D/405B/4061/4066` | 同上 |
+
+配对寄存器仅用于 `046D:C52B/C532/C52E/C52F/C534` 的匹配接口。旧键盘须返回 HID++ 1.0 应答，读取前后复核配对槽、键盘类型及设备身份。接收器须能返回配对信息和扩展身份，且只能确认一台有实时读数的键盘。HID++ 1.0 的四档电量按 `≈5%／20%／50%／90%` 显示。[Solaar 型号和配对编号](https://github.com/pwr-Solaar/Solaar/blob/e7304c4c451cc9bb4f206a914844525e67856a28/lib/logitech_receiver/descriptors.py) · [接收器配对寄存器](https://github.com/pwr-Solaar/Solaar/blob/e7304c4c451cc9bb4f206a914844525e67856a28/lib/logitech_receiver/receiver.py) · [电量档位](https://github.com/HeyOkay/HaloBattery/blob/0a0fb7a2c324c8e8e3e044da44acb9f942bd4317/providers/logitech.py)
+
+### Sony 耳机
+
+| 型号 | 经典蓝牙电量 |
+| --- | --- |
+| WH-1000XM2、WH-CH700N、WH-H800、WH-H810、WH-H900N、WH-XB700、WH-XB900N | 耳机电量 |
+| WI-1000X、WI-1000XM2、WI-C600N、WI-SP600N | 耳机电量 |
+| WF-1000X、WF-SP700N、WF-SP800N、LinkBuds | 优先读取在线耳塞的最低电量 |
+
+Windows 有电量时优先使用系统读数。经典蓝牙回退路径先用 MDR 握手确定命令表，握手不明或超时时停止该会话。仅用有效耳机回包更新电量，安全模式跳过厂商查询。[Sony 官方型号表](https://helpguide.sony.net/mdr/hpc/v1/en/contents/TP0001548861.html) · [Gadgetbridge Sony 兼容资料](https://gadgetbridge.org/gadgets/headphones/sony/) · [两代 MDR 握手记录](https://github.com/ncr/omarchy-headphones/blob/main/PROTOCOL.md)
+
+以上路径已完成 MouseDock 离线回归，实际读数仍需逐台实机确认。
+
 ## G-Wolves、AULA、Sony 等六十款设备
 
 本批新增或扩充 20 款鼠标、20 款键盘和 20 款耳机的只读电量通道。下表所列通道通过 MouseDock 离线验证，仍待实机验证。

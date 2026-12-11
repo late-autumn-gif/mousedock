@@ -24,14 +24,14 @@ internal static partial class AdditionalPeripheralPower
     {
         internal DeviceKind Kind => Family switch
         {
-            Compx or Kc2 or Sinowealth or RkMg6 or CherryM50 or CoolerMaster or NordicMouse or VgnHubMouse or DareuMouse or HechiMouse or AeroxMouse or XiaomiGamingMouse or Endgame4k or SavageMouse or HyperXMouse or VaxeePower or GWolvesWired => DeviceKind.Mouse,
+            Compx or Kc2 or Sinowealth or RkMg6 or CherryM50 or CoolerMaster or NordicMouse or VgnHubMouse or DareuMouse or HechiMouse or AeroxMouse or XiaomiGamingMouse or Endgame4k or SavageMouse or HyperXMouse or VaxeePower or GWolvesWired or LamzuAuroraWired => DeviceKind.Mouse,
             Aula55 or Xiberia55 or RazerMediaTek or HecateWired or BragiHeadset or EposWired or G533 or RogHeadset or MchoseTurboHeadset or ArctisLegacy or ArctisNine or XiberiaActions or
                 HyperXFlight or HyperXFlightPs or HyperXFlightS or RazerWiredHeadset or JabraLink390 or StingerCore => DeviceKind.Headset,
             _ => DeviceKind.Keyboard
         };
         internal string Reader => "Extra" + Kind + ":" + Family;
         internal bool Unnumbered => Report == 0;
-        internal bool FeatureOnly => Family is Sinowealth or RazerBoard or DareuBoard or DareuMouse or SxsPad or XiaomiGamingMouse or RongyuanBoard or Endgame4k or VaxeePower or StingerCore or GWolvesWired;
+        internal bool FeatureOnly => Family is Sinowealth or RazerBoard or DareuBoard or DareuMouse or SxsPad or XiaomiGamingMouse or RongyuanBoard or Endgame4k or VaxeePower or StingerCore or GWolvesWired or LamzuAuroraWired;
         internal bool FeatureQuery => FeatureOnly || Family == AlienwareBoard;
 
         internal bool MayFallBackAfter(byte[] request) => HasSonixFallback && request[1] == 0x20;
@@ -145,6 +145,9 @@ internal static partial class AdditionalPeripheralPower
                 VaxeePower => page == 0xFF05 && usage == 1,
                 StingerCore => page == 0xFF00 && usage == 1,
                 GWolvesWired => page >= 0xFF00,
+                LamzuAuroraWired => feature == 65 &&
+                    (usage == 1 && page is 0xFFA0 or 0xFFFF && label.Contains("MI_01", StringComparison.OrdinalIgnoreCase) ||
+                     usage == 0 && page == 0xFFFF && label.Contains("MI_02", StringComparison.OrdinalIgnoreCase)),
                 _ => false
             };
 
@@ -253,7 +256,8 @@ internal static partial class AdditionalPeripheralPower
         Array.Find(ExtendedProfiles, p => p.Vid == vid && p.Pid == pid) ??
         Array.Find(SelectedProfiles, p => p.Vid == vid && p.Pid == pid) ??
         Array.Find(ScopedProfiles, p => p.Vid == vid && p.Pid == pid) ??
-        Array.Find(ManufacturerProfiles, p => p.Vid == vid && p.Pid == pid);
+        Array.Find(ManufacturerProfiles, p => p.Vid == vid && p.Pid == pid) ??
+        Array.Find(LamzuAuroraProfiles, p => p.Vid == vid && p.Pid == pid);
 
     internal static Profile Find(ushort vid, ushort pid, string product) =>
         Array.Find(Profiles, p => p.Vid == vid && p.Pid == pid && p.MatchesProduct(product)) ??
@@ -262,13 +266,15 @@ internal static partial class AdditionalPeripheralPower
         Array.Find(ExtendedProfiles, p => p.Vid == vid && p.Pid == pid && p.MatchesProduct(product)) ??
         Array.Find(SelectedProfiles, p => p.Vid == vid && p.Pid == pid && p.MatchesProduct(product)) ??
         Array.Find(ScopedProfiles, p => p.Vid == vid && p.Pid == pid && p.MatchesProduct(product)) ??
-        Array.Find(ManufacturerProfiles, p => p.Vid == vid && p.Pid == pid && p.MatchesProduct(product));
+        Array.Find(ManufacturerProfiles, p => p.Vid == vid && p.Pid == pid && p.MatchesProduct(product)) ??
+        Array.Find(LamzuAuroraProfiles, p => p.Vid == vid && p.Pid == pid && p.MatchesProduct(product));
 
     internal static bool IsReader(string reader) =>
         reader != null && (Array.Exists(Profiles, p => p.Reader == reader) ||
             Array.Exists(NewProfiles, p => p.Reader == reader) || Array.Exists(ContinuedProfiles, p => p.Reader == reader) ||
             Array.Exists(ExtendedProfiles, p => p.Reader == reader) || Array.Exists(SelectedProfiles, p => p.Reader == reader) ||
-            Array.Exists(ScopedProfiles, p => p.Reader == reader) || Array.Exists(ManufacturerProfiles, p => p.Reader == reader));
+            Array.Exists(ScopedProfiles, p => p.Reader == reader) || Array.Exists(ManufacturerProfiles, p => p.Reader == reader) ||
+            Array.Exists(LamzuAuroraProfiles, p => p.Reader == reader));
 
     internal static HidDiscovery.VendorCollectionInfo SelectChannel(Profile profile, string instance,
         IReadOnlyList<HidDiscovery.VendorCollectionInfo> channels)

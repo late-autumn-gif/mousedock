@@ -62,6 +62,7 @@ internal static partial class AdditionalPeripheralPower
         VaxeePower => Packet(p.Output, 0x0E, 0xA5, argument, 1, 1),
         StingerCore => StingerRequest(p.Output, argument),
         GWolvesWired => p.Variant == 1 ? Packet(p.Output, 0, 0, 0, 2, 2, 0, 0x83) : Packet(p.Output, 0, 0, 2, 0x8F, 0),
+        LamzuAuroraWired => Packet(p.Output, 0, 0, 0, 2, 2, 0, 0x83),
         _ => SelectedHeadsetRequest(p, argument)
     };
 
@@ -108,6 +109,8 @@ internal static partial class AdditionalPeripheralPower
                     ? Value(steps * 5) : null;
             case GWolvesWired:
                 return DecodeGWolves(p, raw);
+            case LamzuAuroraWired:
+                return DecodeLamzuAurora(raw);
             default:
                 return DecodeSelectedHeadset(p, request, raw);
         }
@@ -123,6 +126,7 @@ internal static partial class AdditionalPeripheralPower
         StingerCore => PassiveBatteryNotifications.Mask(raw, 0, 1, 2, 9, 11, 12),
         GWolvesWired => p.Variant == 1 ? PassiveBatteryNotifications.Mask(raw, 0, 1, 3, 4, 5, 6, 7, 8) :
             PassiveBatteryNotifications.Mask(raw, 0, 1, 2, 3, 5, 6),
+        LamzuAuroraWired => Packet(raw.Length, raw[..9]),
         JabraLink390 => RedactJabra(raw),
         _ => RedactSelectedHeadset(p, raw)
     };

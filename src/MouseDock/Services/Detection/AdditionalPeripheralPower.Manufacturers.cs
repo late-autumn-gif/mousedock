@@ -8,6 +8,7 @@ namespace MouseDock.Services.Detection;
 internal static partial class AdditionalPeripheralPower
 {
     internal const string GWolvesWired = "GWolvesWiredPower";
+    internal const string LamzuAuroraWired = "LamzuAuroraWiredPower";
     internal const string VgnV4Cable = "VgnV4CablePower";
     internal const string AjazzWireless = "AjazzAk980WirelessPower";
     internal const string LofreeFlowLite = "LofreeFlowLitePower";
@@ -44,6 +45,21 @@ internal static partial class AdditionalPeripheralPower
     ];
 
     internal static IReadOnlyList<Profile> NewManufacturerProfiles { get; } = Array.AsReadOnly(ManufacturerProfiles);
+
+    private static readonly Profile[] LamzuAuroraProfiles =
+    [
+        AuroraCable(0x0005, "TACHI"), AuroraCable(0x0009, "INCA"), AuroraCable(0x0011, "Maya"),
+        AuroraCable(0x0017, "THORN"), AuroraCable(0x0021, "THORN V2"), AuroraCable(0x001C, "Tachi Lite"),
+        AuroraCable(0x001F, "MAYA X V2"), AuroraCable(0x0025, "Atlantis OG Champion"),
+        AuroraCable(0x0028, "Atlantis Mini"), AuroraCable(0x002C, "MAYA M"), AuroraCable(0x0042, "ORCUS"),
+        AuroraCable(0x0046, "Atlantis Mini V2"), AuroraCable(0x0056, "Orcus V2"),
+        AuroraCable(0x0058, "LX11"), AuroraCable(0x005A, "Inca V2")
+    ];
+
+    internal static IReadOnlyList<Profile> NewLamzuAuroraProfiles { get; } = Array.AsReadOnly(LamzuAuroraProfiles);
+
+    private static Profile AuroraCable(ushort pid, string model) =>
+        new(0x37B0, pid, "LAMZU " + model, LamzuAuroraWired, Wired: true, ReportLength: 65);
 
     private static Profile GWolves(ushort pid, string model, bool next = false) =>
         new(0x33E4, pid, "G-Wolves " + model, GWolvesWired, Wired: true, Variant: next ? (byte)1 : (byte)0, ReportLength: 65);
@@ -87,4 +103,8 @@ internal static partial class AdditionalPeripheralPower
                 Value(report[8], report[7] == 1) : null;
         return report is [0, 0xA1, 2, 0x8F, _, <= 1, <= 100, ..] ? Value(report[6], report[5] == 1) : null;
     }
+
+    private static Reading DecodeLamzuAurora(byte[] report) =>
+        report is [0, 0xA1 or 0xA2, 0, 2, 2, 0, 0x83, <= 1, > 0 and <= 100, ..] ?
+            Value(report[8], report[7] == 1) : null;
 }

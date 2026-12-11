@@ -1,5 +1,12 @@
 # 测试
 
+## LAMZU、Logitech、Sony 各十五款设备（2026-12-11）
+
+- `dotnet build MouseDock.sln -c Release -v quiet` 和界面测试项目编译通过，0 警告、0 错误。协议测试项目编译通过，保留 12 条既有警告。
+- 隐藏桌面通过 47,105 条离线协议和集成断言，厂商协议专项 804 条，诊断隐私检查 43 条。电量界面 29/29、DPI 10/10、音频 1/1。
+- 校验 LAMZU 官方表的 15 个有线编号均未与接收器编号重叠。覆盖错误 HID 集合、零值和坏帧、Logitech 配对编号与身份复核、档位估算、离线槽位、诊断脱敏，以及 Sony 两代握手和超时。
+- Windows PnP 未发现这批目标鼠标、候选 Logitech 接收器或 Sony 耳机。实际电量读数、充电切换和设备固件差异仍待实机验证。[型号和协议证据](docs/SUPPORTED-DEVICES.md#lamzulogitechsony-各十五款设备)
+
 ## G-Wolves、AULA、Sony 等六十款设备（2026-12-11）
 
 - `dotnet build MouseDock.sln -c Release -v quiet` 通过，0 警告、0 错误。两个测试项目编译通过，协议测试保留 12 条既有警告。

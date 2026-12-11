@@ -28,7 +28,11 @@ internal static class SonyMdrBattery
         new("WH-H910N", false), new("WI-C100", false),
         new("WF-1000XM3", true), new("WF-1000XM4", true), new("WF-1000XM5", true), new("WF-1000XM6", true),
         new("WF-C500", true), new("WF-C510", true), new("WF-C700N", true), new("WF-C710N", true),
-        new("LinkBuds S", true), new("LinkBuds Fit", true)
+        new("LinkBuds S", true), new("LinkBuds Fit", true),
+        new("WH-1000XM2", false), new("WH-CH700N", false), new("WH-H800", false), new("WH-H810", false),
+        new("WH-H900N", false), new("WH-XB700", false), new("WH-XB900N", false), new("WI-1000X", false),
+        new("WI-1000XM2", false), new("WI-C600N", false), new("WI-SP600N", false),
+        new("WF-1000X", true), new("WF-SP700N", true), new("WF-SP800N", true), new("LinkBuds", true)
     });
 
     internal static Model Find(string name)
@@ -38,6 +42,7 @@ internal static class SonyMdrBattery
         if (string.Equals(name, "WH-ULT900N", StringComparison.OrdinalIgnoreCase)) name = "ULT WEAR";
         if (string.Equals(name, "WF-LS900N", StringComparison.OrdinalIgnoreCase)) name = "LinkBuds S";
         if (string.Equals(name, "WF-LS910N", StringComparison.OrdinalIgnoreCase)) name = "LinkBuds Fit";
+        if (string.Equals(name, "WF-L900", StringComparison.OrdinalIgnoreCase)) name = "LinkBuds";
         foreach (var model in Models)
             if (string.Equals(name, model.Name, StringComparison.OrdinalIgnoreCase)) return model;
         return null;
@@ -49,11 +54,12 @@ internal static class SonyMdrBattery
 
     internal static async Task<Reading> ReadAsync(BluetoothDevice device, Model model, CancellationToken scanDeadline)
     {
-        for (int i = 0; i < Services.Length && !scanDeadline.IsCancellationRequested; i++)
+        foreach (Guid serviceId in Services)
         {
+            if (scanDeadline.IsCancellationRequested) break;
             try
             {
-                var id = RfcommServiceId.FromUuid(Services[i]);
+                var id = RfcommServiceId.FromUuid(serviceId);
                 using var setup = CancellationTokenSource.CreateLinkedTokenSource(scanDeadline);
                 setup.CancelAfter(900);
                 var result = await device.GetRfcommServicesForIdAsync(id, BluetoothCacheMode.Uncached)
@@ -79,7 +85,7 @@ internal static class SonyMdrBattery
                     input.ReadBytes(bytes);
                     return bytes;
                 }
-                var reading = await ReadSessionAsync(model, i == 0, Send, Receive, scanDeadline).ConfigureAwait(false);
+                var reading = await ReadSessionAsync(model, Send, Receive, scanDeadline).ConfigureAwait(false);
                 if (reading != null && device.ConnectionStatus == BluetoothConnectionStatus.Connected) return reading;
             }
             catch (Exception ex) when (ex is OperationCanceledException or IOException or UnauthorizedAccessException or
@@ -88,13 +94,13 @@ internal static class SonyMdrBattery
         return null;
     }
 
-    internal static async Task<Reading> ReadSessionAsync(Model model, bool newer,
+    internal static async Task<Reading> ReadSessionAsync(Model model,
         Func<byte[], CancellationToken, Task> send, Func<CancellationToken, Task<byte[]>> receive,
         CancellationToken scanDeadline)
     {
         var pending = new List<byte>();
         byte sequence = 0;
-        async Task<Reading> Ask(byte request, byte selector, int timeout)
+        async Task<byte[]> Ask(byte request, byte selector, int timeout, Func<byte[], bool> accepts)
         {
             using var deadline = CancellationTokenSource.CreateLinkedTokenSource(scanDeadline);
             deadline.CancelAfter(timeout);
@@ -110,8 +116,7 @@ internal static class SonyMdrBattery
                         if (frame.Type == Ack) { sequence = frame.Sequence; continue; }
                         if (frame.Type != Command) continue;
                         await send(Encode(Ack, (byte)(1 - frame.Sequence), []), deadline.Token).ConfigureAwait(false);
-                        if (request == 0 && frame.Payload is [1, ..]) return null;
-                        if (Decode(model, frame.Payload, (byte)(request + 1), selector) is { } sample) return sample;
+                        if (accepts(frame.Payload)) return frame.Payload;
                     }
                     var bytes = await receive(deadline.Token).ConfigureAwait(false);
                     if (bytes == null || bytes.Length == 0) throw new IOException("Sony MDR stream closed");
@@ -122,14 +127,19 @@ internal static class SonyMdrBattery
             catch (OperationCanceledException) when (deadline.IsCancellationRequested) { return null; }
         }
 
-        // 两个服务 UUID 上都出现过旧版应答。按服务优先尝试，再回退到另一代电量查询。
-        await Ask(0, 0, 450).ConfigureAwait(false);
-        byte[] legacySelectors = model.Earbuds ? [1, 0] : [0];
-        if (newer)
-            foreach (byte selector in model.Earbuds ? new byte[] { 1, 9, 0 } : legacySelectors)
-                if (await Ask(0x22, selector, 480).ConfigureAwait(false) is { } result) return result;
-        foreach (byte selector in legacySelectors)
-            if (await Ask(0x10, selector, 480).ConfigureAwait(false) is { } result) return result;
+        // 两代协议会复用命令号。先核对握手应答的长度，再选择这一代的电量命令。
+        var info = await Ask(0, 0, 500, p => p is [1, 0, ..] && p.Length is 4 or 8).ConfigureAwait(false);
+        if (info == null) return null;
+        bool newer = info.Length == 8;
+        byte command = newer ? (byte)0x22 : (byte)0x10;
+        byte response = (byte)(command + 1);
+        byte[] selectors = model.Earbuds ? newer ? [1, 9, 0] : [1, 0] : [0];
+        foreach (byte selector in selectors)
+        {
+            var payload = await Ask(command, selector, 480, p => Decode(model, p, response, selector) != null)
+                .ConfigureAwait(false);
+            if (payload != null) return Decode(model, payload, response, selector);
+        }
         return null;
     }
 

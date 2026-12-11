@@ -19,7 +19,11 @@ internal static class ManufacturerPowerRegression
             "twenty USB mouse models");
         Check(NewManufacturerProfiles.Where(p => p.Kind == DeviceKind.Keyboard).Select(p => p.Model).Distinct().Count() == 20,
             "twenty keyboard models");
-        foreach (var original in NewManufacturerProfiles)
+        Check(NewLamzuAuroraProfiles.Select(p => p.Model).Distinct().Count() == 15 &&
+            NewLamzuAuroraProfiles.All(p => p.Wired && p.Kind == DeviceKind.Mouse), "fifteen LAMZU direct USB models");
+        Check(new ushort[] { 0x0001, 0x0003, 0x0036, 0x0048, 0x0054 }.All(pid => Find(0x37B0, pid) == null),
+            "shared LAMZU 1K and 8K receivers cannot inherit a direct model");
+        foreach (var original in NewManufacturerProfiles.Concat(NewLamzuAuroraProfiles))
         {
             var lengths = original.Family == AjazzWireless ? new[] { 33, 65 } : new[] { original.Output };
             foreach (int length in lengths)
@@ -27,7 +31,7 @@ internal static class ManufacturerPowerRegression
                 var profile = original.BindReportLength(length, length);
                 var (page, usage) = profile.Family switch
                 {
-                    GWolvesWired => ((ushort)0xFFFF, (ushort)0),
+                    GWolvesWired or LamzuAuroraWired => ((ushort)0xFFFF, (ushort)0),
                     "AulaHfdKeyboardPower" => ((ushort)0xFF68, (ushort)0x61),
                     LofreeFlowLite => ((ushort)0xFF02, (ushort)2),
                     _ => ((ushort)0xFF60, (ushort)0x61)
@@ -54,7 +58,8 @@ internal static class ManufacturerPowerRegression
                 var sample = ReadWire(profile, new(link, profile.Input, profile.Output, feature), trace);
                 Check(sample.Level == 76 && sample.Model == profile.Model && link.Sends == profile.Exchanges,
                     profile.Model + " reads valid battery");
-                Check(sample.ChargingKnown == (profile.Family is LofreeFlowLite or GWolvesWired), profile.Model + " correct charging capability");
+                Check(sample.ChargingKnown == (profile.Family is LofreeFlowLite or GWolvesWired or LamzuAuroraWired),
+                    profile.Model + " correct charging capability");
                 var collection = new BatteryReplay.Collection("receiver", 1, profile.Vid, profile.Pid, product, page, usage,
                     input, input, feature, false, false, InterfaceLabel: label,
                     ReportIds: profile.FeatureOnly ? "IN[] OUT[] FEATURE[00]" : $"IN[{profile.InputReport:X2}] OUT[{profile.Report:X2}] FEATURE[]");
@@ -70,6 +75,13 @@ internal static class ManufacturerPowerRegression
             Packet(65, 0, 0xA0, 0, 2, 2, 0, 0x83, 1, 76), Packet(65, 0, 0xA1, 0, 2, 2, 0, 0x83, 1, 101) })
             Check(ReadWire(gw, new(new TestLink(_ => invalid), 65, 65, 65), null).Level < 0, "G-Wolves malformed or sleeping frame");
         Check(Find(0x33E4, 0x3854) == null, "G-Wolves shared receiver is outside the new wired routes");
+        var aurora = Find(0x37B0, 0x0011);
+        Check(!aurora.Matches("MI_03/COL_01", 0xFFFF, 0, 0, 0, 65) &&
+            !aurora.Matches("MI_02/COL_01", 0xFFFF, 0, 0, 0, 64), "LAMZU rejects unrelated interfaces and sizes");
+        foreach (byte[] invalid in new[] { Packet(65, 0, 0xA1, 0, 2, 2, 0, 0x83, 1, 0),
+            Packet(65, 0, 0xA1, 0, 0, 2, 0, 0x83, 0, 70), Packet(65, 0, 0xA1, 0, 2, 2, 0, 0x83, 2, 70) })
+            Check(ReadWire(aurora, new(new TestLink(_ => invalid), 65, 65, 65), null).Level < 0,
+                "LAMZU rejects empty, wrong target and malformed charging reply");
         var aula = Find(0x38A6, 0x2737);
         Check(ReadWire(aula, new(new TestLink(q =>
         {
@@ -118,6 +130,8 @@ internal static class ManufacturerPowerRegression
         {
             case GWolvesWired:
                 return profile.Variant == 1 ? Packet(65, 0, 0xA2, 0, 2, 2, 0, 0x83, 1, 76) : Packet(65, 0, 0xA1, 2, 0x8F, 0, 1, 76);
+            case LamzuAuroraWired:
+                return Packet(65, 0, 0xA1, 0, 2, 2, 0, 0x83, 1, 76);
             case "AulaHfdKeyboardPower":
             case AjazzWireless when q[1] == 0xAA:
                 var info = Packet(profile.Input, 0x55, 0x10, q[3]);

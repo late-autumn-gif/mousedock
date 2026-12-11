@@ -71,7 +71,8 @@ internal static partial class VendorProtocol
                     var longLink = links.SingleOrDefault(l => l.InputId == 0x11);
                     Require(shortLink != null && longLink != null && links.Count == 2,
                         "HID++ requires unique short and long channels");
-                    return KeyboardExpansionLogitech.Read(shortLink.Wire(), longLink.Wire());
+                    return KeyboardExpansionLogitech.Read(shortLink.Wire(), longLink.Wire(),
+                        KeyboardExpansionLogitech.SupportsPairingRegisters(pid));
                 }
                 return KeyboardExpansionProfiles.Read(profile, links[0].Wire());
             }

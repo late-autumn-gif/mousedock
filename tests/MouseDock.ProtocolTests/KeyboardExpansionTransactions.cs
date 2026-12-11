@@ -31,13 +31,21 @@ internal static class KeyboardExpansionTransactions
             new(link,input,output,feature,id,id,featureId,revision);
 
         ReferenceBatteryProtocol.Reading Logitech(bool identityChanges, bool twoKeyboards,
-            string name = "MX Mechanical Mini", bool loseFragment = false, BatteryReplay.Trace? trace = null)
+            string name = "MX Mechanical Mini", bool loseFragment = false, BatteryReplay.Trace? trace = null,
+            ushort? pairing = null, bool pairingChanges = false)
         {
-            int samples = 0, identities = 0;
+            int samples = 0, identities = 0, pairingReads = 0;
             byte[] modelBytes = Encoding.UTF8.GetBytes(name);
             var longInput = new Input(_ => throw new InvalidDataException("Unexpected long-channel write"));
             var shortInput = new Input(packet =>
             {
+                if (pairing is ushort wpid && packet.AsSpan().SequenceEqual(new byte[] { 0x10, 0xFF, 0x83, 0xB5, 0x21, 0, 0 }))
+                {
+                    if (++pairingReads == 2 && pairingChanges) wpid ^= 1;
+                    longInput.Enqueue(Frame(20, (0, 0x11), (1, 0xFF), (2, 0x83), (3, 0xB5), (4, 0x21),
+                        (7, (byte)(wpid >> 8)), (8, (byte)wpid), (11, 1)));
+                    return [];
+                }
                 if (packet.Length != 7 || packet[0] != 0x10 || (packet[3] & 0x0f) == 0)
                     throw new InvalidDataException("Invalid HID++ request");
                 int slot = packet[1];
@@ -68,7 +76,7 @@ internal static class KeyboardExpansionTransactions
                 return [];
             });
             return KeyboardExpansionLogitech.Read(new(shortInput, 7, 7, 0, 0x10, 0x10, 0, trace: trace),
-                new(longInput, 20, 20, 0, 0x11, 0x11, 0, trace: trace));
+                new(longInput, 20, 20, 0, 0x11, 0x11, 0, trace: trace), pairing.HasValue);
         }
 
         var logiTrace = new BatteryReplay.Trace();
@@ -89,6 +97,73 @@ internal static class KeyboardExpansionTransactions
             Reject(() => Logitech(false, false, loseFragment: true)), "HID++ rejects generic, malformed and missing names");
         Check(Reject(() => Logitech(true, false)), "HID++ rejects a replaced paired keyboard");
         Check(Reject(() => Logitech(false, true)), "HID++ refuses to merge two keyboard slots");
+
+        foreach (var (wpid, model) in new (ushort, string)[] { (0x4003, "K270"), (0x400D, "K230"), (0x400E, "K400"),
+            (0x4024, "K400"), (0x4023, "MK270"), (0x4032, "K830"), (0x404D, "K400 Plus"), (0x405B, "K780"),
+            (0x4061, "K375s"), (0x4066, "Craft") })
+            Check(Logitech(false, false, "Wireless Keyboard", pairing: wpid) is { Level: 62 } paired &&
+                paired.Model == "Logitech " + model, "HID++ 2.0 receiver pairing identifies " + model);
+        Check(Reject(() => Logitech(false, false, "Wireless Keyboard", pairing: 0x4321)) &&
+            Reject(() => Logitech(false, false, "Wireless Keyboard", pairing: 0x4003, pairingChanges: true)),
+            "HID++ rejects unknown or changed receiver identity with generic name");
+        foreach (ushort receiver in new ushort[] { 0xC52B, 0xC532, 0xC52E, 0xC52F, 0xC534 })
+            Check(VendorProtocol.ExtraKeyboardFamily(0x046D, receiver, "USB Receiver") == "Logi" &&
+                KeyboardExpansionLogitech.SupportsPairingRegisters(receiver), "pairing register receiver route");
+        Check(!KeyboardExpansionLogitech.SupportsPairingRegisters(0xC548) &&
+            !KeyboardExpansionLogitech.SupportsPairingRegisters(0xC547), "Bolt and Lightspeed retain their existing HID++ route");
+
+        ReferenceBatteryProtocol.Reading LegacyLogitech(ushort wpid, bool replace = false, byte levelBand = 5,
+            byte kind = 1, BatteryReplay.Trace? trace = null, byte pingError = 1)
+        {
+            int identityReads = 0;
+            var longInput = new Input(_ => throw new InvalidDataException("Unexpected long-channel write"));
+            var shortInput = new Input(packet =>
+            {
+                if (packet[2] == 0x83 && packet[1] == 0xFF && packet[3] == 0xB5)
+                {
+                    if (packet[4] == 0x20)
+                    {
+                        longInput.Enqueue(Frame(20, (0, 0x11), (1, 0xFF), (2, 0x83), (3, 0xB5), (4, 0x21),
+                            (7, 0x20), (8, 0x11), (11, 1)));
+                        longInput.Enqueue(Frame(20, (0, 0x11), (1, 0xFF), (2, 0x83), (3, 0xB5), (4, 0x20),
+                            (7, (byte)(wpid >> 8)), (8, (byte)wpid), (11, kind)));
+                    }
+                    else if (packet[4] == 0x30)
+                    {
+                        byte id = (byte)(replace ? ++identityReads : 1);
+                        longInput.Enqueue(Frame(20, (0, 0x11), (1, 0xFF), (2, 0x83), (3, 0xB5), (4, 0x30),
+                            (5, id), (6, 0x34), (7, 0x56), (8, 0x78)));
+                    }
+                    return [];
+                }
+                if (packet.AsSpan().SequenceEqual(new byte[] { 0x10, 1, 0x81, 0x07, 0, 0, 0 }))
+                    return [Frame(7, (0, 0x10), (1, 1), (2, 0x81), (3, 0x07), (4, levelBand), (5, 0x21))];
+                if (packet[2] == 0 && (packet[3] & 0xF0) == 0x10)
+                    return packet[1] == 1 ? [Frame(7, (0, 0x10), (1, 1), (2, 0x8F), (4, packet[3]), (5, pingError))] : [];
+                throw new InvalidDataException("Unexpected HID++ 1.0 command");
+            });
+            return KeyboardExpansionLogitech.Read(new(shortInput, 7, 7, 0, 0x10, 0x10, 0, trace: trace),
+                new(longInput, 20, 20, 0, 0x11, 0x11, 0, trace: trace), true);
+        }
+
+        foreach (var (wpid, model) in new (ushort, string)[] { (0x2007, "K340"), (0x2008, "MK700"), (0x200A, "K350"),
+            (0x200F, "MK320"), (0x2010, "K800"), (0x2011, "K520") })
+            Check(LegacyLogitech(wpid) is { Level: 50, IsBatteryEstimated: true, Charging: true } legacy &&
+                legacy.Model == "Logitech " + model, "HID++ 1.0 coarse battery for " + model);
+        Check(Reject(() => LegacyLogitech(0x2011, replace: true)) &&
+            Reject(() => LegacyLogitech(0x2011, levelBand: 0)) &&
+            Reject(() => LegacyLogitech(0x2011, kind: 2)) && Reject(() => LegacyLogitech(0x2222)),
+            "HID++ 1.0 rejects changed, unknown, non-keyboard or sleeping paired slots");
+        var offlineTrace = new BatteryReplay.Trace();
+        Check(Reject(() => LegacyLogitech(0x2011, trace: offlineTrace, pingError: 9)) &&
+            !offlineTrace.Snapshot().Any(s => s.Hex?.StartsWith("10FF83B5", StringComparison.Ordinal) == true),
+            "HID++ 1.0 does not query a paired slot that reports offline");
+        var legacyTrace = new BatteryReplay.Trace();
+        LegacyLogitech(0x2011, trace: legacyTrace);
+        var identityReplies = legacyTrace.Snapshot().Where(s => s.Stage == "keyboard-input" &&
+            s.Hex?.StartsWith("11FF83B5", StringComparison.Ordinal) == true).ToArray();
+        Check(identityReplies.Length == 4 && identityReplies.All(s => s.Hex![8..].All(c => c == '0')),
+            "HID++ 1.0 report redacts receiver's paired identity bytes");
 
         int statusCount = 0,batteryCount = 0;
         var atk = new Input(packet =>
