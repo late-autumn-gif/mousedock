@@ -61,7 +61,7 @@ internal static class PeripheralExtensionsRegression
                 link.Sends == p.Exchanges && read.IsBatteryEstimated == (p.Family is RazerBoard or NuPhyIo),
                 p.Model + " accepted transaction");
             bool? charging = p.Family == RazerBoard || p.Family == NuPhyIo ||
-                p.Pid is 0x1B82 or 0x1E6B or 0x0746 or 0x0747 ? true :
+                p.Pid is 0x1B82 or 0x1E6B or 0x0746 or 0x0747 or 0x4E9D or 0x4EC0 ? true :
                 p.Pid == 0x600D ? false : null;
             Check(read.ChargingKnown == charging.HasValue && read.Charging == (charging == true),
                 p.Model + " charging semantics");
@@ -84,6 +84,18 @@ internal static class PeripheralExtensionsRegression
         }
 
         var orbital = Find(0x1915, 0x0746);
+        var alienware = Find(0x0461, 0x4EC0);
+        var onBattery = Packet(64, 0xC0, 0x0A, 0x04, 0, 1, 0x46, 0, 0, 0xF1, 2, 0x42);
+        var chargingFrame = Packet(64, 0xC0, 0x0A, 0x04, 0, 1, 0x46, 1, 0, 0xE2, 2, 0x43);
+        var notReady = Packet(64, 0xC0, 0x0A, 0x03, 0, 1, 0xFA, 3);
+        Check(ReadWire(alienware, new(new Link { Reply = _ => onBattery }, 64, 65), null) is
+            { Level: 66, ChargingKnown: true, Charging: false } &&
+            ReadWire(alienware, new(new Link { Reply = _ => chargingFrame }, 64, 65), null) is
+            { Level: 67, ChargingKnown: true, Charging: true }, "AW610M published hardware reports");
+        Check(ReadWire(alienware, new(new Link { Reply = _ => notReady }, 64, 65), null).Level < 0,
+            "AW610M not-ready does not publish a level");
+        Check(!alienware.Matches("MI_02/COL_01", 0xFF00, 1, 65, 65, 65),
+            "AW610M never opens an unrelated Feature collection");
         byte[] captured = Packet(64, 0x41, 0, 0x8E, 1, 0, 0, 0x3F, 0, 0, 3, 6, 0, 0, 0, 0xFF, 8, 7);
         captured[^1] = 0x7B;
         var orbitalLink = new Link { Reply = _ => captured };
@@ -149,7 +161,7 @@ internal static class PeripheralExtensionsRegression
         0x38A6 => (0xFF68, 0x61),
         0x19F5 => (1, 0),
         0x3837 => (0xFF90, 1),
-        0x0B05 or 0x1532 => (0xFF00, 1),
+        0x0461 or 0x0B05 or 0x1532 => (0xFF00, 1),
         _ => (0xFF02, 2)
     };
 
@@ -166,6 +178,9 @@ internal static class PeripheralExtensionsRegression
         }
         switch (p.Vid)
         {
+            case 0x0461:
+                new byte[] { 0xC0, 0x0A, 0x04, 0, 1, 0x46, 1, 0, 0xED, 2, 64 }.CopyTo(raw, 0);
+                break;
             case 0x1915:
                 raw[0] = q[1]; raw[2] = p.Pid is 0x0746 or 0x0747 ? (byte)0x8E : (byte)0x8C;
                 raw[3] = 1; raw[5] = 1; raw[6] = 64;

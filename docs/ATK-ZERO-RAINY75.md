@@ -66,6 +66,10 @@
 
 MouseDock 1.2.7 的用户报告确认同一物理接收器产品字符串为 `NK mouse 8K NANO dongle`，`MI_02/COL_02` 为 `FF05:0001`，输入和输出各 64 字节，双向均为报告 08，Feature 为 0 字节。原报告没有协议请求或响应。型号和协议字段依据 [ATK Control 型号表](https://github.com/NasirA1991/atk-control/blob/main/atk_control/devices.py)及[协议记录](https://github.com/NasirA1991/atk-control/blob/main/docs/PROTOCOL.md)。
 
-MouseDock 只在符合上述条件的唯一集合上查询。电量前后向鼠标发 `0x4A` 并核对同一 CID/MID，只接受 2/1、2/14 或 2/27。两次 `0x07` 电量均须有效，`0x0F` 充电仅接受 0/1。适配范围为该 2.4G 接收器的只读电量和充电。DPI、有线及蓝牙待取证。
+MouseDock 只在符合上述条件的唯一集合上查询。电量前后向鼠标发 `0x4A` 并核对同一 CID/MID，只接受 2/1、2/14 或 2/27。两次 `0x07` 电量均须有效，`0x0F` 充电仅接受 0/1。本节记录该 2.4G 接收器的只读电量和充电。
 
 2026-12-11 更新：ATK 说明设备百分比是估算值，充电或拔线时可能变化。MouseDock 用 `≈` 标记该型号的电量。充电期间同轮两次百分比不同，只显示独立确认的充电状态。若 `0x07` 回包声明了电压字段，诊断一并保留这两个字节。协议没有已确认的充电速率字段。12 月 11 日上传的 ZIP 仅包含键盘，鼠标充电的实际读数和状态转换仍待实机确认。[ATK 官方充电说明](https://www.atk.store/pages/mouse-troubleshooting#battery-and-charging) · [ATK Control 数据字段](https://github.com/NasirA1991/atk-control/blob/main/docs/PROTOCOL.md#0xff05--64-byte-protocol)
+
+## ATK A9 Pro Max 2.0 NK 与 VXE R1 NK 的 USB 直连
+
+ATK A9 Pro Max 2.0 NK 使用 `373B:1264` 与 CID/MID `2/14`，VXE R1 NK 使用 `373B:124C` 与 CID/MID `2/8`。每台设备只访问本 USB 实例下唯一的 `FF05:0001` 集合，要求 64 字节输入输出、报告号 08、无 Feature 报告。查询目标为本体，两次电量查询前后均确认型号。充电中两次估算电量不同时只显示充电状态。VXE 的共享接收器 `373B:1216` 不用于识别这款型号。[ATK Control 协议](https://github.com/NasirA1991/atk-control/blob/main/docs/PROTOCOL.md#0xff05--64-byte-protocol) · [OpenMouse 型号表](https://github.com/OpenMouse-Project/mouse-protocol/blob/7b3b6579d557b912c2c70e6e2217491784c7b1c5/src/drivers/atk/device-catalog.generated.ts)

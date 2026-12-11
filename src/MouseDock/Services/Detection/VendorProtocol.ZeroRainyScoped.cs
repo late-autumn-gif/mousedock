@@ -8,7 +8,9 @@ internal static partial class VendorProtocol
         bool readDpi = false, MouseDpiChange dpiChange = null)
     {
         if(InstanceScope.Current==null || !InstanceScope.Allows(path))return ReferenceBatteryProtocol.Reading.Failed("缺少精确设备实例");
-        bool a9 = ZeroRainyProtocol.IsAtkA9Receiver(vid, pid);
+        var bitMouse = ZeroRainyProtocol.FindBitMouse(vid, pid);
+        if (bitMouse?.Wired == true && !InstanceScope.MatchesUsbInstance(InstanceScope.Current, path, vid, pid))
+            return ReferenceBatteryProtocol.Reading.Failed("BitMouse 缺少对应的 USB 实例");
         readDpi = readDpi && IsAtkZeroBitMouse(vid, pid);
         return ReferenceQueryGate.Run(path,()=>
         {
@@ -23,8 +25,8 @@ internal static partial class VendorProtocol
                 bool dpiReports = false;
                 try
                 {
-                    byte expected=a9 || IsAtkZeroBitMouse(vid,pid)?(byte)8:(byte)4;
-                    bool Check(int type,ushort values,ushort buttons)=> (!a9 && values+buttons==0) ||
+                    byte expected=bitMouse != null || IsAtkZeroBitMouse(vid,pid)?(byte)8:(byte)4;
+                    bool Check(int type,ushort values,ushort buttons)=> (bitMouse == null && values+buttons==0) ||
                         (TryGetReportId(prep,type,values,buttons,out byte id)&&id==expected);
                     if(!Check(0,c.NumberInputValueCaps,c.NumberInputButtonCaps)||!Check(1,c.NumberOutputValueCaps,c.NumberOutputButtonCaps))
                         throw new IOException("报告编号与协议不符或不唯一");
@@ -33,11 +35,11 @@ internal static partial class VendorProtocol
                 }
                 finally{HidD_FreePreparsedData(prep);}
                 ev=CreateEvent(IntPtr.Zero,true,false,IntPtr.Zero);if(ev==IntPtr.Zero)throw new IOException("事件创建失败");
-                var scan = a9 ? BatteryReplay.Current : null;
+                var scan = bitMouse != null ? BatteryReplay.Current : null;
                 var evidence = scan == null ? null : new BatteryReplay.Trace();
                 var reading = ZeroRainyProtocol.Read(new ZeroRainyLink(h,ev),vid,pid,product,
                     readDpi && dpiReports,dpiChange,evidence);
-                scan?.AddQuery(InstanceScope.Current, path, ZeroRainyProtocol.AtkA9Reader,
+                scan?.AddQuery(InstanceScope.Current, path, bitMouse.Reader,
                     reading.Status.ToString(), reading.Model, reading.IsBatteryEstimated ? -1 : reading.Level, evidence);
                 return reading;
             }

@@ -5,6 +5,20 @@ internal static class ZeroRainyProtocol
     internal const string AtkA9Model = "ATK A9 Pro Max 2.0 NK";
     internal const string AtkA9Reader = "AtkA9ProMax2Nk";
     internal const byte AtkA9IdentityCommand = 0x4A;
+    internal const string VxeR1NkModel = "VXE R1 NK";
+
+    internal sealed record BitMouseProfile(string Model, string Reader, bool Wired, byte? Mid);
+    private static readonly BitMouseProfile A9Receiver = new(AtkA9Model, AtkA9Reader, false, null);
+    private static readonly BitMouseProfile A9Wired = new(AtkA9Model, AtkA9Reader, true, 14);
+    private static readonly BitMouseProfile R1Wired = new(VxeR1NkModel, "VxeR1Nk", true, 8);
+
+    internal static BitMouseProfile FindBitMouse(ushort vid, ushort pid) => vid != 0x373B ? null : pid switch
+    {
+        0x11DC => A9Receiver,
+        0x1264 => A9Wired,
+        0x124C => R1Wired,
+        _ => null
+    };
 
     internal static bool IsAtkA9Receiver(ushort vid, ushort pid) => vid == 0x373B && pid == 0x11DC;
 
@@ -12,13 +26,17 @@ internal static class ZeroRainyProtocol
         IsAtkA9Receiver(vid, pid) &&
         string.Equals(product?.Trim(), "NK mouse 8K NANO dongle", StringComparison.OrdinalIgnoreCase);
 
-    internal static bool IsAtkA9Channel(string path, ushort vid, ushort pid, string product,
-        ushort page, ushort usage, int input, int output, int feature)
+    internal static bool IsBitMouseCandidate(ushort vid, ushort pid, string product) =>
+        FindBitMouse(vid, pid) is { } profile && (profile.Wired || IsAtkA9Candidate(vid, pid, product));
+
+    private static bool IsBitMouseChannel(BitMouseProfile profile, string path, ushort vid, ushort pid,
+        string product, ushort page, ushort usage, int input, int output, int feature)
     {
-        if (!IsAtkA9Candidate(vid, pid, product) || page != 0xFF05 || usage != 1 ||
+        if (string.IsNullOrEmpty(path) || !path.StartsWith(@"\\?\hid#", StringComparison.OrdinalIgnoreCase) ||
+            (!profile.Wired && !IsAtkA9Candidate(vid, pid, product)) || page != 0xFF05 || usage != 1 ||
             input != 64 || output != 64 || feature != 0) return false;
         HidInventory.ParsePath(path, out ushort pathVid, out ushort pathPid, out string label);
-        return pathVid == vid && pathPid == pid && label == "MI_02/COL_02";
+        return pathVid == vid && pathPid == pid && (profile.Wired || label == "MI_02/COL_02");
     }
 
     internal static bool RainyName(string product)
@@ -29,24 +47,24 @@ internal static class ZeroRainyProtocol
     // 接收器模式的通用产品串不做型号映射：WOB 官方驱动（wobwxe.com 的 JS）没有任何电量
     // 或型号查询命令，见 scholzri/rainy75-zmk 的 docs/wob-driver-analysis.md。
     // 拿通用串去表 Rainy 75 只是猜，不做。
-    internal static bool Candidate(ushort vid,ushort pid,string product) => VendorProtocol.IsAtkZeroBitMouse(vid,pid) || IsAtkA9Candidate(vid,pid,product) ||
+    internal static bool Candidate(ushort vid,ushort pid,string product) => VendorProtocol.IsAtkZeroBitMouse(vid,pid) || IsBitMouseCandidate(vid,pid,product) ||
         (VendorProtocol.IsRainy75Candidate(vid,pid) && (RainyName(product) ||
         (product?.Trim().ToUpperInvariant() is "WIRELESS GAMING KEYBOARD" or "USB KEYBOARD" or "GAMING KEYBOARD")));
     internal static bool Channel(string path,ushort vid,ushort pid,string product,ushort page,ushort usage,int input,int output,int feature) =>
-        IsAtkA9Receiver(vid, pid) ? IsAtkA9Channel(path, vid, pid, product, page, usage, input, output, feature) :
+        FindBitMouse(vid, pid) is { } profile ? IsBitMouseChannel(profile, path, vid, pid, product, page, usage, input, output, feature) :
         Candidate(vid,pid,product) && feature==0 && (VendorProtocol.IsAtkZeroBitMouse(vid,pid)?
             VendorProtocol.IsAtkZeroBatteryCollection(page,usage,(ushort)input,(ushort)output):
             page==0xFF1C && usage==0x92 && input==64 && output==64);
     internal static ReferenceBatteryProtocol.Reading Read(ReferenceBatteryProtocol.ILink link,ushort vid,ushort pid,string product,
         bool readDpi = false, MouseDpiChange dpiChange = null, BatteryReplay.Trace evidence = null)
     {
-        bool a9 = IsAtkA9Receiver(vid, pid);
-        if (a9 && !IsAtkA9Candidate(vid, pid, product))
-            return ReferenceBatteryProtocol.Reading.Failed("A9 接收器产品字符串不符");
+        if (!Candidate(vid, pid, product))
+            return ReferenceBatteryProtocol.Reading.Failed("设备不在 ZERO/Rainy 或 BitMouse 只读范围内");
+        var bitMouse = FindBitMouse(vid, pid);
         bool atkZero = VendorProtocol.IsAtkZeroBitMouse(vid, pid);
-        bool atk = atkZero || a9, receiver = pid != 0x1154;
+        bool atk = atkZero || bitMouse != null, receiver = pid != 0x1154 && bitMouse?.Wired != true;
         string model=atkZero?"ATK ZERO":RainyName(product)?"WOBKEY Rainy 75":null;
-        bool identified=atk && !receiver;
+        bool identified=atkZero && !receiver;
         string trace="";long deadline=link.Now+4500;
         byte[] Query(byte[] tx,byte command, Func<byte[], bool> matches = null)
         {
@@ -63,11 +81,11 @@ internal static class ZeroRainyProtocol
                 var raw=link.Read((int)Math.Max(1,Math.Min(100,until-link.Now)));
                 if(raw is not {Length:>0})continue;
                 sawAny=true;
-                trace = a9 ? $" RX={raw.Length} 字节，命令=0x{command:X2}" :
+                trace = bitMouse != null ? $" RX={raw.Length} 字节，命令=0x{command:X2}" :
                     " RX=" + Convert.ToHexString(raw.AsSpan(0, Math.Min(64, raw.Length)));
                 if(raw.AsSpan().SequenceEqual(tx))continue;
                 if(atk && (raw.Length!=64 || raw[2]!=0))continue;
-                if (a9 && (raw[1] != 0x72 || raw[6] > 57 ||
+                if (bitMouse != null && (raw[1] != 0x72 || raw[6] > 57 ||
                     raw[6] < (command == AtkA9IdentityCommand ? 6 : 1))) continue;
                 // Rainy bytes1/2 are a checksum, not ATK's request nonce.
                 // Native transport correlates command3; do not require checksum echo.
@@ -91,19 +109,20 @@ internal static class ZeroRainyProtocol
             return null;
         }
         ReferenceBatteryProtocol.Reading Fail(string why)=>ReferenceBatteryProtocol.Reading.Failed(why+trace) with {Model=atk&&!identified?null:model};
-        byte? ReadA9Identity()
+        byte? ReadBitMouseIdentity()
         {
-            var raw = Query(VendorProtocol.BuildAtkZeroRequest(AtkA9IdentityCommand, true),
+            var raw = Query(VendorProtocol.BuildAtkZeroRequest(AtkA9IdentityCommand, receiver),
                 AtkA9IdentityCommand);
-            return raw != null && raw[8] == 2 && raw[9] is 1 or 14 or 27 &&
-                raw[10] == 0 && raw[11] == 0 && raw[12] == 0 ? raw[9] : null;
+            if (raw == null || raw[8] != 2 || raw[10] != 0 || raw[11] != 0 || raw[12] != 0) return null;
+            byte mid = raw[9];
+            return (bitMouse.Mid is byte wiredMid ? mid == wiredMid : mid is 1 or 14 or 27) ? mid : null;
         }
 
-        byte? a9Identity = null;
-        if (a9)
+        byte? bitMouseIdentity = null;
+        if (bitMouse != null)
         {
-            a9Identity = ReadA9Identity();
-            if (!a9Identity.HasValue) return Fail("A9 接收器未返回受支持的鼠标身份");
+            bitMouseIdentity = ReadBitMouseIdentity();
+            if (!bitMouseIdentity.HasValue) return Fail("BitMouse 未返回受支持的鼠标身份");
         }
         if(atkZero && receiver)
         {
@@ -126,20 +145,20 @@ internal static class ZeroRainyProtocol
         }
         // 型号可以由接收器产品串推定，但充电语义只有产品串明确是 Rainy 时才算已知。
         else {known=model!=null;if(!known)charging=false;}
-        if (a9)
+        if (bitMouse != null)
         {
-            if (ReadA9Identity() != a9Identity) return Fail("A9 电量查询前后鼠标身份不一致");
+            if (ReadBitMouseIdentity() != bitMouseIdentity) return Fail("BitMouse 电量查询前后鼠标身份不一致");
             identified = true;
-            model = AtkA9Model;
+            model = bitMouse.Model;
             // 厂商充电百分比会波动。两份样本不一致时保留独立确认的充电状态。
             if (charging && firstLevel != level)
                 return new(-1, true, true, ReferenceBatteryProtocol.State.Charging,
-                    "A9 充电中，本轮两次估算电量不一致", model);
+                    "充电中，本轮两次估算电量不一致", model);
         }
         var reading = new ReferenceBatteryProtocol.Reading(level,charging,known,charging?ReferenceBatteryProtocol.State.Charging:ReferenceBatteryProtocol.State.Online,
-            (a9 ? "A9 BitMouse 设备上报估算电量" : atkZero ? "ZERO两次电量响应" :"Evision两次有效电量响应；型号按接收器产品串推定，待实机确认")+
+            (bitMouse != null ? "BitMouse 设备上报估算电量" : atkZero ? "ZERO两次电量响应" :"Evision两次有效电量响应；型号按接收器产品串推定，待实机确认")+
             (known?"；充电字段已知":"；充电状态未知")+"；不推断独立RF在线位"+trace,model)
-            { IsBatteryEstimated = a9 };
+            { IsBatteryEstimated = bitMouse != null };
         if (!readDpi || !atkZero || !identified ||
             (!receiver && !string.Equals(product?.Trim(), AtkZeroDpi.Model, StringComparison.OrdinalIgnoreCase)) ||
             (dpiChange != null && dpiChange.Expected.Protocol != MouseDpiProtocol.AtkZero)) return reading;

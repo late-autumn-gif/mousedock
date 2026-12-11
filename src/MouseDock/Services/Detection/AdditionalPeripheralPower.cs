@@ -24,7 +24,7 @@ internal static partial class AdditionalPeripheralPower
     {
         internal DeviceKind Kind => Family switch
         {
-            Compx or Kc2 or Sinowealth or RkMg6 or CherryM50 or CoolerMaster or NordicMouse or VgnHubMouse or DareuMouse or HechiMouse or AeroxMouse or XiaomiGamingMouse or Endgame4k or SavageMouse or HyperXMouse or VaxeePower or GWolvesWired or LamzuAuroraWired => DeviceKind.Mouse,
+            Compx or Kc2 or Sinowealth or RkMg6 or CherryM50 or CoolerMaster or NordicMouse or VgnHubMouse or DareuMouse or HechiMouse or AeroxMouse or XiaomiGamingMouse or Endgame4k or SavageMouse or HyperXMouse or VaxeePower or GWolvesWired or LamzuAuroraWired or AlienwareAw610m => DeviceKind.Mouse,
             Aula55 or Xiberia55 or RazerMediaTek or HecateWired or BragiHeadset or EposWired or G533 or RogHeadset or MchoseTurboHeadset or ArctisLegacy or ArctisNine or XiberiaActions or
                 HyperXFlight or HyperXFlightPs or HyperXFlightS or RazerWiredHeadset or JabraLink390 or StingerCore => DeviceKind.Headset,
             _ => DeviceKind.Keyboard
@@ -140,7 +140,7 @@ internal static partial class AdditionalPeripheralPower
                 RazerWiredHeadset => page == 0xFF14 && usage == 1,
                 Endgame4k => page == 0xFF01 && usage == 2,
                 SavageMouse => page == 0xFF02 && usage == 1 && feature == 0,
-                HyperXMouse => page == 0xFF00 && usage == 1 && feature == 0,
+                HyperXMouse or AlienwareAw610m => page == 0xFF00 && usage == 1 && feature == 0,
                 JabraLink390 => page == 0xFF00 && usage == 5 && feature == 0,
                 VaxeePower => page == 0xFF05 && usage == 1,
                 StingerCore => page == 0xFF00 && usage == 1,

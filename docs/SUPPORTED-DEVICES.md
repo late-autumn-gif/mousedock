@@ -11,6 +11,20 @@
 
 下表混合历史实测、静态协议与待核验条目，逐行备注才是证据范围，不能统称实测支持。VID/PID 与协议的全量清单（含还没支持的）在 [device-db](device-db/README.md)，四份文件：给人看的 md、给程序吃的 json/csv、以及能直接并库的 `devices-merged.json`。
 
+## 五款鼠标的电量与充电
+
+| 型号 | 本批连接方式 | 只读能力 |
+| --- | --- | --- |
+| ATK A9 Pro Max 2.0 NK | USB `373B:1264` | 估算电量、充电状态 |
+| VXE R1 NK | USB `373B:124C` | 估算电量、充电状态 |
+| G-Wolves VUK Mini | USB `33E4:2119` | 电量、充电状态 |
+| G-Wolves Lupine II | USB `33E4:9929` | 电量、充电状态 |
+| Alienware AW610M | USB `0461:4E9D`、2.4G `0461:4EC0` | 电量、充电状态 |
+
+- ATK 与 VXE 的新 USB 路由核对本体应答后使用独立的电量和充电查询。VXE 的共用接收器 `373B:1216` 暂无本批型号路由。[ATK Control 型号表与实机记录](https://github.com/NasirA1991/atk-control#supported-hardware) · [FF05 报文](https://github.com/NasirA1991/atk-control/blob/main/docs/PROTOCOL.md#0xff05--64-byte-protocol)
+- G-Wolves 两款按官方表的唯一 USB 直连编号识别，并使用原厂网页驱动的 CompX 报告 08、命令 04 读取电量和充电。共用编号 `33E4:3854` 不用于辨认这两款鼠标。以同协议鼠标的描述符为依据，读取通道限定为 `FF02:0002`、17 字节输入输出。两款的实机描述符仍待核对。[G-Wolves 官方型号表](https://mouse.xyz/Config/env-models.json) · [官方网页驱动](https://mouse.xyz/static/js/index-B050P_FS.js) · [同协议报文](https://github.com/ferloom/Wireless-Device-Battery-Monitor/blob/7f78da506cb7bb12904d1a8e988191854e781ede/src/drivers/gwolves.rs#L1265-L1275)
+- AW610M 限定 `MI_02 / FF00:0001` 的 65 字节无编号输入输出报告。查询须收到两份有效响应。未就绪或仅枚举的接收器没有有效读数，有线和无线端点按各自物理实例处理。66% 与 67% 两个公开样本已与 Alienware Command Center 对照。[AW610M 描述符、报文和对照记录](https://github.com/ferloom/Wireless-Device-Battery-Monitor/issues/1069)
+
 ## LAMZU、Logitech、Sony 各十五款设备
 
 ### LAMZU 鼠标

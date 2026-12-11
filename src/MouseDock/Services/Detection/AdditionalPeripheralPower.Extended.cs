@@ -10,6 +10,7 @@ internal static partial class AdditionalPeripheralPower
     private const string NordicMouse = "NordicMousePower";
     private const string VgnHubMouse = "VgnHubMousePower";
     private const string DareuMouse = "DareuTogranMousePower";
+    private const string AlienwareAw610m = "AlienwareAw610mPower";
     private const string AulaHfdBoard = "AulaHfdKeyboardPower";
     private const string RogHeadset = "RogDedicatedHeadsetPower";
     private const string MchoseTurboHeadset = "MchoseTurboHeadsetPower";
@@ -30,6 +31,8 @@ internal static partial class AdditionalPeripheralPower
         new(0x3554, 0xF523, "Teevolution Terra Pro", Compx, Interface: 2, Product: "RapidSync"),
         new(0x391D, 0x1A03, "VGN Dragonfly 3 Pro", VgnHubMouse),
         new(0x373B, 0x11B6, "ATK A9 Ultimate", Compx, Wired: true, Interface: 1),
+        new(0x0461, 0x4E9D, "Alienware AW610M", AlienwareAw610m, Wired: true, Interface: 2, ReportLength: 65),
+        new(0x0461, 0x4EC0, "Alienware AW610M", AlienwareAw610m, Interface: 2, ReportLength: 65),
         new(0x38A6, 0x2712, "AULA F87 Pro V2 C", AulaHfdBoard, Wired: true, Interface: 2,
             Product: "AULA F87ProV2C", ReportLength: 65),
         new(0x38A6, 0x273B, "AULA NOVA98", AulaHfdBoard, Wired: true, Interface: 2,
@@ -49,6 +52,7 @@ internal static partial class AdditionalPeripheralPower
     {
         NordicMouse => NordicRequest(p),
         VgnHubMouse => Packet(p.Output, 0, 0x55, 0x30),
+        AlienwareAw610m => Packet(p.Output, 0, 0xC0, 0x0A),
         AulaHfdBoard => Packet(p.Output, 0, 0xAA, 0x10, 0x38, 0, 0, 0, 1),
         RogHeadset => Packet(p.Output, 0xCC, 0x12, p.Variant == CetraStatus ? CetraStatus :
             argument == 8 ? (byte)8 : (byte)7),
@@ -84,6 +88,10 @@ internal static partial class AdditionalPeripheralPower
             case VgnHubMouse:
                 // 保守拒绝零电量占位以及 HUB 报告未连接的响应。
                 return raw[1] == 0x30 && raw[9] != 1 && raw[8] is >= 1 and <= 100 ? Value(raw[8]) : null;
+            case AlienwareAw610m:
+                // 0x03 是未就绪应答。0x04 的充电位与百分比按 AWCC 对照帧验证。
+                return raw is [0xC0, 0x0A, 0x04, 0, 1, 0x46, var charge, 0, _, _, var awLevel, ..] &&
+                    charge <= 1 && awLevel is >= 1 and <= 100 ? Value(awLevel, charge == 1) : null;
             case AulaHfdBoard:
                 return raw[0] == 0x55 && raw[1] == 0x10 && raw[2] == request[3] && raw[3] == 0 &&
                     raw[4] == 0 && U16(raw, 12) == p.Vid && U16(raw, 14) == p.Pid && raw[25] is >= 1 and <= 100 ?
@@ -119,6 +127,8 @@ internal static partial class AdditionalPeripheralPower
                 return sample;
             case VgnHubMouse:
                 return PassiveBatteryNotifications.Mask(raw, 1, 8, 9);
+            case AlienwareAw610m:
+                return PassiveBatteryNotifications.Mask(raw, 0, 1, 2, 4, 5, 6, 10);
             case AulaHfdBoard:
                 return PassiveBatteryNotifications.Mask(raw, 0, 1, 2, 3, 12, 13, 14, 15, 25);
             case RogHeadset:

@@ -123,11 +123,72 @@ internal static class ZeroRainyRegression
         HidDiscovery.QueryZeroRainy(a9Buckets, a9Channels, false, null, (_, _, _) => a9Fluctuation);
         Check(a9Bucket.ToDevice() is { Level: -1, Charging: true, IsBatteryEstimated: false, ChargeFull: false },
             "A9 charging state survives discovery when the percentage is withheld");
+        foreach (var (pid, mid, confirmedModel) in new (ushort, byte, string)[]
+        {
+            (0x1264, 14, ZeroRainyProtocol.AtkA9Model),
+            (0x124C, 8, ZeroRainyProtocol.VxeR1NkModel)
+        })
+        {
+            string wiredPath = $@"\\?\hid#vid_373b&pid_{pid:x4}&mi_03&col01#synthetic_bitmouse";
+            Check(DeviceRoutes.IsKnown(a9Vid, pid, confirmedModel) &&
+                DeviceRoutes.Find(a9Vid, pid, confirmedModel) is { Kind: DeviceKind.Mouse, Transport: "有线" },
+                "Wired BitMouse has a dedicated route");
+            Check(ZeroRainyProtocol.Channel(wiredPath, a9Vid, pid, confirmedModel, 0xFF05, 1, 64, 64, 0) &&
+                !ZeroRainyProtocol.Channel(a9Path, a9Vid, pid, confirmedModel, 0xFF05, 1, 64, 64, 0) &&
+                !ZeroRainyProtocol.Channel(wiredPath, a9Vid, pid, confirmedModel, 0xFF05, 2, 64, 64, 0) &&
+                !ZeroRainyProtocol.Channel(wiredPath, a9Vid, pid, confirmedModel, 0xFF05, 1, 65, 64, 0),
+                "Wired BitMouse requires matching HID path and documented collection");
+
+            var wired = new Link(true) { A9Model = mid, Percent = 82, Voltage = 4038 };
+            var reading = ZeroRainyProtocol.Read(wired, a9Vid, pid, confirmedModel, readDpi: true);
+            Check(reading is { Level: 82, ChargingKnown: true, Charging: true, IsBatteryEstimated: true, Dpi: null } &&
+                reading.Model == confirmedModel && wired.Commands.SequenceEqual(new byte[] { 0x4A, 7, 7, 15, 0x4A }) &&
+                wired.Targets.All(target => target == 0), "Wired BitMouse confirms the model and sends only direct reads");
+            var wrongWiredModel = new Link(true) { A9Model = (byte)(mid == 8 ? 14 : 8) };
+            Check(ZeroRainyProtocol.Read(wrongWiredModel, a9Vid, pid, confirmedModel) is { Level: -1, Model: null } &&
+                wrongWiredModel.Commands.SequenceEqual(new byte[] { 0x4A }),
+                "Wired BitMouse refuses another model before battery queries");
+            var changedModel = new Link(true) { A9Model = mid, NextModel = (byte)(mid + 1) };
+            Check(ZeroRainyProtocol.Read(changedModel, a9Vid, pid, confirmedModel) is { Level: -1, Model: null },
+                "Wired BitMouse discards readings after an identity change");
+
+            InstanceScope.BeginScan();
+            string usbParent = $@"USB\VID_373B&PID_{pid:X4}\SYNTHETIC_WIRED";
+            string wiredInstance = InstanceScope.Register(wiredPath, new[] { (usbParent, "usbccgp") });
+            var wiredBucket = new HidDiscovery.Bucket { Vid = a9Vid, Pid = pid, Product = confirmedModel,
+                InstanceId = wiredInstance, Kind = DeviceKind.Mouse };
+            var wiredBuckets = new Dictionary<string, HidDiscovery.Bucket> { [wiredInstance] = wiredBucket };
+            var wiredChannel = new HidDiscovery.VendorCollectionInfo { Path = wiredPath, Vid = a9Vid, Pid = pid,
+                Product = confirmedModel, UsagePage = 0xFF05, Usage = 1, Input = 64, Output = 64 };
+            int wiredReads = 0;
+            ReferenceBatteryProtocol.Reading QueryWired(string path, ushort deviceVid, ushort devicePid)
+            {
+                ++wiredReads;
+                Check(InstanceScope.MatchesUsbInstance(wiredInstance, path, deviceVid, devicePid),
+                    "Wired reader scoped to the matching USB parent");
+                return reading;
+            }
+            HidDiscovery.QueryZeroRainy(wiredBuckets, new() { wiredChannel }, false, null, QueryWired);
+            Check(wiredReads == 1 && wiredBucket.ToDevice() is
+                { Level: 82, Kind: DeviceKind.Mouse, Transport: "有线", ReceiverDiscovered: false, IsBatteryEstimated: true } &&
+                wiredBucket.ToDevice().ConfirmedModel == confirmedModel, "Wired BitMouse arrives as its identified USB model");
+            string duplicate = wiredPath + "-duplicate";
+            InstanceScope.Register(duplicate, new[] { (usbParent, "usbccgp") });
+            var duplicateChannel = new HidDiscovery.VendorCollectionInfo { Path = duplicate, Vid = a9Vid, Pid = pid,
+                Product = confirmedModel, UsagePage = 0xFF05, Usage = 1, Input = 64, Output = 64 };
+            HidDiscovery.QueryZeroRainy(wiredBuckets, new() { wiredChannel, duplicateChannel }, false, null, QueryWired);
+            Check(wiredReads == 1 && wiredBucket.Battery == -1, "Wired BitMouse ambiguity blocks queries");
+        }
+        var shared = new Link(true) { A9Model = 8 };
+        Check(!ZeroRainyProtocol.IsBitMouseCandidate(a9Vid, 0x1216, "NK mouse NANO dongle") &&
+            ZeroRainyProtocol.Read(shared, a9Vid, 0x1216, "NK mouse NANO dongle").Level == -1 &&
+            shared.Commands.Count == 0, "Shared Nano receiver does not inherit VXE R1 NK");
         return n;
     }
     private sealed class Link(bool atk):ReferenceBatteryProtocol.ILink
     {
         public long Now{get;private set;}public Queue<byte[]> Input=new();public List<byte>Commands=new();
+        public List<byte> Targets = new();
         public bool WrongModel,Pending,MissingSecond,BadCharge,WrongCode,WrongOpcode;public byte Percent=42,Charge=1;private int batteries;
         public byte A9Model, HighModelByte, NextModel;
         public byte? NextPercent;
@@ -138,6 +199,7 @@ internal static class ZeroRainyRegression
         public bool Write(byte[] tx,int ms)
         {
             byte command=atk?tx[6]:(byte)0x1A;Commands.Add(command);Input.Enqueue(tx.ToArray());
+            if (atk) Targets.Add(tx[5]);
             if (NoReply) return true;
             if (A9Model != 0)
             {

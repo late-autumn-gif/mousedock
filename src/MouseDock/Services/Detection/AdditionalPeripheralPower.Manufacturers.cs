@@ -25,6 +25,9 @@ internal static partial class AdditionalPeripheralPower
         GWolves(0x5908, "HSK Plus"), GWolves(0x7204, "HSK Lite"),
         GWolves(0x7708, "HTR Pro"), GWolves(0x5804, "HSK Pro ACE"),
         GWolves(0x5704, "HTX ACE"), GWolves(0x5904, "HSK Plus ACE"),
+        // 官方驱动对这两款的独立 USB PID 使用 CompX。共用接收器 3854 无法以 PID 区分型号。
+        new(0x33E4, 0x2119, "G-Wolves VUK Mini", Compx, Wired: true, ChargingConfirmed: true),
+        new(0x33E4, 0x9929, "G-Wolves Lupine II", Compx, Wired: true, ChargingConfirmed: true),
 
         AulaCable(0x2729, "AULA F75 HE"), AulaCable(0x2742, "AULA F75 HE"),
         AulaCable(0x80A2, "AULA MINI 60 HE PRO", 0x0C45), AulaCable(0x80B2, "AULA MINI 60 HE PRO", 0x0C45),
