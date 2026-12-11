@@ -153,22 +153,29 @@ internal static class ReferenceStyleChecks
                 }
                 var mouse = Render(DeviceKind.Mouse);
                 var headset = Render(DeviceKind.Headset);
-                Require(!Pixels(mouse).SequenceEqual(Pixels(headset)),
-                    $"{style} did not render a distinguishable glyph for a single device.");
+                bool different = !Pixels(mouse).SequenceEqual(Pixels(headset));
+                Require(different == (style is "plain" or "multi"),
+                    $"{style} did not preserve the expected single-device glyph behavior.");
+                if (style != "plain") continue;
+                var reading = new Int32Rect(36, 0, mouse.PixelWidth - 36, mouse.PixelHeight);
+                var mouseReading = new byte[reading.Width * reading.Height * 4];
+                var headsetReading = new byte[mouseReading.Length];
+                mouse.CopyPixels(reading, mouseReading, reading.Width * 4, 0);
+                headset.CopyPixels(reading, headsetReading, reading.Width * 4, 0);
+                Require(mouseReading.SequenceEqual(headsetReading), "The device glyph must stay to the left of the reading.");
                 double x = mode * 224;
-                double y = row * 112;
-                drawing.DrawRectangle(mode == 0 ? Brushes.Black : Brushes.WhiteSmoke, null, new Rect(x, y, 224, 112));
-                drawing.DrawImage(mouse, new Rect(new Point(x, y), size));
-                drawing.DrawImage(headset, new Rect(new Point(x + 112, y), size));
+                drawing.DrawRectangle(mode == 0 ? Brushes.Black : Brushes.WhiteSmoke, null, new Rect(x, 0, 224, 112));
+                drawing.DrawImage(mouse, new Rect(new Point(x, 0), size));
+                drawing.DrawImage(headset, new Rect(new Point(x + 112, 0), size));
             }
         }
         drawing.Close();
-        var bitmap = new RenderTargetBitmap(448, styles.Length * 112, 96, 96, PixelFormats.Pbgra32);
+        var bitmap = new RenderTargetBitmap(448, 112, 96, 96, PixelFormats.Pbgra32);
         bitmap.Render(preview);
         var encoder = new PngBitmapEncoder();
         encoder.Frames.Add(BitmapFrame.Create(bitmap));
         Directory.CreateDirectory("artifacts/reference-styles");
-        using var output = File.Create("artifacts/reference-styles/single-device-glyphs.png");
+        using var output = File.Create("artifacts/reference-styles/single-device-plain.png");
         encoder.Save(output);
     }
 

@@ -136,7 +136,8 @@ public sealed class ReferenceBatteryIcon : FrameworkElement
     private double DrawnLevel(int slot, int target, bool charging, bool ring = false) =>
         _sweep.Follow(slot, target, charging && _phase >= 0, ring ? 1050 : 300);
 
-    private void DrawSingle(DrawingContext dc, string style, (DeviceKind Kind, int Level, bool Stale, bool Charging) item, bool hasDevice)
+    private void DrawSingle(DrawingContext dc, string style, (DeviceKind Kind, int Level, bool Stale, bool Charging) item,
+        bool hasDevice, int slot = 0)
     {
         double scale = Math.Min(ActualWidth, ActualHeight) / 96;
         dc.PushTransform(new TranslateTransform((ActualWidth - 96 * scale) / 2, (ActualHeight - 96 * scale) / 2));
@@ -144,56 +145,48 @@ public sealed class ReferenceBatteryIcon : FrameworkElement
         dc.PushOpacity(StaleOpacity(item.Stale));
         var background = HideBackground ? Brushes.Transparent : Surface;
         var track = new Pen(Outline, 1.2);
-        bool full = IsFull(0);
-        bool charging = item.Charging && !item.Stale;
-        double drawn = DrawnLevel(0, item.Level, charging, style == "ring");
-
-        void Glyph(double x, double y, double size, bool batteryStyle = false)
-        {
-            if (!hasDevice) return;
-            var bounds = new Rect(x - size / 2, y - size / 2, size, size);
-            if (TransparentFloating || batteryStyle && AppearanceColors.IsLowBattery(item.Level, LowBatteryThreshold))
-                DeviceGlyph.Draw(dc, item.Kind, bounds, HaloInk, 4);
-            var ink = batteryStyle ? BatteryStyleInk(item.Level) : FloatingContrast(item.Level < 0 ? Muted : Ink);
-            DeviceGlyph.Draw(dc, item.Kind, bounds, ink, 1.8);
-        }
-
+        double drawn = DrawnLevel(slot, item.Level, item.Charging && !item.Stale, style == "ring");
         switch (style)
         {
             case "ring":
                 dc.DrawEllipse(background, null, new Point(48, 48), 45, 45);
-                DrawRing(dc, new Point(48, 48), 37, full ? 100 : drawn, charging && !full);
-                Glyph(48, 33, 18);
-                Number(dc, full ? 100 : item.Level, 25, new Point(48, hasDevice ? 57 : 48), 59, charging: charging, full: full);
+                DrawRing(dc, new Point(48, 48), 37, IsFull(slot) ? 100 : drawn, item.Charging && !item.Stale && !IsFull(slot));
+                Number(dc, IsFull(0) ? 100 : item.Level, 25, new Point(48, 48), 68, charging: item.Charging && !item.Stale, full: IsFull(slot), slot: slot);
                 break;
             case "tile":
                 dc.DrawRoundedRectangle(background, HideBackground ? null : track, new Rect(4, 4, 88, 88), 22, 22);
-                Glyph(48, 25, 20);
-                Number(dc, item.Level, 29, new Point(48, hasDevice ? 51 : 44), 76, charging: charging, full: full);
+                Number(dc, item.Level, 29, new Point(48, 44), 78, charging: item.Charging && !item.Stale, full: IsFull(slot), slot: slot);
                 Bar(dc, new Rect(23, 73, 50, 2.4), drawn, item.Charging && !item.Stale ? _phase : -1,
-                    StatusBrush(item.Level, charging: charging, full: full));
+                    StatusBrush(item.Level, charging: item.Charging && !item.Stale, full: IsFull(slot)));
                 break;
             case "pill":
                 dc.DrawRoundedRectangle(background, null, new Rect(3, 24, 90, 48), 24, 24);
-                Glyph(22, 48, 19);
-                Number(dc, item.Level, 24, new Point(hasDevice ? 60 : 48, 48), 51,
-                    breath: charging && item.Level >= 0 ? _phase : -1, charging: charging, full: full);
+                dc.DrawRoundedRectangle(StatusBrush(item.Level), null, new Rect(14, 37, 14, 22), 4, 4);
+                Number(dc, item.Level, 24, new Point(58, 48), 55,
+                    breath: item.Charging && !item.Stale && item.Level >= 0 ? _phase : -1,
+                    charging: item.Charging && !item.Stale, full: IsFull(slot), slot: slot);
                 break;
             case "battery":
                 bool lowBattery = AppearanceColors.IsLowBattery(item.Level, LowBatteryThreshold);
-                var fill = BatteryStyleFill(item.Level, charging, full);
+                var fill = BatteryStyleFill(item.Level, item.Charging && !item.Stale, IsFull(slot));
                 dc.DrawRoundedRectangle(background, track, new Rect(4, 25, 81, 48), 10, 10);
                 dc.DrawRoundedRectangle(fill, null, new Rect(89, 42, 4, 14), 2, 2);
                 ChargeSweep.Fill(dc, new Rect(9, 30, 71, 38), drawn / 100, 5,
                     lowBattery ? fill : Alpha(fill, .7), item.Charging && !item.Stale ? _phase : -1, tide: true);
-                Glyph(23, 49, 18, batteryStyle: true);
-                Number(dc, item.Level, 26, new Point(hasDevice ? 56 : 45, 49), 46, batteryStyle: true);
+                Number(dc, item.Level, 28, new Point(45, 49), 72, batteryStyle: true, slot: slot);
                 break;
             default:
-                Glyph(48, 25, 19);
-                Number(dc, item.Level, 32, new Point(48, hasDevice ? 51 : 44), 82, charging: charging, full: full);
+                bool showGlyph = style == "plain" && hasDevice;
+                if (showGlyph)
+                {
+                    var bounds = new Rect(8, 34, 20, 20);
+                    DeviceGlyph.Draw(dc, item.Kind, bounds, HaloInk, 4);
+                    DeviceGlyph.Draw(dc, item.Kind, bounds, FloatingContrast(item.Level < 0 ? Muted : Ink), 1.8);
+                }
+                Number(dc, item.Level, 34, new Point(showGlyph ? 60 : 48, 44), showGlyph ? 57 : 88,
+                    charging: item.Charging && !item.Stale, full: IsFull(slot), slot: slot);
                 Bar(dc, new Rect(18, 76, 60, 2.5), drawn, item.Charging && !item.Stale ? _phase : -1,
-                    StatusBrush(item.Level, charging: charging, full: full));
+                    StatusBrush(item.Level, charging: item.Charging && !item.Stale, full: IsFull(slot)));
                 break;
         }
         dc.Pop();
