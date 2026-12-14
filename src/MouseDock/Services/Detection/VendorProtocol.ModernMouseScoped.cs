@@ -3,17 +3,19 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
+using State = MouseDock.Services.Detection.ReferenceBatteryProtocol.State;
 namespace MouseDock.Services.Detection;
 internal static partial class VendorProtocol
 {
     private const string A7V3ProProduct = "MCHOSE A7 V3 Pro";
+    private const string V7ProProduct = "MCHOSE V7 Pro";
 
     internal sealed record ModernMouseProfile(ushort Wired, ushort[] Receivers, int MaxDpi = 50000, bool RequireLink = false);
 
     internal static readonly Dictionary<string, ModernMouseProfile> ModernMouseProfiles = new(StringComparer.OrdinalIgnoreCase)
     {
         // M HUB 的 101D 为多款鼠标共用，产品串、回包本体 PID 和连接方式须同时匹配。
-        ["MCHOSE V7 Pro"] = new(0x403E, [0x101D], 42000, RequireLink: true),
+        [V7ProProduct] = new(0x403E, [0x101D], 42000, RequireLink: true),
         ["MCHOSE V7"] = new(0x402A, [0x1016], 26000, RequireLink: true),
         ["MCHOSE G3 V3"] = new(0x4029, [0x101D], 18000, RequireLink: true),
         ["MCHOSE G3 S"] = new(0x4041, [0x101D], 18000, RequireLink: true),
@@ -41,16 +43,15 @@ internal static partial class VendorProtocol
     internal static bool IsScopedModernChannel(ushort vid,ushort pid,string name,ushort page,ushort usage,int input,int output,int feature)=>
         IsScopedModernMouse(vid,pid,name)&&page==0xFF01&&usage==1&&input==64&&output==64&&
         (feature==64 || (feature==0 && string.Equals(name?.Trim(),"MCHOSE K5 Ultra",StringComparison.OrdinalIgnoreCase)));
-    internal static bool TryModernScopedFrame(byte[] raw,string product,out int level,out bool charging,
+
+    internal static bool TryModernScopedFrame(byte[] raw, string product, out int level, out State status,
         byte? expectedLink = null)
     {
-        level=-1;charging=false;
-        if(raw==null||raw.Length!=64||!ModernMouseProfiles.TryGetValue((product??"").Trim(),out var p)||raw[0]!=0x4D||raw[1]!=1||raw[2]!=1||raw[3]<14||raw[3]>55||raw[4]!=0||raw[5]!=9||raw[6]!=0||raw[7]!=0)return false;
-        byte check=0;for(int i=2;i<8+raw[3];i++)check^=raw[i];
-        if(check!=raw[8+raw[3]]||raw[8]!=0x37||raw[9]!=0x38||raw[19]>1||raw[20]>100)return false;
-        // M HUB 在无线主页把 0 当作断连占位。USB 直连仍可上报真实 0%。
-        if (p.RequireLink && (raw[18] is not (1 or 2) || (expectedLink.HasValue && raw[18] != expectedLink) ||
-            (raw[18] == 2 && raw[20] == 0))) return false;
+        level = -1;
+        status = State.Invalid;
+        if (!ModernMouseProfiles.TryGetValue(product?.Trim() ?? "", out var p) ||
+            !ModernMouseDpi.TryPayload(raw, 0x0900, 14, out var body) ||
+            raw[8] != 0x37 || raw[9] != 0x38 || raw[20] > 100) return false;
         int modelPid = raw[10] | raw[11] << 8;
         // A verified A7 V3 Pro reports 4026 over both direct USB and its 1018 receiver.
         // Require the observed descriptor and transport byte before accepting that firmware identity.
@@ -58,37 +59,93 @@ internal static partial class VendorProtocol
             raw[18] == expectedLink &&
             string.Equals(product?.Trim(), A7V3ProProduct, StringComparison.OrdinalIgnoreCase);
         if (modelPid != p.Wired && !a7V3ProFirmwareIdentity) return false;
-        level=raw[20];charging=raw[19]==1;return true;
+
+        // V7 Pro 的 101D 接收器实测可用 01 表示在线。只对 403E 本体的 16 字节回复
+        // 接受这种编码，不能把共用接收器的 G3 或错误的 USB 路径也视为无线在线。
+        bool v7Wireless = expectedLink == 2 && raw[18] == 1 && body.Length == 16 &&
+            string.Equals(product?.Trim(), V7ProProduct, StringComparison.OrdinalIgnoreCase) &&
+            !raw.AsSpan(25).ContainsAnyExcept((byte)0);
+        if (p.RequireLink && !v7Wireless &&
+            (raw[18] is not (1 or 2) || (expectedLink.HasValue && raw[18] != expectedLink))) return false;
+        // 无线零值表示断连，按实际 USB 路径判断，避免 01 被当成直连的真实 0%。
+        if (p.RequireLink && (expectedLink ?? raw[18]) == 2 && raw[20] == 0) return false;
+        status = raw[19] switch
+        {
+            0 => State.Online,
+            1 => State.Charging,
+            2 when v7Wireless && raw[20] == 100 => State.Full,
+            _ => State.Invalid
+        };
+        if (status == State.Invalid) return false;
+        level = raw[20];
+        return true;
     }
-    internal static ReferenceBatteryProtocol.Reading ReadModernMouseExchange(ReferenceBatteryProtocol.ILink link,string product,
+
+    internal static ReferenceBatteryProtocol.Reading ReadModernMouseExchange(ReferenceBatteryProtocol.ILink link, string product,
         byte? expectedLink = null, BatteryReplay.Trace evidence = null)
     {
-        if(!ModernMouseProfiles.ContainsKey((product??"").Trim()))return ReferenceBatteryProtocol.Reading.Failed("未收录的MHUB型号");
-        long deadline=link.Now+3000;int level=-1;bool charging=false;string trace="";
-        for(int round=0;round<2;round++)
+        product = product?.Trim() ?? "";
+        if (!ModernMouseProfiles.ContainsKey(product)) return ReferenceBatteryProtocol.Reading.Failed("未收录的MHUB型号");
+        bool v7Receiver = expectedLink == 2 && string.Equals(product, V7ProProduct, StringComparison.OrdinalIgnoreCase);
+        long deadline = link.Now + 3000;
+        var tx = BuildMchoseModernRequest();
+        int level = -1, retries = 0;
+        State status = State.Invalid;
+        string trace = "";
+        for (int round = 1; round <= 2; round++)
         {
-            bool drained=false;for(int i=0;i<32;i++)if(link.Read(1) is not {Length:>0}){drained=true;break;}
-            if(!drained||link.Now>=deadline)return ReferenceBatteryProtocol.Reading.Failed("MHUB旧输入未排空或超时");
-            var tx=BuildMchoseModernRequest(); evidence?.Add("battery-request", true, raw: tx, keep: true);
-            if(!link.Write(tx,300))return ReferenceBatteryProtocol.Reading.Failed("MHUB请求未完整发送");
-            long end=Math.Min(deadline,link.Now+1000);bool ok=false;
-            while(link.Now<end){var raw=link.Read((int)Math.Max(1,Math.Min(100,end-link.Now)));if(raw is not {Length:>0})continue;
-                if(!raw.AsSpan().SequenceEqual(tx)&&TryModernScopedFrame(raw,product,out level,out charging,expectedLink)){
-                    // 只有原包校验通过后才脱敏。保留本体、链路和电量字段，不把固件标识及无关输入写入诊断。
-                    trace = $" PID={raw[11]:X2}{raw[10]:X2} link={raw[18]}";
-                    if (evidence != null)
-                    {
-                        Span<byte> fields = new byte[14];
-                        raw.AsSpan(8, 4).CopyTo(fields);
-                        raw.AsSpan(18, 3).CopyTo(fields[10..]);
-                        evidence.Add("battery-response", true, raw: ModernMouseDpi.BuildRequest(0x0900, fields), keep: true);
-                    }
-                    evidence?.Add("battery-state", true, result: $"level-byte={raw[20]};charging-byte={raw[19]}");
-                    ok=true;break;}}
-            if(!ok)return ReferenceBatteryProtocol.Reading.Failed($"MHUB第{round+1}/2次未取得匹配型号且校验正确的设备信息"+trace);
+            int drained = 0;
+            while (drained < 32 && link.Now < deadline && link.Read(1) is { Length: > 0 }) drained++;
+            if (drained == 32 || link.Now >= deadline) return ReferenceBatteryProtocol.Reading.Failed("MHUB旧输入未排空或超时");
+            evidence?.Add("battery-request", true, raw: tx, keep: true);
+            if (!link.Write(tx, 300)) return ReferenceBatteryProtocol.Reading.Failed("MHUB请求未完整发送");
+            long end = Math.Min(deadline, link.Now + 1000);
+            bool ok = false, rejected = false;
+            while (link.Now < end)
+            {
+                var raw = link.Read((int)Math.Max(1, Math.Min(100, end - link.Now)));
+                if (raw is not { Length: > 0 } || raw.AsSpan().SequenceEqual(tx)) continue;
+                // M HUB 对 FF 忙响应等待 30 ms 后重查。两轮合计最多补查两次，不延长原有期限。
+                if (v7Receiver && raw.Length == 64 && raw[3] == 1 && retries < 2 && end - link.Now > 30 &&
+                    ModernMouseDpi.TryPayload(raw, 0x0900, 1, out var body) && body is [0xFF] &&
+                    !raw.AsSpan(10).ContainsAnyExcept((byte)0))
+                {
+                    link.Delay(30);
+                    int remaining = (int)(end - link.Now);
+                    if (remaining <= 0) break;
+                    retries++;
+                    evidence?.Add("battery-busy-retry", true, raw: tx, keep: true);
+                    if (!link.Write(tx, Math.Min(300, remaining)))
+                        return ReferenceBatteryProtocol.Reading.Failed("MHUB忙后重查未完整发送");
+                    continue;
+                }
+                if (!TryModernScopedFrame(raw, product, out level, out status, expectedLink))
+                {
+                    rejected = true;
+                    continue;
+                }
+                trace = $" PID={raw[11]:X2}{raw[10]:X2} link={raw[18]}";
+                if (evidence != null)
+                {
+                    // 校验原包后再脱敏。保留响应长度、身份与状态，清空固件和无关字段，重算 XOR。
+                    Span<byte> fields = new byte[raw[3]];
+                    raw.AsSpan(8, 4).CopyTo(fields);
+                    raw.AsSpan(18, 3).CopyTo(fields[10..]);
+                    evidence.Add("battery-response", true, raw: ModernMouseDpi.BuildRequest(0x0900, fields), keep: true);
+                    evidence.Add("battery-state", true, result: $"level-byte={raw[20]};charging-byte={raw[19]}");
+                }
+                ok = true;
+                break;
+            }
+            if (!ok)
+            {
+                evidence?.Add(rejected ? "battery-response-invalid" : "battery-deadline", false,
+                    result: $"round={round};retries={retries}");
+                return ReferenceBatteryProtocol.Reading.Failed($"MHUB第{round}/2次未取得匹配型号且校验正确的设备信息" + trace);
+            }
         }
-        return new(level,charging,true,charging?ReferenceBatteryProtocol.State.Charging:ReferenceBatteryProtocol.State.Online,
-            "MHUB4D/0900两次身份与电量响应校验通过"+trace,product.Trim(),product.Trim());
+        return new(level, status == State.Charging, true, status,
+            "MHUB4D/0900两次身份与电量响应校验通过" + trace, product, product);
     }
     internal static bool AllowsModernReport(HashSet<byte> ids, int declaredCaps, bool k5) =>
         k5 ? ids.Contains(0x4D) : declaredCaps == 0 || (ids.Count == 1 && ids.Contains(0x4D));
@@ -104,6 +161,8 @@ internal static partial class VendorProtocol
         string expectedProduct, MouseDpiChange dpiChange, bool readDpi)
     {
         if(InstanceScope.Current==null||!InstanceScope.Allows(path))return ReferenceBatteryProtocol.Reading.Failed("MHUB物理实例不符");
+        // 诊断上下文是线程局部的，切换到原生查询线程前只传递当前实例的线程安全记录器。
+        var evidence = BatteryReplay.Current?.Active;
         return ReferenceQueryGate.Run(path,()=>{
             IntPtr h=CreateFile(path,GENERIC_READ|GENERIC_WRITE,FILE_SHARE_READ|FILE_SHARE_WRITE,IntPtr.Zero,OPEN_EXISTING,FILE_FLAG_OVERLAPPED,IntPtr.Zero);
             if(h==IntPtr.Zero||h==new IntPtr(-1))throw new IOException("MHUB接口打开失败");
@@ -133,11 +192,11 @@ internal static partial class VendorProtocol
                 }finally{HidD_FreePreparsedData(prep);}
                 signal=CreateEvent(IntPtr.Zero,true,false,IntPtr.Zero);if(signal==IntPtr.Zero)throw new IOException("MHUB事件创建失败");
                 var link = new G7Link(h, signal, 64);
-                var reading = ReadModernMouseExchange(link, product, expectedLink, BatteryReplay.Current?.Active);
+                var reading = ReadModernMouseExchange(link, product, expectedLink, evidence);
                 // The vendor driver uses these commands for its modern mouse profiles.
                 // The battery identity exchange first confirms the exact product on this handle.
                 if (readDpi && dpiReports && reading.Level >= 0)
-                    reading = reading with { Dpi = ModernMouseDpi.ReadSettings(link, dpiChange, BatteryReplay.Current?.Active,
+                    reading = reading with { Dpi = ModernMouseDpi.ReadSettings(link, dpiChange, evidence,
                         profile.MaxDpi, product.Trim()) };
                 return reading;
             }finally{if(signal!=IntPtr.Zero)CloseHandle(signal);CloseHandle(h);}

@@ -155,6 +155,8 @@ dotnet run --project tests/MouseDock.Checks/MouseDock.Checks.csproj -c Release
 
 迈从 V7 Pro、V7、G3 V3 和 G3 S 可在主面板点击 DPI 选择鼠标已有档位。VXE MAD R 和 Dark Project Novus 的连接方式及充电显示限制见[六款鼠标的支持范围](docs/SUPPORTED-DEVICES.md#迈从vxe-与-dark-project-鼠标)。
 
+使用迈从 V7 Pro 的 2.4G 接收器时，请先唤醒鼠标，再到「设置 → 我的设备」点「立即刷新」。只有接收器在线时，列表不会显示鼠标。
+
 见 [docs/SUPPORTED-DEVICES.md](docs/SUPPORTED-DEVICES.md)。
 新增一款设备通常只需在 `Services/Detection/Detection.cs` 的 `VendorMap.KnownReceivers` 加一行 `VID:PID`。
 

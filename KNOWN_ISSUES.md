@@ -4,7 +4,9 @@
 
 ## 六款鼠标的验证边界
 
-迈从 V7 Pro 的旧报告只有接口信息。V7 Pro、V7、G3 V3、G3 S 仍需用新版本对照实机电量、插拔充电及 DPI 切档。MAD R 充电时中间读数存在偏高的公开记录，有线充电未到 100% 时暂不显示百分比。MAD R 无线和 Dark Project Novus 的充电状态尚未确认。详见[支持范围](docs/SUPPORTED-DEVICES.md#迈从vxe-与-dark-project-鼠标)。
+迈从 V7 Pro 的 1.3.2 报告只有接口信息。已用公开满电回包复现并修复一种无线漏识别。缺少反馈用户升级后的回包，尚未确认该用户遇到的具体原因。V7 Pro、V7、G3 V3、G3 S 仍需用新版本对照实机电量、插拔充电及 DPI 切档。
+
+MAD R 充电时中间读数存在偏高的公开记录，有线充电未到 100% 时暂不显示百分比。MAD R 无线和 Dark Project Novus 的充电状态尚未确认。详见[支持范围](docs/SUPPORTED-DEVICES.md#迈从vxe-与-dark-project-鼠标)。
 
 ## 桌面环境验证
 

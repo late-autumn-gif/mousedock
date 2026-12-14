@@ -15,7 +15,7 @@ public static partial class HidDiscovery
             b.HandledBy = HandledBy.MchoseModern;
             b.ModernModel = null;
             b.Battery = b.Dpi = -1;
-            b.Charging = b.ReadStale = false;
+            b.Charging = b.ChargeFull = b.ReadStale = false;
             b.Identity = b.BatterySource = "";
             b.DpiSettings = null;
             var profile = VendorProtocol.ModernMouseProfiles[b.Product.Trim()];
@@ -48,11 +48,12 @@ public static partial class HidDiscovery
                 finally { if (scan != null) scan.Active = previous; }
             }
             r ??= ReferenceBatteryProtocol.Reading.Failed("读取器未返回结果");
-            if (r.Level is >= 0 and <= 100 && r.Status is ReferenceBatteryProtocol.State.Online or ReferenceBatteryProtocol.State.Charging &&
+            if (r.Level is >= 0 and <= 100 && r.Status is ReferenceBatteryProtocol.State.Online or ReferenceBatteryProtocol.State.Charging or ReferenceBatteryProtocol.State.Full &&
                 string.Equals(r.Model, b.Product.Trim(), StringComparison.OrdinalIgnoreCase))
             {
                 b.Battery = r.Level;
                 b.Charging = r.ChargingKnown && r.Charging;
+                b.ChargeFull = r.Status == ReferenceBatteryProtocol.State.Full;
                 b.BatterySource = r.Diagnostic;
                 b.ModernModel = r.Model;
                 if (r.Dpi is { } dpi)

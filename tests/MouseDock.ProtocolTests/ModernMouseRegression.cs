@@ -1,6 +1,7 @@
 using MouseDock.Services.Detection;
 using MouseDock.Services;
 using MouseDock.Models;
+using State = MouseDock.Services.Detection.ReferenceBatteryProtocol.State;
 internal static class ModernMouseRegression
 {
     private sealed class Link : ReferenceBatteryProtocol.ILink
@@ -9,7 +10,8 @@ internal static class ModernMouseRegression
         public byte[]? Read(int timeout){Now+=Math.Max(1,timeout);return Input.Count>0?Input.Dequeue():null;}
         public Func<byte[],byte[][]>? ReplyTo;
         public bool Write(byte[] tx,int timeout){Writes++;foreach(var frame in ReplyTo?.Invoke(tx) ?? Reply(Writes))Input.Enqueue(frame);return true;}
-        public bool SetFeature(byte[] b)=>throw new Exception();public byte[] GetFeature(byte id,int n)=>throw new Exception();public void Delay(int ms)=>throw new Exception();
+        public bool SetFeature(byte[] b)=>throw new Exception();public byte[] GetFeature(byte id,int n)=>throw new Exception();
+        public void Delay(int ms){Now+=ms;}
     }
     private static byte[] Frame(ushort pid,int level,int ch)
     {
@@ -43,9 +45,95 @@ internal static class ModernMouseRegression
             return [ModernMouseDpi.BuildRequest(0x0103, [0])];
         }
     }
+    // Voltide #64 公开的 2.4G 满电实机回复。保留原始校验字节，不用待测编码器构造正例。
+    private static byte[] V7Full()
+    {
+        var frame = new byte[64];
+        Convert.FromHexString("4D0101100009000037383E400300005000000102640000005D").CopyTo(frame, 0);
+        return frame;
+    }
+
+    private static void VerifyV7Wireless(Action<bool, string> check)
+    {
+        const string name = "MCHOSE V7 Pro";
+        // 除原样满电帧外均为合成变体。链路 01 在此固件上并不等于 USB 直连。
+        foreach (var (charge, level, expected) in new[] { (0, 42, State.Online), (1, 63, State.Charging),
+            (0, 100, State.Online), (2, 100, State.Full) })
+        {
+            var frame = V7Full();
+            frame[19] = (byte)charge;
+            frame[20] = (byte)level;
+            CheckSum(frame);
+            check(VendorProtocol.TryModernScopedFrame(frame, name, out int percent, out var state, 2) &&
+                percent == level && state == expected, "V7 Pro keeps online, charging and full distinct");
+        }
+
+        foreach (var (offset, value) in new[] { (5, 8), (8, 0), (10, 0x29), (18, 0), (18, 3), (19, 3),
+            (20, 99), (20, 101), (25, 1), (63, 1) })
+        {
+            var bad = V7Full();
+            bad[offset] = (byte)value;
+            CheckSum(bad);
+            check(!VendorProtocol.TryModernScopedFrame(bad, name, out _, out _, 2), $"invalid V7 Pro field {offset}");
+        }
+        var invalid = V7Full();
+        invalid[24] ^= 1;
+        check(!VendorProtocol.TryModernScopedFrame(invalid, name, out _, out _, 2) &&
+            !VendorProtocol.TryModernScopedFrame(V7Full(), name, out _, out _, 1) &&
+            !VendorProtocol.TryModernScopedFrame(V7Full(), name, out _, out _) &&
+            !VendorProtocol.TryModernScopedFrame(V7Full(), "MCHOSE G3 V3", out _, out _, 2),
+            "V7 Pro full exception requires receiver scope, exact product, body and checksum");
+        var zero = V7Full();
+        zero[19] = zero[20] = 0;
+        CheckSum(zero);
+        check(!VendorProtocol.TryModernScopedFrame(zero, name, out _, out _, 2) &&
+            VendorProtocol.TryModernScopedFrame(zero, name, out int wired, out _, 1) && wired == 0,
+            "link 01 cannot turn a wireless disconnect marker into a wired zero");
+        var g3 = V7Full();
+        g3[10] = 0x29;
+        g3[19] = 0;
+        CheckSum(g3);
+        check(!VendorProtocol.TryModernScopedFrame(g3, "MCHOSE G3 V3", out _, out _, 2),
+            "101D G3 V3 cannot inherit the V7 Pro link exception");
+
+        byte[] busy = ModernMouseDpi.BuildRequest(0x0900, [0xFF]);
+        var link = new Link { Reply = n => n is 1 or 3 ? [busy] : [V7Full()] };
+        var trace = new BatteryReplay.Trace();
+        var result = VendorProtocol.ReadModernMouseExchange(link, name, 2, trace);
+        check(result is { Level: 100, Charging: false, Status: State.Full } && link.Writes == 4 &&
+            link.Now >= 460 && link.Now < 3000, "busy retries still require two fresh replies within deadline");
+        var collection = new BatteryReplay.Collection("v7", 2, 0x3837, 0x101D, name, 0xFF01, 1, 64, 64, 64,
+            false, true, InterfaceLabel: "MI_02", ReportIds: "IN[4D] OUT[4D] FEATURE[4D]");
+        var query = new BatteryReplay.Query("v7", 2, "MchoseModern", "Full", name, 10, trace.Snapshot());
+        check(BatteryReplay.Replay(query, [collection]) is { Percent: 100, Status: "Full", Charging: false } &&
+            query.Samples.Where(s => s.Stage == "battery-response").All(s =>
+                Convert.FromHexString(s.Hex!).AsSpan(12, 6).SequenceEqual(new byte[6])),
+            "sanitized V7 Pro replies retain protocol length and full state without firmware fields");
+        check(BatteryReplay.Replay(query with { Status = "Online" }, [collection]).Percent == null &&
+            BatteryReplay.Replay(query, [collection with { Pid = 0x403E }]).Percent == null,
+            "a different status or transport cannot replay the full reading");
+        link = new() { Reply = _ => [busy] };
+        check(VendorProtocol.ReadModernMouseExchange(link, name, 2).Level < 0 && link.Writes == 3 && link.Now < 1100,
+            "a persistently busy receiver is bounded and cannot identify a mouse");
+        link = new() { Reply = n => n == 1 ? [V7Full()] : [] };
+        trace = new();
+        check(VendorProtocol.ReadModernMouseExchange(link, name, 2, trace).Level < 0 && link.Writes == 2 &&
+            trace.Snapshot().Last().Stage == "battery-deadline",
+            "a single 101D full response cannot confirm the mouse");
+        link = new() { Reply = _ => [busy] };
+        check(VendorProtocol.ReadModernMouseExchange(link, "MCHOSE G3 S", 2).Level < 0 && link.Writes == 1,
+            "no retry on other models");
+        busy[9] ^= 1;
+        link = new() { Reply = _ => [busy] };
+        trace = new();
+        check(VendorProtocol.ReadModernMouseExchange(link, name, 2, trace).Level < 0 && link.Writes == 1 &&
+            trace.Snapshot().Last() is { Stage: "battery-response-invalid", Hex: null },
+            "no retry or capture of unverified input on invalid busy checksum");
+    }
+
     private static void VerifyV7Discovery(Action<bool, string> check)
     {
-        // 诊断包只有描述符，回包使用合成数据，不把路由命中算作实测电量。
+        // 用户旧诊断只提供 V7 Pro 的描述符。其他设备和普通电量、DPI 回包为模拟。
         const string name = "MCHOSE V7 Pro";
         InstanceScope.BeginScan();
         string instance = InstanceScope.Register("v7-main", [(@"USB\VID_3837&PID_101D\TEST", "usbccgp")]);
@@ -71,8 +159,40 @@ internal static class ModernMouseRegression
         HidDiscovery.QueryScopedModernMouse(buckets, channels, false, null, Query);
         check(calls == 1 && bucket.ToDevice() is { ConfirmedModel: name, Level: 76, Dpi: 1600, PeripheralConfirmed: true },
             "diagnostic descriptor routes to battery and DPI");
+        string a7 = InstanceScope.Register("a7", [(@"USB\VID_3837&PID_100A\A7", "usbccgp")]);
+        string v98 = InstanceScope.Register("v98", [(@"USB\VID_320F&PID_5088\V98", "usbccgp")]);
+        buckets[a7] = new() { Vid = 0x3837, Pid = 0x100A, Product = "MCHOSE A7 V2 Pro",
+            Kind = DeviceKind.Mouse, InstanceId = a7, Battery = 83 };
+        buckets[v98] = new() { Vid = 0x320F, Pid = 0x5088, Product = "VGN V98 PRO 2.4G Dongle",
+            Kind = DeviceKind.Keyboard, InstanceId = v98, Battery = 56 };
+        channels.Add(new() { Path = "a7", Vid = 0x3837, Pid = 0x100A, Product = buckets[a7].Product,
+            UsagePage = 0xFF01, Usage = 1, Input = 65, Output = 65, Feature = 65 });
+        channels.Add(new() { Path = "v98", Vid = 0x320F, Pid = 0x5088, Product = buckets[v98].Product,
+            UsagePage = 0xFF1C, Usage = 0x92, Input = 65, Output = 65 });
+        var link = new Link { Reply = _ => [V7Full()] };
+        buckets[v98].ExtraRoute = ExtraDeviceRoutes.Primary(0x320F, 0x5088, buckets[v98].Product);
+        check(buckets[v98].ExtraRoute?.Kind == DeviceKind.Keyboard &&
+            ExtraDeviceRoutes.Primary(0x3837, 0x101D, name) == null, "V98 and V7 use independent routes");
+        var legacy = buckets.Where(p => p.Value.ExtraRoute == null).ToDictionary();
+        HidDiscovery.QueryScopedModernMouse(legacy, channels, false, null, (path, _, _, product) =>
+        {
+            check(path == "v7-main" && InstanceScope.Current == instance && product == name, "isolated V7 Pro path");
+            return VendorProtocol.ReadModernMouseExchange(link, product, 2);
+        });
+        var devices = new AutoDetectSource().UpdateFromDetection(buckets.Values.Select(b => b.ToDevice()).OfType<DetectedDevice>().ToList());
+        check(devices.Any(d => d.Connected && d.ConfirmedModel == name && d.Level == 100 && !d.Charging && d.ChargeFull &&
+            d.PeripheralConfirmed && d.Transport == "2.4G"), "V7 Pro 101D full response missing from device list");
+        check(devices.Count == 3 && devices.Any(d => d.Kind == DeviceKind.Mouse && d.Level == 83) &&
+            devices.Any(d => d.Kind == DeviceKind.Keyboard && d.Level == 56) && link.Writes == 2,
+            "V7 Pro, A7 V2 Pro and V98 Pro coexist without merging or transferring readings");
+        HidDiscovery.QueryScopedModernMouse(legacy, channels, false, null, (_, _, _, product) =>
+            VendorProtocol.ReadModernMouseExchange(new Link(), product, 2));
+        check(bucket.ToDevice() == null && !bucket.ChargeFull && bucket.Battery == -1 && bucket.DpiSettings == null &&
+            buckets[a7].Battery == 83 && buckets[v98].Battery == 56,
+            "a silent receiver cannot keep the last full reading or remove other devices");
         HidDiscovery.QueryScopedModernMouse(buckets, channels, true, null, Query);
-        check(calls == 1 && bucket.ToDevice() == null && bucket.DpiSettings == null, "safe mode cannot retain a mouse or DPI");
+        check(calls == 1 && bucket.ToDevice() == null && bucket.DpiSettings == null && !bucket.ChargeFull,
+            "safe mode cannot retain a mouse, charge or DPI");
         InstanceScope.Register("v7-main", [(@"BTHENUM\TEST", ""), (@"USB\VID_3837&PID_101D\TEST", "usbccgp")]);
         HidDiscovery.QueryScopedModernMouse(buckets, channels, false, null, Query);
         check(calls == 1 && bucket.ToDevice() == null, "no Bluetooth fallback");
@@ -90,7 +210,8 @@ internal static class ModernMouseRegression
             {
                 var raw=Frame(p.Wired,level,ch);
                 if (p.RequireLink && level == 0) { raw[18] = 1; CheckSum(raw); }
-                Check(VendorProtocol.TryModernScopedFrame(raw,name,out int value,out bool charging)&&value==level&&charging==(ch==1),"Official percentage/charge fields");
+                Check(VendorProtocol.TryModernScopedFrame(raw,name,out int value,out var status)&&value==level&&
+                    status==(ch==1 ? State.Charging : State.Online),"Official percentage/charge fields");
             }
             var wrong=Frame(0x1018,76,0);Check(!VendorProtocol.TryModernScopedFrame(wrong,name,out _,out _),"Receiver ID is not paired model proof");
             wrong=Frame(p.Wired,101,0);Check(!VendorProtocol.TryModernScopedFrame(wrong,name,out _,out _),"Out of range");
@@ -161,6 +282,7 @@ internal static class ModernMouseRegression
             }
         }
         VerifyV7Discovery(Check);
+        VerifyV7Wireless(Check);
         var split = DpiLink(0x4031, separateAxes: true);
         var splitState = ModernMouseDpi.ReadSettings(split, null);
         Check(splitState is { SeparateAxes: true } &&
@@ -214,8 +336,8 @@ internal static class ModernMouseRegression
         var proWireless = Frame(0x4026, 83, 0);
         proWireless[18] = 2;
         CheckSum(proWireless);
-        Check(VendorProtocol.TryModernScopedFrame(proWireless, a7V3Pro, out int proLevel, out bool proCharging, 2) &&
-            proLevel == 83 && !proCharging, "A7 V3 Pro accepts observed wireless firmware identity in scope");
+        Check(VendorProtocol.TryModernScopedFrame(proWireless, a7V3Pro, out int proLevel, out var proStatus, 2) &&
+            proLevel == 83 && proStatus == State.Online, "A7 V3 Pro accepts observed wireless firmware identity in scope");
         Check(!VendorProtocol.TryModernScopedFrame(proWireless, a7V3Pro, out _, out _) &&
             !VendorProtocol.TryModernScopedFrame(proWireless, a7V3Pro, out _, out _, 1) &&
             !VendorProtocol.TryModernScopedFrame(proWireless, "MCHOSE A7 V3 Pro+", out _, out _, 2),
@@ -223,8 +345,8 @@ internal static class ModernMouseRegression
         var proWired = Frame(0x4026, 96, 1);
         proWired[18] = 1;
         CheckSum(proWired);
-        Check(VendorProtocol.TryModernScopedFrame(proWired, a7V3Pro, out proLevel, out proCharging, 1) &&
-            proLevel == 96 && proCharging, "A7 V3 Pro accepts observed wired firmware identity and charging flag");
+        Check(VendorProtocol.TryModernScopedFrame(proWired, a7V3Pro, out proLevel, out proStatus, 1) &&
+            proLevel == 96 && proStatus == State.Charging, "A7 V3 Pro accepts observed wired firmware identity and charging flag");
         proWired[20] ^= 1;
         Check(!VendorProtocol.TryModernScopedFrame(proWired, a7V3Pro, out _, out _, 1),
             "Firmware identity does not bypass XOR validation");

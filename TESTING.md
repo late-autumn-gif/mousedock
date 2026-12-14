@@ -1,5 +1,12 @@
 # 测试
 
+## 迈从 V7 Pro 无线识别（2026-12-14，未发布）
+
+- 基线 48,153 项离线断言。加入[公开满电帧](https://github.com/sdparklab/Voltide/pull/64)后，修复前在 `VerifyV7Discovery` 复现设备列表缺少 V7 Pro。用户提供的 1.3.2 报告只用于核对接口，未用它推断电量。
+- Release 解决方案和 MouseDock.Checks 构建均为 0 错误、0 警告。修复后 48,182 项离线断言和 43 项诊断报告范围及隐私检查通过，协议测试项目保留 12 条原有警告。运行 `dotnet run --project tests/MouseDock.ProtocolTests -c Release` 可复核识别与回放，用 `-- --verify-feedback-report` 单独检查报告。
+- `ModernMouseRegression` 以原始 XOR 校验公开样本。合成变体覆盖充电与非满电、G3 共用接收器、USB 零值、无线断连、错包、忙响应、重试上限、缺少第二次回应、安全模式及蓝牙排除。模拟已满电后仅接收器在线，核对清除状态且保留另两台设备的读数。
+- 隔离桌面 8 项定向检查通过。另用临时 WPF 测试宿主在 100% 缩放下，将 `VerifyV7Discovery` 的设备列表经 `BatteryService.PollAsync` 送至「设置 → 我的设备」，核对 V7 Pro、A7 V2 Pro 和 VGN V98 Pro 三个独立可见条目。另两台设备及其电量为模拟输入。没有接入目标硬件，没有进行实机充电或 DPI 切换验证。
+
 ## 主面板编辑与驱动收藏（2026-12-14，未发布）
 
 - Release 解决方案和 MouseDock.Checks 构建均为 0 警告、0 错误。MouseDock.ProtocolTests 通过 48,153 条离线断言，无硬件 I/O，测试工程保留 12 条已有警告。

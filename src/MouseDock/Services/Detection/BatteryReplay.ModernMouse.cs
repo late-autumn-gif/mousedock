@@ -9,7 +9,7 @@ internal static partial class BatteryReplay
     {
         Result Missing(string reason) => new(query.Receiver, query.Interface, query.Protocol, reason,
             query.Model, null, null, "unavailable");
-        if (query.Status is not ("Online" or "Charging")) return Missing(query.Status);
+        if (query.Status is not ("Online" or "Charging" or "Full")) return Missing(query.Status);
         var channels = (collections ?? []).Where(c => c != null && c.Receiver == query.Receiver && !c.Excluded &&
             string.Equals(c.Product?.Trim(), query.Model?.Trim(), StringComparison.OrdinalIgnoreCase) &&
             VendorProtocol.IsScopedModernChannel(c.Vid, c.Pid, c.Product, c.Page, c.Usage, c.Input, c.Output, c.Feature)).ToArray();
@@ -24,7 +24,7 @@ internal static partial class BatteryReplay
         if (frames.Length != 4) return Missing("incomplete-transaction");
         var request = Convert.ToHexString(VendorProtocol.BuildMchoseModernRequest());
         int level = -1;
-        bool charging = false;
+        var status = ReferenceBatteryProtocol.State.Invalid;
         for (int i = 0; i < frames.Length; i += 2)
         {
             if (frames[i] is not { Stage: "battery-request", Ok: true, Length: 64, At: { } start } ||
@@ -36,12 +36,13 @@ internal static partial class BatteryReplay
             try
             {
                 if (!VendorProtocol.TryModernScopedFrame(Convert.FromHexString(hex), channel.Product, out level,
-                    out charging, profile.RequireLink ? link : null)) return Missing("invalid-captured-frame");
+                    out status, profile.RequireLink ? link : null)) return Missing("invalid-captured-frame");
             }
             catch (FormatException) { return Missing("invalid-captured-frame"); }
         }
-        return charging == (query.Status == "Charging")
-            ? new(query.Receiver, query.Interface, query.Protocol, query.Status, channel.Product, level, charging, "captured-redacted")
+        return status.ToString() == query.Status
+            ? new(query.Receiver, query.Interface, query.Protocol, query.Status, channel.Product, level,
+                status == ReferenceBatteryProtocol.State.Charging, "captured-redacted")
             : Missing("invalid-captured-frame");
     }
 }

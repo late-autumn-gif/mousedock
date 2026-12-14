@@ -24,6 +24,10 @@
 
 四款迈从的产品名、USB 与接收器编号、DPI 上限来自 [M HUB 网页驱动](https://www.mchose.com.cn/assets/main-BJ5gWLeC.js) 的 `newMouseWCH` 型号表。V7 Pro 用户报告中三轮均有唯一的 `FF01/0001` 集合，输入、输出、Feature 均为 64 字节，报告号 `4D`。旧版没有发送查询。新读取器需要产品名、USB 实例、双向报告号、连续两次 `0900` 响应中的本体编号、连接方式和 XOR 均匹配。无线零值按官方首页的断连标记处理，USB 直连允许 0%。DPI 仅切换已有档位，详见 [MHUB 4D](MOUSE-DPI.md#迈从-mhub-4d)。
 
+**V7 Pro 无线识别（未发布）**　[公开实机样本](https://github.com/sdparklab/Voltide/pull/64)中，`3837:101D` 接收器返回本体 `3837:403E`，16 字节有效载荷的第 18–20 字节（从整帧的 0 开始计数）为 `01 02 64`。该鼠标当时通过 2.4G 在线、已充满且未在充电。1.3.3 要求无线链路为 `02`、充电字段为 `00` 或 `01`，导致此样本被丢弃，设备也随之消失。
+
+当前代码仅对上述产品名、接收器、本体、有效载荷长度与零填充均匹配的 V7 Pro 兼容在线值 `01`。状态 `02` 仅在此格式同时上报 100% 时判为已充满。只有收到校验有效的单字节 `FF` 忙响应时，才按 M HUB 的 30 ms 间隔补查 `0900`，两轮合计最多补查两次。两轮仍各需取得独立有效回复。共用 `101D` 的 G3 V3 和 G3 S 沿用原规则。诊断只保存校验通过后脱敏的电量帧，保留原载荷长度以便复核。
+
 MAD R 的 1K 与 8K 通道在读电量前后都要求链路在线，且两次配对身份一致。仅接受 [ATK Control 型号表](https://github.com/NasirA1991/atk-control/blob/main/atk_control/devices.py) 中标准版的 `02/31`（十六进制），不套用 Major、Plus 等型号。USB 直连要求产品串 `MAD R`。根据[公开的 CompX 充电记录](https://github.com/ferloom/Wireless-Device-Battery-Monitor/blob/main/src/drivers/compx.rs)，插线时读数可能由 70% 迅速跳到 90% 以上。此时界面保留充电标志，百分比显示“—”，直到收到 100% 或退出充电。诊断保留设备上报的原值。
 
 Novus 要求[已记录的接收器名称](https://github.com/libratbag/libratbag/issues/1828) `Dark Project Novus Receiver`、唯一 `FF02/0002` 集合、双向 17 字节报告 `08` 和读数前后在线。没有读取充电标志。以上六款均待真机验证，本轮没有接入蓝牙通道。

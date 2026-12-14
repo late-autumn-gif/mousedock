@@ -72,6 +72,6 @@ internal static partial class VendorProtocol
         public bool Write(byte[] b,int timeout)=>Transfer(handle,signal,b,true,timeout,out int n)&&n==b.Length;
         public bool SetFeature(byte[] b)=>throw new NotSupportedException();
         public byte[] GetFeature(byte id,int length)=>throw new NotSupportedException();
-        public void Delay(int ms)=>throw new NotSupportedException();
+        public void Delay(int ms)=>System.Threading.Thread.Sleep(ms);
     }
 }
