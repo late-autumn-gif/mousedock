@@ -101,12 +101,13 @@ internal sealed class UpdateNotesWindow : Window
         if (notes.Features.Count > 0) AddSection(body, "新功能", notes.Features, "", secondary, marker);
         if (notes.Devices.Count > 0) AddSection(body, "设备兼容性", notes.Devices, "", secondary, marker);
         AddSection(body, "修复", notes.Fixes, "本次没有单独列出的修复。", secondary, marker);
+        if (notes.Adjustments.Count > 0) AddSection(body, "调整", notes.Adjustments, "", secondary, marker);
     }
 
     private static void AddSection(StackPanel body, string name, IReadOnlyList<string> notes, string empty,
         Color secondary, Color marker)
     {
-        var label = new TextBlock { Text = name, FontSize = 16, FontWeight = FontWeights.Bold, Margin = new Thickness(0, 16, 0, 5) };
+        var label = new TextBlock { Text = name, FontSize = 16, FontWeight = FontWeights.Bold, Margin = new Thickness(0, 12, 0, 5) };
         AutomationProperties.SetHeadingLevel(label, AutomationHeadingLevel.Level2);
         body.Children.Add(label);
         if (notes.Count == 0) body.Children.Add(Note(empty, secondary));
@@ -120,16 +121,42 @@ internal sealed class UpdateNotesWindow : Window
             };
             DockPanel.SetDock(dot, Dock.Left);
             row.Children.Add(dot);
-            row.Children.Add(Note(entry, secondary));
+            // 类别与品牌之间用全角空格分隔，长名单换行时仍与首个品牌对齐。
+            int split = name == "设备兼容性" ? entry.IndexOf("**　", StringComparison.Ordinal) : -1;
+            if (split > 2 && entry.StartsWith("**", StringComparison.Ordinal))
+            {
+                var category = new TextBlock
+                {
+                    Text = entry[2..split], FontSize = 14, FontWeight = FontWeights.SemiBold,
+                    MinWidth = 86, LineHeight = 22, Margin = new Thickness(0, 0, 8, 4)
+                };
+                DockPanel.SetDock(category, Dock.Left);
+                row.Children.Add(category);
+                row.Children.Add(Note(entry[(split + 3)..], secondary));
+            }
+            else row.Children.Add(Note(entry, secondary));
             body.Children.Add(row);
         }
     }
 
-    private static TextBlock Note(string entry, Color foreground) => new()
+    private static TextBlock Note(string entry, Color foreground)
     {
-        Text = entry, TextWrapping = TextWrapping.Wrap, FontSize = 14, LineHeight = 22,
-        Margin = new Thickness(0, 0, 0, 5), Foreground = Brush(foreground)
-    };
+        var text = new TextBlock
+        {
+            TextWrapping = TextWrapping.Wrap, FontSize = 14, LineHeight = 22,
+            Margin = new Thickness(0, 0, 0, 4), Foreground = Brush(foreground)
+        };
+        int start = entry.IndexOf("**", StringComparison.Ordinal);
+        int end = start < 0 ? -1 : entry.IndexOf("**", start + 2, StringComparison.Ordinal);
+        if (end < 0) text.Text = entry;
+        else
+        {
+            text.Inlines.Add(new Run(entry[..start]));
+            text.Inlines.Add(new Run(entry[(start + 2)..end]) { FontWeight = FontWeights.Bold });
+            text.Inlines.Add(new Run(entry[(end + 2)..]));
+        }
+        return text;
+    }
 
     private static SolidColorBrush Brush(Color color) => new(color);
 }

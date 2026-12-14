@@ -1,24 +1,25 @@
 # MouseDock 更新日志
 
-## 未发布
+## MouseDock 1.3.3（2026-12-14，Windows x64）
 
 ### 设备兼容性
 
-- **鼠标**　G-Wolves HTM Plus、HSK Pro 2.0、HTXU、Fenrir Pro、VUK、HT-S2、Fenrir Max、HTS Ultra、HTR、Fenrir、HT-S2 Pro、HSK Pro、HTX Mini、HTX、HSK Plus、HSK Lite、HTR Pro、HSK Pro ACE、HTX ACE、HSK Plus ACE、VUK Mini、Lupine II。LAMZU TACHI、INCA、Maya、THORN、THORN V2、Tachi Lite、MAYA X V2、Atlantis OG Champion、Atlantis Mini、MAYA M、ORCUS、Atlantis Mini V2、Orcus V2、LX11、Inca V2。ATK A9 Pro Max 2.0 NK、VXE R1 NK、Alienware AW610M、迈从 V7 Pro、V7、G3 V3、G3 S、VXE MAD R、Dark Project Novus。
-- **键盘**　AULA F75 HE、MINI 60 HE PRO、MINI 68 HE PRO、MINI60HE MAX、MINI68 HE MAX、F87 Pro V2 C／D／Z、F108 Pro V2／V2 C、NOVA75 Pro、F75 V2、NOVA98、F75 Master，EPOMAKER AULA F75 V2，VGN V98 Pro V4／V4 TIMI，AJAZZ AK980 PRO，Lofree Flow2 84、Flow Lite84。Logitech K340、MK700、K350、MK320、K800、K520、K270、K230、K400、MK270、K830、K400 Plus、K780、K375s、Craft。
-- **耳机**　Sony WH-1000XM2／XM3／XM4／XM5／XM6、WH-CH520／CH700N／CH720N、WH-H800／H810／H900N／H910N、WH-XB700／XB900N／XB910N、ULT WEAR、WI-1000X／1000XM2、WI-C100／C600N、WI-SP600N、WF-1000X／1000XM3／1000XM4／1000XM5／1000XM6、WF-C500／C510／C700N／C710N、WF-SP700N／SP800N、LinkBuds、LinkBuds S、LinkBuds Fit。
+- 本次更新了 **116 款设备**的兼容性。
+- **鼠标 46 款**　迈从、ATK、VXE、G-Wolves、LAMZU、Alienware、Dark Project
+- **键盘 35 款**　狼蛛、EPOMAKER、VGN、黑爵、洛斐、罗技
+- **耳机 35 款**　索尼（Sony）
 
 ### 修复
 
-- 关闭「始终置顶」后，任务栏电量会在前台应用全屏时隐藏，退出全屏后恢复。
-- 悬浮图标使用「轻量数字」样式时，单台设备的图标显示在电量左侧。
-- Sony 蓝牙电量查询按握手确认协议代际，再发送该代的只读命令。
-- 修正部分 MCHOSE 2.4G 键盘接收器反复上报未确认的 100% 时，界面仍显示实时电量的问题。
-- ATK A9 Pro Max 2.0 NK 的 2.4G 电量标注为估算值。充电时同轮读数不一致，仅显示已确认的充电状态。
+- 关闭「始终置顶」后，全屏时自动隐藏任务栏电量。
+- 「轻量数字」模式下，单台设备的图标也显示在电量左侧。
+- 修复部分迈从键盘电量一直显示为 100% 的问题。
+- 优化 ATK A9 Pro Max 2.0 NK 充电显示，标注估算电量。
+- 修复部分索尼耳机蓝牙电量读取异常的问题。
 
 ### 调整
 
-- 移除玻璃任务栏及其设置和菜单入口，保留任务栏电量的样式与位置选项。
+- 移除玻璃任务栏，保留电量条的样式和位置设置。
 
 ## MouseDock 1.3.2（2026-12-10，Windows x64）
 

@@ -65,6 +65,16 @@ internal static class UpdateNotesChecks
                 .All(name => currentUpdate.Devices.Any(item => item.Contains(name))) &&
             currentUpdate.Fixes.Any(item => item.Contains("罗技 HID++")),
             "The 1.3.2 announcement must list device additions under device compatibility.");
+        var summary = ReleaseNotes.Read(new StringReader(changelog), "1.3.3");
+        Require(summary.Features.Count == 0 && summary.Devices.Count == 4 &&
+            summary.Devices[0].Contains("116 款设备") &&
+            new[] { "鼠标 46 款", "键盘 35 款", "耳机 35 款" }
+                .Select((label, i) => summary.Devices[i + 1].StartsWith($"**{label}**　")).All(ok => ok) &&
+            new[] { "迈从", "ATK", "VXE", "G-Wolves", "LAMZU", "Alienware", "Dark Project",
+                "狼蛛", "EPOMAKER", "VGN", "黑爵", "洛斐", "罗技", "索尼" }
+                .All(brand => summary.Devices.Any(row => row.Contains(brand))) &&
+            summary.Adjustments.Single().Contains("移除玻璃任务栏") && summary.Fixes.Any(item => item.Contains("始终置顶")),
+            "The 1.3.3 notice must summarize device counts and brands and separate the retired overlay.");
         var entries = archived.Features.Concat(archived.Devices).Concat(archived.Fixes)
             .Concat(update.Features).Concat(update.Devices).Concat(update.Fixes);
         Require(!entries.Any(item => item.Contains("玻璃任务栏") || item.Contains("373B:11DC") || item.Contains("分支整合记录")),
@@ -83,13 +93,27 @@ internal static class UpdateNotesChecks
                 var header = (Grid)banner.Child;
                 var heading = (StackPanel)header.Children[0];
                 var sectionHeadings = groups.Children.OfType<TextBlock>().Select(block => block.Text);
-                string[] expectedHeadings = notes.Features.Count == 0 ? ["设备兼容性", "修复"] : ["新功能", "设备兼容性", "修复"];
+                var expectedHeadings = new List<string>();
+                if (notes.Features.Count > 0) expectedHeadings.Add("新功能");
+                expectedHeadings.Add("设备兼容性");
+                expectedHeadings.Add("修复");
+                if (notes.Adjustments.Count > 0) expectedHeadings.Add("调整");
                 Require(((TextBlock)heading.Children[1]).Text == $"MouseDock v{notes.Version}" &&
                     sectionHeadings.SequenceEqual(expectedHeadings), "The visible version or section headings are incorrect.");
                 var deviceHeading = groups.Children.OfType<TextBlock>().Single(block => block.Text == "设备兼容性");
                 var firstDevice = (DockPanel)groups.Children[groups.Children.IndexOf(deviceHeading) + 1];
-                Require(firstDevice.Children.OfType<TextBlock>().Single().Text == notes.Devices[0],
-                    "The first device entry was not rendered under device compatibility.");
+                var summaryText = firstDevice.Children.OfType<TextBlock>().Single();
+                string rendered = new System.Windows.Documents.TextRange(summaryText.ContentStart, summaryText.ContentEnd).Text;
+                Require(rendered == notes.Devices[0].Replace("**", ""),
+                    $"The first device entry did not match the notice. Rendered [{rendered}], source [{notes.Devices[0]}].");
+                if (notes.Version == "1.3.3")
+                {
+                    var rows = groups.Children.OfType<DockPanel>().Skip(1).Take(3).ToList();
+                    Require(rows.Count == 3 && rows.Select((row, i) =>
+                        string.Join("　", row.Children.OfType<TextBlock>().Select(t => t.Text)) ==
+                            notes.Devices[i + 1].Replace("**", "")).All(ok => ok),
+                        "Brand columns or visible counts do not match the bundled notes.");
+                }
                 Require(window.Dismiss.IsDefault && window.Dismiss.IsCancel && window.Dismiss.IsVisible &&
                     body.ViewportHeight > 0, "The notes or the fixed acknowledgment button cannot be reached.");
                 Require(banner.ActualHeight is >= 76 and <= 90, "The banner takes up too much room above the release notes.");
