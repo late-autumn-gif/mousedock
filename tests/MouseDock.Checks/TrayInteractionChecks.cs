@@ -186,9 +186,9 @@ internal static class TrayInteractionChecks
                 int rightEdge = hover.Width - 1 - nearEdge;
                 Require(hover.GetPixel(nearEdge, rowCenter) != idle.GetPixel(nearEdge, rowCenter) &&
                     hover.GetPixel(rightEdge, rowCenter) != idle.GetPixel(rightEdge, rowCenter) &&
-                    hover.GetPixel(1, rowCenter) == idle.GetPixel(1, rowCenter) &&
-                    hover.GetPixel(hover.Width - 2, rowCenter) == idle.GetPixel(hover.Width - 2, rowCenter),
-                    "The row highlight must reach both gutters while keeping the popup rim intact.");
+                    hover.GetPixel(1, rowCenter) != idle.GetPixel(1, rowCenter) &&
+                    hover.GetPixel(hover.Width - 2, rowCenter) != idle.GetPixel(hover.Width - 2, rowCenter),
+                    "The row highlight must span the full popup width at both edges.");
             }
             hover.Save(output + "/menu-hover.png");
 

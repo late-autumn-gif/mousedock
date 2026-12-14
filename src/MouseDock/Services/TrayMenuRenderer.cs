@@ -117,7 +117,6 @@ internal sealed class TrayMenuRenderer : Forms.ToolStripProfessionalRenderer
     }
 
     private int CornerRadius => (int)Math.Round(14 * menu.DeviceDpi / 96d);
-    private int PlateInset => (int)Math.Round(6 * menu.DeviceDpi / 96d);
 
     private void UpdateOutline(object sender, EventArgs e)
     {
@@ -243,38 +242,24 @@ internal sealed class TrayMenuRenderer : Forms.ToolStripProfessionalRenderer
             if (!highlight.IsEmpty && highlight.Width > 10 && highlight.Height > 8)
             {
                 bool local = tiltedItem != null && strength > 0 && highlight == ItemPlate(tiltedItem);
-                var rounded = Rectangle.Round(highlight);
-                int radius = Math.Min((int)(8 * dpi), rounded.Height / 2);
-                using var plate = local ? ProjectedPlate(motion, highlight, radius, strength) : Rounded(rounded, radius);
+                // 高亮按整个弹出窗的宽度绘制，外轮廓由窗口 Region 裁切。
+                // 保留指针跟随光效，但不让倾斜变换在两端留下空隙。
+                var row = Rectangle.Round(highlight);
                 using var ink = new SolidBrush(ThemeTable.C(Palette.Mix(theme.Surface,
                     ColorContrast.Legible(interfaceAccent, new[] { theme.Surface }, 2), .19)));
-                graphics.FillPath(ink, plate);
+                graphics.FillRectangle(ink, row);
                 if (local)
                 {
                     using var light = Glow(motion.Pointer, checkColor, 25, 34 * dpi, strength);
-                    using var edgeLight = Glow(motion.Pointer, checkColor, 72, 24 * dpi, strength);
-                    using var edge = new Pen(edgeLight, dpi);
-                    graphics.FillPath(light, plate);
-                    graphics.DrawPath(edge, plate);
+                    graphics.FillRectangle(light, row);
                 }
             }
         }
         finally { graphics.Restore(state); }
     }
 
-    private static GraphicsPath ProjectedPlate(HoverCardMotion motion, RectangleF bounds, float radius, double strength)
-    {
-        var points = motion.Outline(new Wpf.Rect(bounds.X, bounds.Y, bounds.Width, bounds.Height), radius, strength);
-        var path = new GraphicsPath();
-        path.AddPolygon(Array.ConvertAll(points, point => new PointF((float)point.X, (float)point.Y)));
-        return path;
-    }
-
-    private RectangleF ItemPlate(Forms.ToolStripItem item)
-    {
-        int inset = PlateInset;
-        return new RectangleF(inset, item.Bounds.Top + 1, Math.Max(1, menu.ClientSize.Width - inset * 2), Math.Max(1, item.Height - 2));
-    }
+    private RectangleF ItemPlate(Forms.ToolStripItem item) =>
+        new(0, item.Bounds.Top + 1, menu.ClientSize.Width, Math.Max(1, item.Height - 2));
 
     private RectangleF HighlightAt()
     {
@@ -326,17 +311,8 @@ internal sealed class TrayMenuRenderer : Forms.ToolStripProfessionalRenderer
     protected override void OnRenderMenuItemBackground(Forms.ToolStripItemRenderEventArgs e)
     {
         if (!e.Item.Enabled || (!e.Item.Pressed && !(e.Item.Selected && Wpf.SystemParameters.HighContrast))) return;
-        int inset = PlateInset;
-        int left = Math.Max(0, inset - e.Item.Bounds.Left);
-        int right = Math.Min(e.Item.Width, menu.ClientSize.Width - inset - e.Item.Bounds.Left);
-        int height = e.Item.Height - 2;
-        if (right - left < 12 || height < 12) return;
-        using var path = Rounded(new Rectangle(left, 1, right - left, height), 6);
-        var previous = e.Graphics.SmoothingMode;
-        e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
         using var fill = new SolidBrush(Color.FromArgb(e.Item.Pressed ? 38 : 23, ThemeTable.C(theme.Text)));
-        e.Graphics.FillPath(fill, path);
-        e.Graphics.SmoothingMode = previous;
+        e.Graphics.FillRectangle(fill, 0, 1, e.Item.Width, Math.Max(1, e.Item.Height - 2));
     }
     protected override void OnRenderItemCheck(Forms.ToolStripItemImageRenderEventArgs e)
     {

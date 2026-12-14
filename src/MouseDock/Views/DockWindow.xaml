@@ -236,7 +236,10 @@
                 </Border>
 
             <!-- 设备列表 -->
-            <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Hidden" HorizontalScrollBarVisibility="Disabled" Focusable="False">
+            <ScrollViewer x:Name="HomeScroll" Grid.Row="1" VerticalScrollBarVisibility="Hidden" HorizontalScrollBarVisibility="Disabled" Focusable="False" Visibility="Collapsed">
+                <c:HomeBoard x:Name="HomeGrid" VerticalAlignment="Top"/>
+            </ScrollViewer>
+            <ScrollViewer x:Name="DeviceScroll" Grid.Row="1" VerticalScrollBarVisibility="Hidden" HorizontalScrollBarVisibility="Disabled" Focusable="False">
             <ItemsControl x:Name="DeviceList">
                 <ItemsControl.ItemsPanel>
                     <ItemsPanelTemplate>
@@ -245,7 +248,7 @@
                 </ItemsControl.ItemsPanel>
                 <ItemsControl.ItemTemplate>
                     <DataTemplate>
-                        <StackPanel Margin="0,0,0,6">
+                        <StackPanel x:Name="DeviceStack" Margin="0,0,0,6">
                             <Border x:Name="Row" CornerRadius="10" Padding="8,10,8,10" BorderThickness="1" BorderBrush="{Binding TrackBrush, RelativeSource={RelativeSource AncestorType=Window}}"
                                     c:DeviceActions.Enabled="True"
                                     Background="Transparent" SnapsToDevicePixels="True"
@@ -257,7 +260,8 @@
                                         <ColumnDefinition Width="Auto" />
                                     </Grid.ColumnDefinitions>
 
-                                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                    <ContentControl x:Name="HomeReading" Grid.ColumnSpan="2" Focusable="False" HorizontalContentAlignment="Stretch" Content="{Binding Tag, RelativeSource={RelativeSource TemplatedParent}}"/>
+                                    <StackPanel x:Name="StandardName" Orientation="Horizontal" VerticalAlignment="Center">
                                         <c:DeviceGlyph x:Name="Glyph" Kind="{Binding Kind}" Width="20" Height="20"
                                                        Margin="0,0,10,0" VerticalAlignment="Center"
                                                        Effect="{Binding Readability.GlyphEdge, RelativeSource={RelativeSource AncestorType=Window}}"
@@ -271,7 +275,7 @@
                                         </StackPanel>
                                     </StackPanel>
 
-                                    <StackPanel Grid.Column="1" VerticalAlignment="Center" HorizontalAlignment="Right">
+                                    <StackPanel x:Name="StandardLevel" Grid.Column="1" VerticalAlignment="Center" HorizontalAlignment="Right">
                                         <TextBlock Style="{StaticResource DockReadableText}" x:Name="Pct" Text="{Binding LevelText}" FontSize="24" FontWeight="SemiBold"
                                                    Margin="0,0,7,0" VerticalAlignment="Center">
                                             <TextBlock.Foreground>
@@ -293,7 +297,7 @@
                                     </StackPanel>
     <Button x:Name="DeviceDpiButton" Grid.Row="1" Grid.ColumnSpan="2" Click="OnDpiClick" AutomationProperties.Name="DPI 设置" ToolTip="打开 DPI 设置" Margin="0,10,0,0" Padding="10,8" HorizontalContentAlignment="Stretch" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Window}}" Background="{Binding TrackBrush, RelativeSource={RelativeSource AncestorType=Window}}" BorderThickness="0">
      <Button.Style><Style TargetType="Button" BasedOn="{StaticResource DockAction}"><Setter Property="Visibility" Value="Collapsed"/><Style.Triggers><DataTrigger Binding="{Binding Kind}" Value="Mouse"><Setter Property="Visibility" Value="Visible"/></DataTrigger></Style.Triggers></Style></Button.Style>
-     <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions><TextBlock Style="{StaticResource DockReadableText}" Text="DPI 设置" FontSize="12"/><StackPanel Grid.Column="1" Orientation="Horizontal"><TextBlock Style="{StaticResource DockReadableText}" Text="{Binding DpiLabel}" FontSize="12"/><TextBlock Style="{StaticResource DockReadableText}" Text=" ›" Margin="8,0,0,0"/></StackPanel></Grid>
+     <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions><TextBlock x:Name="DpiSettingTitle" Style="{StaticResource DockReadableText}" Text="DPI 设置" FontSize="12"/><StackPanel Grid.Column="1" Orientation="Horizontal"><TextBlock x:Name="DpiSettingValue" Style="{StaticResource DockReadableText}" Text="{Binding DpiLabel}" FontSize="12" TextTrimming="CharacterEllipsis"/><TextBlock Style="{StaticResource DockReadableText}" Text=" ›" Margin="8,0,0,0"/></StackPanel></Grid>
     </Button>
                                 </Grid>
                             </Border>
@@ -326,6 +330,22 @@
                             </StackPanel>
                         </StackPanel>
                         <DataTemplate.Triggers>
+                            <DataTrigger Binding="{Binding HasContent, ElementName=HomeReading}" Value="True">
+                                <Setter TargetName="DeviceStack" Property="Margin" Value="0"/>
+                                <Setter TargetName="DpiSettingTitle" Property="Visibility" Value="Collapsed"/>
+                                <Setter TargetName="DpiSettingValue" Property="MaxWidth" Value="76"/>
+                                <Setter TargetName="DeviceDpiButton" Property="Padding" Value="5,4"/>
+                                <Setter TargetName="DeviceDpiButton" Property="HorizontalContentAlignment" Value="Center"/>
+                                <Setter TargetName="DeviceDpiButton" Property="Margin" Value="0,6,0,0"/>
+                                <Setter TargetName="DeviceDpiButton" Property="Foreground" Value="{Binding Content.Ink, ElementName=HomeReading}"/>
+                                <Setter TargetName="StandardName" Property="Visibility" Value="Collapsed"/>
+                                <Setter TargetName="StandardLevel" Property="Visibility" Value="Collapsed"/>
+                                <Setter TargetName="Row" Property="Background" Value="{Binding Content.Background, ElementName=HomeReading}"/>
+                                <Setter TargetName="OutputDevicesButton" Property="Content" Value="输出"/>
+                                <Setter TargetName="InputDevicesButton" Property="Content" Value="输入"/>
+                                <Setter TargetName="OutputDevicesButton" Property="ContentTemplate" Value="{x:Null}"/>
+                                <Setter TargetName="InputDevicesButton" Property="ContentTemplate" Value="{x:Null}"/>
+                            </DataTrigger>
                             <DataTrigger Binding="{Binding Kind}" Value="Headset">
                                 <Setter TargetName="HeadsetAudioButtons" Property="Visibility" Value="Visible"/>
                             </DataTrigger>
@@ -350,6 +370,9 @@
                             <DataTrigger Binding="{Binding HasItems, ElementName=DeviceList}" Value="False">
                                 <Setter Property="Visibility" Value="Visible" />
                             </DataTrigger>
+                            <DataTrigger Binding="{Binding Visibility, ElementName=HomeScroll}" Value="Visible">
+                                <Setter Property="Visibility" Value="Collapsed" />
+                            </DataTrigger>
                         </Style.Triggers>
                     </Style>
                 </TextBlock.Style>
@@ -359,9 +382,10 @@
             <Border Grid.Row="2" Margin="0,5,0,0" Padding="6,3">
                 <Grid>
                     <TextBlock Style="{StaticResource DockReadableText}" x:Name="FooterText" Text="安静常驻，抬眼即见。" FontSize="12"
-                               VerticalAlignment="Center" />
+                               VerticalAlignment="Center" Margin="0,0,73,0" TextTrimming="CharacterEllipsis"/>
 
                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                        <Button x:Name="EditLayout" Style="{StaticResource DockAction}" Content="编辑布局" Click="EditHome" ToolTip="编辑布局和添加小组件"/>
                         <Border x:Name="SourceChip" Visibility="Collapsed" CornerRadius="8" Padding="7,3" Background="#10FFFFFF" Margin="0,0,6,0">
                             <TextBlock Style="{StaticResource DockReadableText}" x:Name="SourceText" Text="演示数据" FontSize="9.5" />
                         </Border>

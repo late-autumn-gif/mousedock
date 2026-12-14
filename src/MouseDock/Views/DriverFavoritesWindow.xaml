@@ -1,0 +1,44 @@
+<Window x:Class="MouseDock.Views.DriverFavoritesWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="驱动收藏" Width="450" Height="520" WindowStyle="None" ShowInTaskbar="False"
+        AllowsTransparency="True" Background="Transparent" WindowStartupLocation="CenterOwner"
+        ResizeMode="NoResize" FontFamily="Segoe UI, Microsoft YaHei UI" UseLayoutRounding="True"
+        PreviewKeyDown="OnKey">
+    <Window.Resources><ResourceDictionary Source="HomeStyles.xaml"/></Window.Resources>
+    <Border CornerRadius="18" Margin="9" Background="{DynamicResource Page}" BorderBrush="{DynamicResource Outline}" BorderThickness="1">
+        <Border.Effect><DropShadowEffect BlurRadius="14" ShadowDepth="3" Opacity=".22"/></Border.Effect>
+        <Grid>
+            <Grid Margin="18,14,15,16" x:Name="Browser">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition/>
+                </Grid.RowDefinitions>
+                <DockPanel MouseLeftButtonDown="MoveWindow">
+                    <Button DockPanel.Dock="Right" Click="CloseBrowser" FontFamily="Segoe MDL2 Assets" Content="&#xE8BB;" AutomationProperties.Name="关闭" ToolTip="关闭"/>
+                    <Button x:Name="Scan" DockPanel.Dock="Right" Click="Rescan" Content="重新检测" Foreground="{DynamicResource Accent}" Margin="0,0,4,0"/>
+                    <TextBlock Text="驱动收藏" FontSize="19" FontWeight="Bold" VerticalAlignment="Center"/>
+                </DockPanel>
+                <TextBlock Grid.Row="1" x:Name="Summary" FontSize="12" Foreground="{DynamicResource Dim}" Margin="0,7,0,5" Text="正在检测已安装的驱动…" TextWrapping="Wrap"/>
+                <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                    <StackPanel x:Name="Rows"/>
+                </ScrollViewer>
+            </Grid>
+            <Border x:Name="Confirmation" Background="#57081015" CornerRadius="17" Visibility="Collapsed">
+                <Border Width="348" Padding="21" VerticalAlignment="Center" CornerRadius="14" Background="{DynamicResource Card}"
+                        BorderThickness="1" BorderBrush="{DynamicResource Outline}">
+                    <StackPanel>
+                        <TextBlock x:Name="Question" FontSize="17" FontWeight="SemiBold"/>
+                        <TextBlock x:Name="SelectedName" FontWeight="SemiBold" Margin="0,14,0,4" FontSize="14" TextWrapping="Wrap"/>
+                        <TextBlock x:Name="Location" Foreground="{DynamicResource Dim}" TextWrapping="Wrap" FontSize="12"/>
+                        <TextBlock x:Name="Error" Margin="0,8,0,0" Visibility="Collapsed" Text="保存失败，请检查设置目录权限。"/>
+                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,18,0,0">
+                            <Button x:Name="Cancel" Click="Dismiss" Content="取消" MinWidth="72" Height="34" Margin="0,0,8,0"/>
+                            <Button x:Name="Confirm" Click="ConfirmChange" MinWidth="78" Height="34" Background="{DynamicResource Accent}"
+                                    Foreground="{DynamicResource OnAccent}" FontWeight="SemiBold"/>
+                        </StackPanel>
+                    </StackPanel>
+                </Border>
+            </Border>
+        </Grid>
+    </Border>
+</Window>

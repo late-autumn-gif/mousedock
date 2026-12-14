@@ -43,6 +43,8 @@ namespace MouseDock.Services
                     if (s != null)
                     {
                         existingProfile = true;
+                        s.Home ??= new();
+                        s.Home.Normalize();
                         s.SelectedDeviceIds ??= new System.Collections.Generic.List<string>();
                         s.HiddenDeviceIds ??= new System.Collections.Generic.List<string>();
                         s.DisabledRecognitionDeviceIds ??= new System.Collections.Generic.List<string>();

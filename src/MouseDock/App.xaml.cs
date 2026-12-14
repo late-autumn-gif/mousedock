@@ -894,6 +894,8 @@ namespace MouseDock
             {
                 menu.Items.Add(dock.CreateWallpaperMenu());
                 menu.Items.Add(dock.CreateCardSizeMenu());
+                menu.Items.Add(MenuAction("编辑布局", () => dock.EditHome()));
+                menu.Items.Add(MenuAction("添加小组件", () => dock.EditHome(true)));
             }
             if (owner is MiniWindow)
             {

@@ -279,6 +279,11 @@ namespace MouseDock.Views
             ApplyReadability(theme);
             LowBatteryThreshold = App.Settings.LowBatteryWarn;
             AccentColor = theme.Accent;
+            if (HomeScroll.Visibility == Visibility.Visible)
+            {
+                _homeCards.Clear();
+                RefreshDevices();
+            }
             Accent2Color = theme.Accent2;
             Root.BorderBrush = new SolidColorBrush(theme.Border.A == 0 ? Palette.Mix(theme.Surface, theme.Text, .15) : theme.Border);
             ThemeNameText.Text = theme.Name;
@@ -364,9 +369,8 @@ namespace MouseDock.Views
         public void RefreshDevices()
         {
             
-            if (DeviceList.ItemsSource == null) DeviceList.ItemsSource = App.Battery.VisibleDevices;
+            int displayed = RefreshHome();
             string label = App.Battery.Source?.Label ?? "自动检测";
-            int displayed = App.Battery.VisibleDevices.Count;
             FooterText.Text = _refreshBusy ? "正在扫描已连接的设备…" : $"{displayed} 台设备 · 右键切换样式";
             PinButton.ToolTip = App.Settings.AlwaysOnTop ? "取消始终置顶" : "始终置顶";
             PinButton.Background = App.Settings.AlwaysOnTop ? TrackBrush : Brushes.Transparent;

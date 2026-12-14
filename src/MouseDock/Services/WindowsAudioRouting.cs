@@ -4,6 +4,7 @@ using System.Linq;
 using System.Runtime.InteropServices;
 using System.Text.RegularExpressions;
 using NAudio.CoreAudioApi;
+using MouseDock.Models;
 
 namespace MouseDock.Services;
 
@@ -168,6 +169,16 @@ internal static partial class WindowsAudioRouting
         var labels = new[] { endpoint.FriendlyName, endpoint.ModelName, endpoint.Adapter }
             .Select(label => Regex.Replace(label.Trim(), @"^\d+\s*-\s*", ""));
         return labels.Any(label => names.Any(model => !string.IsNullOrWhiteSpace(model) && IsSame(label, model.Trim())));
+    }
+
+    internal static AudioActionResult SwitchScene(SoundScene scene, AudioInventory inventory,
+        Func<EndpointPair, AudioActionResult> apply = null)
+    {
+        var output = inventory.Output.Devices.FirstOrDefault(d => IsSame(d.Id, scene.Output));
+        var input = inventory.Input.Devices.FirstOrDefault(d => IsSame(d.Id, scene.Input));
+        if (output == null || (!string.IsNullOrEmpty(scene.Input) && input == null))
+            return new(false, "场景中的设备已断开，已保留当前设置。");
+        lock (SwitchGate) return (apply ?? ApplyCardPair)(new(output, input));
     }
 
     private static AudioActionResult ApplyCardPair(EndpointPair pair)
