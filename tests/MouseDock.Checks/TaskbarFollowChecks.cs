@@ -396,49 +396,25 @@ internal static class TaskbarFollowChecks
         finally { window.Close(); edge.Close(); }
     }
 
-    internal static void GlassControls()
+    internal static void RetiredOverlay()
     {
         using var fixture = new Fixture();
-        fixture.Settings.SurfaceMode = "icon";
-        fixture.Settings.TaskbarStyle = "pill";
+        Directory.CreateDirectory(SettingsStore.Dir);
+        File.WriteAllText(SettingsStore.FilePath,
+            """{"TaskbarGlassOverlay":true,"TaskbarStyle":"pill","TaskbarOffset":24,"AlwaysOnTop":false}""");
+        var profile = SettingsStore.Load();
+        Require(profile.TaskbarStyle == "pill" && profile.TaskbarOffset == 24 && !profile.AlwaysOnTop &&
+            SettingsStore.TrySave(profile) && !File.ReadAllText(SettingsStore.FilePath).Contains("TaskbarGlassOverlay"),
+            "The retired flag should disappear on normal save without losing other options.");
         var settings = new SettingsWindow();
-        var taskbar = new TaskbarWindow();
-        typeof(MouseDock.App).GetProperty("SettingsView")!.SetValue(null, settings);
-        typeof(MouseDock.App).GetProperty("Taskbar")!.SetValue(null, taskbar);
         try
         {
             settings.Reload();
-            var backdrop = (CheckBox)settings.FindName("TaskbarGlassOverlayBox");
-            TaskbarBatteryStrip Strip() => (TaskbarBatteryStrip)((Viewbox)taskbar.Content).Child;
-            var stylePanel = (FrameworkElement)settings.FindName("TaskbarStylePanel");
-            Require(stylePanel.Visibility == Visibility.Collapsed && !backdrop.IsDescendantOf(stylePanel),
-                "The glass control must be available outside taskbar battery mode.");
-            MenuItem Menu() => MouseDock.App.CreateQuickMenu(settings).Items.OfType<MenuItem>()
-                .Single(item => Equals(item.Header, "玻璃任务栏"));
-            Require(backdrop.IsChecked == false && !Menu().IsChecked && Strip().StyleName == "pill",
-                "The full-width glass setting must start disabled for an existing profile.");
-            var originalStrip = Strip();
-            backdrop.IsChecked = true;
-            backdrop.RaiseEvent(new RoutedEventArgs(CheckBox.ClickEvent));
-            var menu = Menu();
-            Require(menu.IsChecked && ReferenceEquals(originalStrip, Strip()) && SettingsStore.Load().TaskbarGlassOverlay && fixture.Settings.SurfaceMode == "icon",
-                "Enabling glass must retain the existing battery controls and save the background setting.");
-            Require(settings.FindName("TaskbarGlassBox") == null &&
-                !MouseDock.App.CreateQuickMenu(taskbar).Items.OfType<MenuItem>()
-                    .Any(item => Equals(item.Header, "玻璃任务栏电量")),
-                "There must be only the full-width glass option.");
-            menu.IsChecked = false;
-            menu.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
-            var saved = SettingsStore.Load();
-            Require(backdrop.IsChecked == false && ReferenceEquals(originalStrip, Strip()) &&
-                !saved.TaskbarGlassOverlay && saved.TaskbarStyle == "pill" && saved.SurfaceMode == "icon",
-                "Turning glass off in the menu must sync settings while preserving the battery style.");
+            Require(settings.FindName("TaskbarGlassOverlayBox") == null &&
+                !MouseDock.App.CreateQuickMenu(settings).Items.OfType<MenuItem>().Any(i => Equals(i.Header, "玻璃任务栏")),
+                "A retired taskbar overlay control is still reachable.");
         }
-        finally
-        {
-            taskbar.Close();
-            settings.Close();
-        }
+        finally { settings.Close(); }
     }
 
     internal static void SettingsControl()

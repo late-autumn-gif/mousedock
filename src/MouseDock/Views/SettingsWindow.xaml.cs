@@ -146,7 +146,6 @@ namespace MouseDock.Views
                 EdgeInsetSlider.Value = double.IsFinite(s.EdgeInset) ? Math.Clamp(s.EdgeInset, 0, 160) : 12;
                 EdgeInsetValue.Text = $"{EdgeInsetSlider.Value:0}";
                 SyncTaskbarSize();
-                SyncTaskbarGlass();
                 SyncEdgeSize();
                 if (TopmostBox != null) TopmostBox.IsChecked = s.AlwaysOnTop;
                 if (ClickThroughBox != null) ClickThroughBox.IsChecked = s.ClickThrough;
@@ -993,11 +992,6 @@ namespace MouseDock.Views
             App.SetSurface(mode);
         }
 
-
-        internal void SyncTaskbarGlass() => TaskbarGlassOverlayBox.IsChecked = App.Settings.TaskbarGlassOverlay;
-
-        private void OnTaskbarGlassOverlayClick(object sender, RoutedEventArgs e) =>
-            App.SetTaskbarGlassOverlay(TaskbarGlassOverlayBox.IsChecked == true);
 
         private void OnTaskbarOffsetChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
         {

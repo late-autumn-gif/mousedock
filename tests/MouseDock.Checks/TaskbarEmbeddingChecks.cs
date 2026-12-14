@@ -27,148 +27,6 @@ internal static class TaskbarEmbeddingChecks
     [StructLayout(LayoutKind.Sequential)]
     private struct NativePoint { public int X, Y; }
 
-    internal static void GlassOverlay()
-    {
-        // A striped input lets the test distinguish displaced pixels from an edge tint.
-        const int length = 16, depth = 12, lens = 8;
-        foreach (bool verticalSource in new[] { false, true })
-        foreach (bool leading in new[] { false, true })
-        {
-            var input = new byte[length * depth * 4];
-            var output = new byte[length * lens * 4];
-            for (int across = 0; across < depth; across++)
-                for (int along = 0; along < length; along++)
-                {
-                    int offset = 4 * (verticalSource ? along * depth + across : across * length + along);
-                    byte value = (byte)((leading ? depth - 1 - across : across) * 20);
-                    input[offset] = input[offset + 1] = input[offset + 2] = value;
-                }
-            TaskbarGlassRefraction.BendPixels(input, output, length, depth, lens, verticalSource, leading);
-            int Pixel(int row) => 4 * (verticalSource
-                ? 5 * lens + (leading ? row : lens - 1 - row)
-                : (leading ? row : lens - 1 - row) * length + 5);
-            int edge = Pixel(0);
-            Require(output[edge + 3] > 0 && output[edge + 1] > output[edge] && output[edge] > 0 &&
-                output[Pixel(lens - 1) + 3] == 0, "Glass must displace and disperse sample pixels with a clear inner edge.");
-            var body = new byte[4 * 3 * 4];
-            TaskbarGlassRefraction.PaintBody(input, body, length, depth, 4, 3, verticalSource, leading, 1);
-            Require(body[3] is >= 70 and <= 100 && body[0] > 0 && body[0] < body[3],
-                "The base glass must transmit the sampled colors at partial opacity.");
-        }
-
-        var bars = TaskbarAnchor.VisibleTaskbars();
-        Require(bars.Count > 0, "The glass check requires a visible native taskbar.");
-        var bounds = bars[FindWindow("Shell_TrayWnd", null)];
-        var point = new NativePoint { X = (int)(bounds.Left + bounds.Width * .15), Y = (int)(bounds.Top + bounds.Height * .5) };
-        var target = WindowFromPoint(point);
-        const string title = "MouseDock 玻璃任务栏";
-        HwndSource? FixtureWindow() => PresentationSource.CurrentSources.OfType<HwndSource>()
-            .FirstOrDefault(source => source.RootVisual is Window { Title: title } &&
-                GetWindowRect(source.Handle, out var r) &&
-                new Rect(r.Left, r.Top, r.Right - r.Left, r.Bottom - r.Top) == bounds);
-
-        var pointer = (Pressed: false, Position: new Point(point.X, point.Y));
-        using (var overlay = new TaskbarGlassOverlay(Dispatcher.CurrentDispatcher, () => pointer))
-        {
-            Require(FixtureWindow()?.RootVisual is Window { Opacity: 0 },
-                "The overlay must wait for its first frame before becoming visible.");
-            Pump(1050);
-            Require(FixtureWindow()?.RootVisual is Window { Opacity: 1 },
-                "The overlay must reveal the first complete frame.");
-            var handle = FixtureWindow()?.Handle ?? IntPtr.Zero;
-            Require(handle != IntPtr.Zero && GetWindowRect(handle, out var rect) &&
-                new Rect(rect.Left, rect.Top, rect.Right - rect.Left, rect.Bottom - rect.Top) == bounds,
-                "Glass must cover the full native taskbar bounds.");
-            Require((GetWindowLong(handle, -20) & 0x08080020) == 0x08080020,
-                "The glass window must be layered, non-activating and click-through.");
-            Require(WindowFromPoint(point) == target && target != handle,
-                "Native hit testing must still reach the same taskbar target.");
-            var visual = HwndSource.FromHwnd(handle)!.RootVisual!;
-            var dpi = VisualTreeHelper.GetDpi(visual);
-            int width = (int)bounds.Width, height = (int)bounds.Height;
-            System.Windows.Media.Imaging.RenderTargetBitmap Render()
-            {
-                var image = new System.Windows.Media.Imaging.RenderTargetBitmap(
-                    width, height, dpi.PixelsPerInchX, dpi.PixelsPerInchY, PixelFormats.Pbgra32);
-                image.Render(visual);
-                return image;
-            }
-            var pixels = Render();
-            bool vertical = height > width;
-            byte Alpha(int length, int cross)
-            {
-                var sample = new byte[4];
-                pixels.CopyPixels(vertical ? new Int32Rect(cross, length, 1, 1)
-                    : new Int32Rect(length, cross, 1, 1), sample, 4, 0);
-                return sample[3];
-            }
-            int center = (int)((vertical ? height : width) * .15);
-            var iconBoxes = TaskbarLayoutReader.GlassIconBounds(FindWindow("Shell_TrayWnd", null), bounds, dpi.DpiScaleX);
-            int DrawnIcons() => iconBoxes.Count(box =>
-            {
-                int x = (int)(box.X - bounds.X), y = (int)(box.Y - bounds.Y);
-                for (int dy = 0; dy < (int)box.Height; dy++)
-                for (int dx = 0; dx < (int)box.Width; dx++)
-                {
-                    int cross = vertical ? x + dx : y + dy;
-                    int thickness = vertical ? width : height;
-                    if (cross < thickness * .34 || cross > thickness * .66) continue;
-                    if ((vertical ? Alpha(y + dy, cross) : Alpha(x + dx, cross)) >= 225) return true;
-                }
-                return false;
-            });
-            int drawn = DrawnIcons();
-            Console.WriteLine($"Glass icon silhouettes: {drawn}/{iconBoxes.Length} candidates.");
-            Require(iconBoxes.Length > 0 && drawn > 0,
-                "Native app and tray icon silhouettes must appear in the material overlay.");
-            int span = vertical ? width : height;
-            byte bodyAlpha = Alpha(center, span / 2);
-            Require(bodyAlpha is >= 70 and <= 130 &&
-                Alpha(center, 1) > bodyAlpha && Alpha(center, span - 2) > bodyAlpha,
-                "Glass must fill the bar with a translucent body and retain brighter bevels.");
-            var monitor = System.Windows.Forms.Screen.FromHandle(FindWindow("Shell_TrayWnd", null)).Bounds;
-            bool leadingEdge = vertical ? bounds.Left + bounds.Width / 2 > monitor.Left + monitor.Width / 2
-                : bounds.Top + bounds.Height / 2 > monitor.Top + monitor.Height / 2;
-            int insideBevel = (int)Math.Ceiling(7 * (vertical ? dpi.DpiScaleX : dpi.DpiScaleY));
-            if (insideBevel < span / 3 - 1)
-                Require(Alpha(center, leadingEdge ? insideBevel : span - 1 - insideBevel) > bodyAlpha,
-                    "The real desktop sample must extend into the lens beyond the painted highlights.");
-            if (Environment.GetEnvironmentVariable("MOUSEDOCK_FULL_GLASS_PREVIEW") is { Length: > 0 } path)
-            {
-                using var bitmap = new System.Drawing.Bitmap((int)bounds.Width, (int)bounds.Height);
-                using var graphics = System.Drawing.Graphics.FromImage(bitmap);
-                graphics.CopyFromScreen((int)bounds.Left, (int)bounds.Top, 0, 0, bitmap.Size);
-                bitmap.Save(path, System.Drawing.Imaging.ImageFormat.Png);
-            }
-            pointer.Pressed = true;
-            Pump(65);
-            pixels = Render();
-            Require(DrawnIcons() > 0, "A stationary press must not clear the glass icons.");
-            pointer.Pressed = false;
-            Pump(125);
-            pixels = Render();
-            Require(DrawnIcons() > 0, "An ordinary click must keep the glass icons visible.");
-            pointer.Pressed = true;
-            Pump(65);
-            pointer.Position = new Point(bounds.Left - 30, bounds.Top - 30);
-            Pump(65);
-            pixels = Render();
-            Require(DrawnIcons() == 0 && Alpha(center, span / 2) >= 70,
-                "Crossing the drag threshold must clear old icons while keeping the glass background.");
-            Pump(580);
-            pixels = Render();
-            Require(DrawnIcons() == 0, "Dragging off the bar must not restore old icon silhouettes.");
-            pointer.Pressed = false;
-            Pump(125);
-            pixels = Render();
-            Require(DrawnIcons() == 0, "Released icons must stay native while Explorer settles.");
-            Pump(950);
-            pixels = Render();
-            Require(DrawnIcons() > 0, "Stable taskbar icons must get their glass material back.");
-        }
-        Require(FixtureWindow() == null, "Disabling glass must remove the coverage window.");
-    }
-
     internal static void AttachedToTaskbar()
     {
         using var fixture = new Fixture();
@@ -355,6 +213,50 @@ internal static class TaskbarEmbeddingChecks
                 "Foreground coverage did not distinguish the battery area from the shell.");
         }
         finally { overlay.Close(); }
+    }
+
+    internal static void FullscreenPlacement()
+    {
+        var host = new Window { WindowStyle = WindowStyle.None, Width = 480, Height = 40,
+            ShowActivated = false, ShowInTaskbar = false, Topmost = true, Opacity = 0 };
+        var video = new Window { WindowStyle = WindowStyle.None, ResizeMode = ResizeMode.NoResize,
+            ShowActivated = false, ShowInTaskbar = false, Opacity = 0, Width = 320, Height = 180 };
+        try
+        {
+            host.Show();
+            video.Show();
+            using var fixture = new Fixture();
+            var window = fixture.Window;
+            window.Show();
+            var bar = new WindowInteropHelper(host).Handle;
+            var front = new WindowInteropHelper(video).Handle;
+            var strip = new WindowInteropHelper(window).Handle;
+            var screen = System.Windows.Forms.Screen.FromHandle(bar).Bounds;
+            var placement = new Rect(screen.Left, screen.Bottom - 40, screen.Width, 40);
+            void Refresh() => window.UpdatePlacement(bar, placement, 3, 1, front);
+            void Resize(int height) => Require(SetWindowPos(front, bar, screen.Left, screen.Top,
+                screen.Width, height, 0x0010), "Cannot resize the foreground window.");
+            Resize(screen.Height);
+            Require(!TaskbarAnchor.ForegroundCoversPlacement(front, strip, bar, placement),
+                "The fixture must reproduce a full screen behind the shell.");
+            MouseDock.App.Settings.AlwaysOnTop = true;
+            Refresh();
+            Require(window.Opacity == 1 && window.IsHitTestVisible, "Explicit topmost was ignored.");
+            MouseDock.App.Settings.AlwaysOnTop = false;
+            Refresh();
+            Refresh();
+            Require(window.Opacity == 0 && !window.IsHitTestVisible && !window.UsesScreenEdge &&
+                !window.Topmost && (GetWindowLong(strip, -20) & 8) == 0, "Fullscreen retained the topmost strip.");
+            Resize(screen.Height - 40);
+            Refresh();
+            Require(window.Opacity == 1 && window.IsHitTestVisible, "Leaving fullscreen did not restore the strip.");
+            Resize(screen.Height);
+            MouseDock.App.Settings.TaskbarFollowIcons = true;
+            Refresh();
+            Require(window.Opacity == 0 && !window.UsesScreenEdge && (GetWindowLong(strip, -20) & 8) == 0,
+                "Fullscreen must precede layout, overflow and temporary native topmost.");
+        }
+        finally { video.Close(); host.Close(); }
     }
 
     internal static void ForegroundLayer()

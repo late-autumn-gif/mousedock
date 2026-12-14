@@ -530,12 +530,9 @@
                                 </Button>
                             </c:FluidSelectionGrid>
                         </Border>
-<Border Style="{StaticResource Card}">
+                    <Border Style="{StaticResource Card}">
                         <StackPanel>
-
-                            <CheckBox x:Name="TaskbarGlassOverlayBox" Content="玻璃任务栏" Margin="4,10,0,0"
-                                      Click="OnTaskbarGlassOverlayClick" ToolTip="独立于电量显示方式，开启整条 Windows 任务栏的玻璃背景。"/>
-                            <TextBlock Text="电量环样式" FontWeight="SemiBold" Margin="0,14,0,5"/>
+                            <TextBlock Text="电量环样式" FontWeight="SemiBold" Margin="0,0,0,5"/>
                             <c:FluidSelectionGrid Columns="2" Margin="0,0,-8,0" Fill="{DynamicResource ThemeChoiceBrush}" TileBrush="{DynamicResource ControlFillBrush}">
                                 <RadioButton x:Name="RingContinuous" GroupName="BatteryRing" Style="{StaticResource FluidChoice}" Margin="0,0,8,8" Checked="OnBatteryRingStyleChanged">
                                     <StackPanel Orientation="Horizontal">

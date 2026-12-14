@@ -119,7 +119,7 @@ internal static partial class BatteryReplay
             bool HasConfirmedNotCharging(string receiver) => queries.Any(query =>
                 query.Receiver == receiver && query.ObservedPercent.HasValue && (query.Protocol switch
                 {
-                    "ExtraHeadset:AlienwareAw920H" or "ExtraHeadset:FifineHt6" or
+                    "MchoseModern" or "ExtraHeadset:AlienwareAw920H" or "ExtraHeadset:FifineHt6" or
                         "ExtraHeadset:" + HeadsetExpansionSteelSeries.Family or
                         HyperXPulsefireSagaProProtocol.Reader or IoAuroraProtocol.ReceiverReader or IoAuroraProtocol.WiredReader or
                         ValkyrieMouseProtocol.Reader or ValkyrieGet10Protocol.ReplayReader or ArbiterAkitsuProtocol.Reader =>
@@ -339,6 +339,7 @@ internal static partial class BatteryReplay
 
     internal static Result Replay(Query query, Collection[] collections)
     {
+        if (query.Protocol == "MchoseModern") return ReplayModernMouse(query, collections);
         if (query.Protocol == "WindowsGameController") return ReplaySystemController(query);
         if (query.Protocol == "XInputBatteryDiagnostics") return ReplayXInputBattery(query);
         if (query.Protocol == KeyboardExpansionK87By.Reader) return ReplayK87By(query, collections);

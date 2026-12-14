@@ -134,29 +134,6 @@ internal sealed class TaskbarLayoutReader : IDisposable
         return items.ToArray();
     }
 
-    internal static Rect[] GlassIconBounds(IntPtr host, Rect bar, double dpi)
-    {
-        bool vertical = bar.Height > bar.Width;
-        return ReadElements(host)
-            .Where(item => !item.Offscreen && item.ProcessId != Environment.ProcessId &&
-                (item.Button || item.Id is "SystemTrayIcon" or "NotifyItemIcon" or "StartButton"
-                    or "SearchButton" or "TaskViewButton") &&
-                item.ClassName is not ("TrayNotifyWnd" or "SystemTray.ShowDesktopButton") &&
-                !item.Bounds.IsEmpty && bar.Contains(item.Bounds))
-            .Where(item => (vertical ? item.Bounds.Height : item.Bounds.Width) <= 56 * dpi ||
-                (!vertical && (item.Id ?? "").StartsWith("Appid:", StringComparison.Ordinal)))
-            .Select(item =>
-            {
-                var box = item.Bounds;
-                bool hasCompactGlyph = (item.ClassName ?? "").StartsWith("SystemTray.", StringComparison.Ordinal);
-                double glyph = (hasCompactGlyph ? 23 : 31) * dpi;
-                double width = Math.Min(box.Width, glyph), height = Math.Min(box.Height, glyph);
-                double left = box.Width > 56 * dpi ? box.X + 6 * dpi : box.X + (box.Width - width) / 2;
-                return new Rect(Math.Floor(left),
-                    Math.Floor(box.Y + (box.Height - height) / 2), Math.Floor(width), Math.Floor(height));
-            }).Distinct().ToArray();
-    }
-
     internal static TaskbarLayoutSnapshot Build(Rect bounds, uint edge, TaskbarElement[] elements)
     {
         bool Valid(Rect rect) => !rect.IsEmpty && rect.Width > 0 && rect.Height > 0 &&

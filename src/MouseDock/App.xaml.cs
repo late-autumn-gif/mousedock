@@ -301,8 +301,6 @@ namespace MouseDock
             }
 
             RestoreStartupSurface();
-            UpdateTaskbarGlassOverlay();
-            Exit += (_, _) => _taskbarGlassOverlay?.Dispose();
             SessionEnding += (_, _) => SaveWindowPositions();
             Dispatcher.BeginInvoke(new Action(() => ShowStartupNotice(existingProfile)), DispatcherPriority.ApplicationIdle);
             _ = CheckUpdateOnStartupAsync();
@@ -456,9 +454,6 @@ namespace MouseDock
             var surfaceMenu = new TraySurfaceMenu(SetSurface);
             menu.Items.Add(surfaceMenu);
             menu.Items.Add(CreateTrayAppearanceMenu());
-            var glass = new WinForms.ToolStripMenuItem("玻璃任务栏") { Checked = Settings.TaskbarGlassOverlay };
-            glass.Click += (_, _) => SetTaskbarGlassOverlay(!Settings.TaskbarGlassOverlay);
-            menu.Items.Add(glass);
             var pin = new WinForms.ToolStripMenuItem("始终置顶");
             pin.Click += (_, _) => { Settings.AlwaysOnTop = !Settings.AlwaysOnTop; ApplyWindowBehavior(); SaveSettings(); SettingsView?.Reload(); };
             menu.Items.Add(pin);
@@ -479,7 +474,6 @@ namespace MouseDock
             {
                 _trayClickTimer?.Stop();
                 surfaceMenu.RefreshSelection(Settings.SurfaceMode);
-                glass.Checked = Settings.TaskbarGlassOverlay;
                 pin.Checked = Settings.AlwaysOnTop;
                 through.Checked = Settings.ClickThrough;
                 TrayMenuRenderer.Apply(menu, Theme);
@@ -855,28 +849,6 @@ namespace MouseDock
             SettingsView?.SyncSharedStyleSelection();
         }
 
-        private static TaskbarGlassOverlay _taskbarGlassOverlay;
-
-        private static void UpdateTaskbarGlassOverlay()
-        {
-            if (Settings.TaskbarGlassOverlay && Current is App app)
-            {
-                _taskbarGlassOverlay ??= new TaskbarGlassOverlay(app.Dispatcher);
-                return;
-            }
-            _taskbarGlassOverlay?.Dispose();
-            _taskbarGlassOverlay = null;
-        }
-
-        internal static void SetTaskbarGlassOverlay(bool enabled)
-        {
-            if (Settings.TaskbarGlassOverlay == enabled) return;
-            Settings.TaskbarGlassOverlay = enabled;
-            UpdateTaskbarGlassOverlay();
-            SaveSettings();
-            SettingsView?.SyncTaskbarGlass();
-        }
-
         public static void ShowIconIfNeeded()
         {
             SetSurface("icon");
@@ -918,14 +890,6 @@ namespace MouseDock
             AddSurfaceChoices(menu.Items);
             menu.Items.Add(new Separator());
             menu.Items.Add(CreateAppearanceMenu());
-            var overlay = new MenuItem
-            {
-                Header = "玻璃任务栏",
-                IsCheckable = true,
-                IsChecked = Settings.TaskbarGlassOverlay
-            };
-            overlay.Click += (_, _) => SetTaskbarGlassOverlay(overlay.IsChecked);
-            menu.Items.Add(overlay);
             if (owner is DockWindow dock)
             {
                 menu.Items.Add(dock.CreateWallpaperMenu());

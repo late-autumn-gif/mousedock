@@ -52,6 +52,8 @@ internal static class AdditionalPeripheralPowerRegression
             (0x3554, 0xF57C, "Kysona M600", Compx, false, null, null),
             (0x3554, 0xF57D, "Kysona M600", Compx, true, null, null),
             (0x3554, 0xF53E, "Dark Project Nexus", Compx, false, null, null),
+            (0x3554, 0xFB0A, "Dark Project Novus", Compx, false, null, null),
+            (0x373B, 0x103F, "VXE MAD R", Compx, true, 1, true),
             (0x3554, 0xF539, "ARDOR GAMING Alpha", Compx, false, null, null),
             (0x3554, 0xF567, "AJAZZ AJ199 4K", Compx, false, 1, null),
             (0x3554, 0xFB16, "Lofree Hypace", Compx, false, null, true),
@@ -162,6 +164,26 @@ internal static class AdditionalPeripheralPowerRegression
             Check(ReadWire(profile, new(silent, profile.Input, profile.Output), null).Level == -1 &&
                 silent.Commands.Count == 1 && silent.Now <= ReplyMs + 5, id + " read timeout with no carried-over level");
         }
+
+        var cable = Find(0x373B, 0x103F, "MAD R");
+        var novus = Find(0x3554, 0xFB0A, "Dark Project Novus Receiver");
+        Check(cable != null && novus != null && Find(0x3554, 0xFB0A, "Wireless Receiver") == null &&
+            Find(0x373B, 0x103F, "MAD R MAJOR") == null, "exact product identity for MAD R USB and Novus");
+        var recorded = Convert.FromHexString("0804000000025F01107A0000000000005D");
+        Check(Decode(cable!, recorded) is { Level: 95, ChargingKnown: true, Charging: true } &&
+            Decode(novus!, recorded) is { Level: 95, ChargingKnown: false }, "only MAD R USB may interpret the charge flag");
+        var mouse = new HidDiscovery.Bucket
+        {
+            Vid = 0x373B, Pid = 0x103F, Product = "MAD R", Kind = DeviceKind.Mouse,
+            ExtraRoute = ExtraDeviceRoutes.Find(0x373B, 0x103F, "MAD R"), ExtraModel = "VXE MAD R",
+            Battery = 95, Charging = true
+        };
+        Check(mouse.ToDevice() is { Level: -1, Charging: true }, "MAD R suppresses voltage jump while charging");
+        mouse.Battery = 100;
+        Check(mouse.ToDevice()?.Level == 100, "MAD R reports the terminal percentage");
+        mouse.Battery = 70;
+        mouse.Charging = false;
+        Check(mouse.ToDevice() is { Level: 70, Charging: false }, "MAD R recovers after charging");
 
         var f1 = Find(0x3554, 0xFB50);
         foreach ((byte level, bool charging, byte hi, byte lo, byte checksum) in

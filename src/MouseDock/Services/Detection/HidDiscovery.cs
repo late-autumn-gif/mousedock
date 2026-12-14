@@ -344,11 +344,9 @@ namespace MouseDock.Services.Detection
             QueryScopedInphic(legacyBuckets,vendorCollections,safeMode,preferences);
             QueryGenericReceiver33(legacyBuckets, safeMode, preferences);
             QueryRogScope(legacyBuckets, vendorCollections, safeMode, preferences, readDpi: true, dpiChange: dpiChange);
-            if (BatteryReplay.Current == null)
-                QueryScopedModernMouse(legacyBuckets, vendorCollections, safeMode, preferences,
-                    (path, vid, pid) => VendorProtocol.ReadScopedModernMouse(path, vid, pid, dpiChange));
-            else
-                QueryScopedModernMouse(legacyBuckets, vendorCollections, safeMode, preferences, VendorProtocol.ReadScopedModernMouse);
+            bool readModernDpi = BatteryReplay.Current == null;
+            QueryScopedModernMouse(legacyBuckets, vendorCollections, safeMode, preferences,
+                (path, vid, pid, product) => VendorProtocol.ReadScopedModernMouse(path, vid, pid, product, dpiChange, readModernDpi));
             QueryScopedG7(legacyBuckets,vendorCollections,safeMode,preferences,VendorProtocol.ReadScopedG7);
             if (BatteryReplay.Current == null) QueryMchoseDpi(legacyBuckets, vendorCollections, safeMode, preferences);
             bool readAtkDpi = BatteryReplay.Current == null;
@@ -1517,6 +1515,10 @@ namespace MouseDock.Services.Detection
             public DetectedDevice ToDevice()
             {
                 if (Kind == DeviceKind.Other) return null;
+                // 共享接收器可以在鼠标断电后继续枚举，产品描述本身不能证明鼠标在线。
+                if (HandledBy == HandledBy.MchoseModern && ModernModel == null &&
+                    VendorProtocol.ModernMouseProfiles.TryGetValue(Product?.Trim() ?? "", out var modern) &&
+                    modern.RequireLink && modern.Receivers.Contains(Pid)) return null;
                 string clean = VendorMap.CleanName(Product, out bool dongle);
                 if (HandledBy == HandledBy.Inphic && !AulaOnline && ValkyrieGet10Protocol.IsReceiver(Vid, Pid) &&
                     (string.IsNullOrWhiteSpace(Product) || dongle ||
@@ -1783,6 +1785,10 @@ namespace MouseDock.Services.Detection
                     transport = ExtraRoute.Transport ?? transport;
                     charging = Charging;
                 }
+                // MAD R 充电时电压抬升，插线瞬间会从 70% 跳至 90–95%。保留原始诊断与充电状态，
+                // 在固件报告 100% 或停止充电前，不把充电中的中间值当作可用百分比。
+                bool unreliableMadRLevel = Vid == 0x373B && Pid == 0x103F && ExtraModel == "VXE MAD R" &&
+                    charging && Battery < 100;
                 var device = new DetectedDevice
                 {
                     Id = InstanceId ?? $"hid-{Vid:X4}-{Pid:X4}",
@@ -1793,14 +1799,16 @@ namespace MouseDock.Services.Detection
                     ReceiverDiscovered = ExtraRoute?.DiscoveredKind == DeviceKind.Other ||
                         ExtraRoute?.Family == HeadsetExpansionIkf.V11ProFamily ||
                         HandledBy is HandledBy.MchoseA7Ultra or HandledBy.MonsGeekBatteryEvent or HandledBy.MonsGeekDongleStatus || zg4Receiver || (HandledBy == HandledBy.RazerBlackShark && Pid == RazerBlackSharkProtocol.WirelessPid) || HandledBy is HandledBy.RogScope or HandledBy.RogOmniMouse || HandledBy == HandledBy.M9Pro || (HandledBy == HandledBy.M137 ? true : HandledBy == HandledBy.MchoseModern ? VendorProtocol.ModernMouseProfiles.TryGetValue((Product??"").Trim(),out var mp)&&mp.Receivers.Contains(Pid) : unresolved ? true : HandledBy == HandledBy.ZeroRainy ? Pid is 0x1155 or 0x124F or 0x5088 || ZeroRainyProtocol.IsAtkA9Receiver(Vid, Pid) : HandledBy == HandledBy.MchoseG7 ? Vid==0x3837 && G7Model!=null : HandledBy == HandledBy.OriginalGpw ? OriginalGpwProtocol.IsReceiver(Pid) : (HandledBy is HandledBy.Aula or HandledBy.Receiver33 or HandledBy.Inphic) ? (Vid == 0x089D && Pid == 0x062F) || (HandledBy == HandledBy.Inphic && (Vid==0x1D57 || Pid==0x5C2F)) : ReportedX23SeIdentified || ReferenceModel != null || LooksWireless(Product)),
-                    PeripheralConfirmed = ExtraRoute?.Kind == DeviceKind.Headset && ExtraModel != null &&
+                    PeripheralConfirmed = HandledBy == HandledBy.MchoseModern ? ModernModel != null && !ReadStale &&
+                        VendorProtocol.ModernMouseProfiles.TryGetValue(ModernModel, out var confirmed) && confirmed.RequireLink :
+                        ExtraRoute?.Kind == DeviceKind.Headset && ExtraModel != null &&
                         ExtraModel == ExtraRoute.LiveSampleName && Charging && !ReadStale ? true :
                         ExtraRoute?.MouseIdentityName != null ? ExtraModel == ExtraRoute.MouseIdentityName && !ReadStale :
-                        HandledBy == HandledBy.M9Pro ? Battery >= 0 && !ReadStale : HandledBy == HandledBy.M137 ? false : HandledBy == HandledBy.RealTek ? Battery >= 0 && !ReadStale : HandledBy == HandledBy.MchoseModern ? false : unresolved ? false : HandledBy == HandledBy.ZeroRainy ? false : HandledBy == HandledBy.MchoseG7 ? false : HandledBy == HandledBy.OriginalGpw ? GpwLive : (HandledBy is HandledBy.Aula or HandledBy.Receiver33 or HandledBy.Inphic) ? AulaOnline : !StandardBattery && !ReportedX23SeIdentified && Battery >= 0 && !ReadStale,
+                        HandledBy == HandledBy.M9Pro ? Battery >= 0 && !ReadStale : HandledBy == HandledBy.M137 ? false : HandledBy == HandledBy.RealTek ? Battery >= 0 && !ReadStale : unresolved ? false : HandledBy == HandledBy.ZeroRainy ? false : HandledBy == HandledBy.MchoseG7 ? false : HandledBy == HandledBy.OriginalGpw ? GpwLive : (HandledBy is HandledBy.Aula or HandledBy.Receiver33 or HandledBy.Inphic) ? AulaOnline : !StandardBattery && !ReportedX23SeIdentified && Battery >= 0 && !ReadStale,
                     Name = name,
                     Kind = kind,
                     Transport = transport,
-                    Level = Battery,
+                    Level = unreliableMadRLevel ? -1 : Battery,
                     IsBatteryEstimated = Battery >= 0 && IsBatteryEstimated,
                     Dpi = Dpi,
                     DpiSettings = DpiSettings,
@@ -1814,7 +1822,8 @@ namespace MouseDock.Services.Detection
                     PhysicalKey = InstanceId,
                     HandledBy = HandledBy,
                     Sc580ZeroCandidate = Sc580ZeroCandidate,
-                    Note = HandledBy is HandledBy.RogScope or HandledBy.RogOmniMouse ? BatterySource :
+                    Note = unreliableMadRLevel ? "充电中，插线后的电量读数可能偏高，暂不显示百分比。" :
+                        HandledBy is HandledBy.RogScope or HandledBy.RogOmniMouse ? BatterySource :
                         RogScopeModel == VendorProtocol.RogScopeRxWired ? "有线键盘，无电池" : unresolved ? "已发现8K复合接收器，外设类型与型号尚未确认；不按辅助接口数量定型" : Battery < 0 && StandardBatteryNote != null
                         ? StandardBatteryNote : Battery < 0 &&
                         !(Vid == 0x3654 && Pid == 0x5055 && VendorMap.IsZhuAudioZg4(Product)) &&

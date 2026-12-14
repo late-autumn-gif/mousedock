@@ -65,7 +65,14 @@ internal static class CompxPairedMouseProtocol
         (cid, mid) => (cid, mid) == (0x6B, 0x02) ? Me5Model : null, ChargingConfirmed: false);
     internal static readonly Profile R11 = new(0x3554, 0xFB44, "AttackSharkR11Ultra", "r11-fb44",
         (cid, mid) => (cid, mid) == (0x7C, 0x03) ? R11Model : null, ChargingConfirmed: false);
-    private static readonly Profile[] Profiles = [Atk, Me5, R11];
+    // 两款接收器也能搭配 Major、Plus 等型号，只有标准 MAD R 的 CID/MID 为 02/31。
+    private static string MadRModel(byte cid, byte mid) => (cid, mid) == (2, 49) ? "VXE MAD R" : null;
+    private static readonly Profile[] Profiles =
+    [
+        Atk, Me5, R11,
+        new(0x373B, 0x104D, "VxeMadR1k", "mad-104d", MadRModel, ChargingConfirmed: false),
+        new(0x373B, 0x1040, "VxeMadR8k", "mad-1040", MadRModel, ChargingConfirmed: false)
+    ];
 
     internal static Profile Find(ushort vid, ushort pid)
     {

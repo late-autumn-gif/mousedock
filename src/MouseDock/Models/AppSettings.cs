@@ -102,7 +102,6 @@ namespace MouseDock.Models
         /// <summary>ring = 圆环；panel = 胶囊条；card = 迷你卡片。</summary>
         public bool ContinuousBatteryRing { get; set; }
         public string TaskbarStyle { get; set; } = "ring";
-        public bool TaskbarGlassOverlay { get; set; }
         public double TaskbarSizePercent { get; set; } = 100;
         public string TaskbarTextColor { get; set; } = "";
         public string TaskbarBatteryColor { get; set; } = "";
@@ -237,7 +236,6 @@ namespace MouseDock.Models
                 TaskbarIconOffset = TaskbarIconOffset,
             ContinuousBatteryRing = ContinuousBatteryRing,
             TaskbarStyle = TaskbarStyle,
-            TaskbarGlassOverlay = TaskbarGlassOverlay,
                 TaskbarSizePercent = TaskbarSizePercent,
             TaskbarTextColor = TaskbarTextColor,
             TaskbarBatteryColor = TaskbarBatteryColor,

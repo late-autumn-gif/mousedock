@@ -208,6 +208,8 @@ internal static partial class AdditionalPeripheralPower
         new(0x3554, 0xF57C, "Kysona M600", Compx),
         new(0x3554, 0xF57D, "Kysona M600", Compx, Wired: true),
         new(0x3554, 0xF53E, "Dark Project Nexus", Compx),
+        new(0x3554, 0xFB0A, "Dark Project Novus", Compx, Product: "Dark Project Novus Receiver"),
+        new(0x373B, 0x103F, "VXE MAD R", Compx, Wired: true, Interface: 1, ChargingConfirmed: true, Product: "MAD R"),
         new(0x3554, 0xF539, "ARDOR GAMING Alpha", Compx),
         new(0x3554, 0xF567, "AJAZZ AJ199 4K", Compx, Interface: 1),
         new(0x3554, 0xFB16, "Lofree Hypace", Compx, ChargingConfirmed: true),

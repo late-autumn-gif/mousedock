@@ -33,7 +33,9 @@ namespace MouseDock.Services
         [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(IntPtr window, out uint processId);
         [DllImport("user32.dll")] private static extern IntPtr GetWindow(IntPtr window, uint command);
         [DllImport("user32.dll")] private static extern bool IsWindowVisible(IntPtr window);
-        [DllImport("user32.dll")] private static extern IntPtr GetForegroundWindow();
+        [DllImport("user32.dll")] internal static extern IntPtr GetForegroundWindow();
+        [DllImport("user32.dll")] private static extern bool GetClientRect(IntPtr window, out NativeRect rect);
+        [DllImport("user32.dll")] private static extern bool ClientToScreen(IntPtr window, ref NativePoint point);
         [DllImport("user32.dll", CharSet = CharSet.Unicode)]
         private static extern int GetClassName(IntPtr window, StringBuilder name, int length);
         [DllImport("dwmapi.dll")] private static extern int DwmGetWindowAttribute(
@@ -79,12 +81,6 @@ namespace MouseDock.Services
             SetWindowLong(handle,-16,(style & ~ChildStyle) | unchecked((int)0x80000000));
             SetWindowPos(handle,IntPtr.Zero,0,0,0,0,0x0001|0x0002|0x0004|0x0010|0x0020);
             return GetParent(handle)==IntPtr.Zero;
-        }
-
-        internal static bool IsAttached(Window window)
-        {
-            var handle = new WindowInteropHelper(window).Handle;
-            return handle != IntPtr.Zero && (GetWindowLong(handle, -16) & ChildStyle) != 0;
         }
 
         internal static bool AttachToExplorer(Window window, IntPtr parent)
@@ -156,29 +152,6 @@ namespace MouseDock.Services
             return bounds.Width > 0 && bounds.Height > 0;
         }
 
-        [DllImport("user32.dll", CharSet = CharSet.Unicode)]
-        private static extern IntPtr FindWindowEx(IntPtr parent, IntPtr after, string className, string title);
-
-        internal static System.Collections.Generic.Dictionary<IntPtr, Rect> VisibleTaskbars()
-        {
-            var result = new System.Collections.Generic.Dictionary<IntPtr, Rect>();
-            Add(FindWindow("Shell_TrayWnd", null));
-            IntPtr secondary = IntPtr.Zero;
-            while ((secondary = FindWindowEx(IntPtr.Zero, secondary, "Shell_SecondaryTrayWnd", null)) != IntPtr.Zero)
-                Add(secondary);
-            return result;
-
-            void Add(IntPtr handle)
-            {
-                if (handle == IntPtr.Zero || !IsWindowVisible(handle) || !GetWindowRect(handle, out var rect)) return;
-                var bounds = Convert(rect);
-                var screen = System.Windows.Forms.Screen.FromHandle(handle).Bounds;
-                var overlap = Rect.Intersect(bounds, new Rect(screen.X, screen.Y, screen.Width, screen.Height));
-                if (!overlap.IsEmpty && overlap.Width * overlap.Height >= bounds.Width * bounds.Height / 2 &&
-                    overlap.Width > 0 && overlap.Height > 0) result[handle] = overlap;
-            }
-        }
-
         public static void Move(Window window, Rect bounds)
         {
             var handle = new WindowInteropHelper(window).Handle;
@@ -204,18 +177,41 @@ namespace MouseDock.Services
 
         private static bool IsTopmost(IntPtr handle) => (GetWindowLong(handle, -20) & TopmostStyle) != 0;
 
-        internal static bool IsShellFlyoutForeground()
+        internal static bool IsShellFlyoutForeground() => IsShellFlyout(GetForegroundWindow());
+
+        internal static bool IsFullscreenOnTaskbarMonitor(IntPtr taskbar, IntPtr foreground)
         {
-            var foreground = GetForegroundWindow();
+            if (foreground == IntPtr.Zero || foreground == taskbar || !IsWindowVisible(foreground) ||
+                !GetClientRect(foreground, out var client)) return false;
+
+            // 在同一物理坐标系比较客户区，排除最大化窗口的隐形边框，也兼容保留最大化标志的无边框全屏。
+            var origin = new NativePoint();
+            if (!ClientToScreen(foreground, ref origin)) return false;
+            var bounds = System.Windows.Forms.Screen.FromHandle(taskbar).Bounds;
+            var monitor = new Rect(bounds.Left, bounds.Top, bounds.Width, bounds.Height);
+            var content = new Rect(origin.X, origin.Y, client.Right, client.Bottom);
+            if (!content.Contains(monitor)) return false;
+            var name = new StringBuilder(128);
+            GetClassName(foreground, name, name.Capacity);
+            string className = name.ToString();
+            return className is not ("Progman" or "WorkerW") && !IsShellFlyout(foreground, className);
+        }
+
+        private static bool IsShellFlyout(IntPtr foreground, string className = null)
+        {
             if (foreground == IntPtr.Zero) return false;
             GetWindowThreadProcessId(foreground, out uint processId);
             if (processId == 0 || processId == Environment.ProcessId) return false;
-            var name = new StringBuilder(128);
-            GetClassName(foreground, name, name.Capacity);
+            if (className == null)
+            {
+                var name = new StringBuilder(128);
+                GetClassName(foreground, name, name.Capacity);
+                className = name.ToString();
+            }
             try
             {
                 using var process = System.Diagnostics.Process.GetProcessById((int)processId);
-                return TaskbarPlacement.IsShellSurface(name.ToString(), process.ProcessName);
+                return TaskbarPlacement.IsShellSurface(className, process.ProcessName);
             }
             catch (ArgumentException) { return false; }
             catch (InvalidOperationException) { return false; }

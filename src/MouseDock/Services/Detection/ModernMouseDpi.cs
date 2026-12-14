@@ -63,7 +63,8 @@ internal static class ModernMouseDpi
         return BuildRequest(0x0103, data);
     }
 
-    internal static MouseDpiState ReadSettings(ReferenceBatteryProtocol.ILink link, MouseDpiChange change, BatteryReplay.Trace evidence = null)
+    internal static MouseDpiState ReadSettings(ReferenceBatteryProtocol.ILink link, MouseDpiChange change, BatteryReplay.Trace evidence = null,
+        int maxDpi = 50000, string identity = null)
     {
         long deadline = link.Now + 1700;
         byte[] Exchange(ushort command, byte[] request, int minimum)
@@ -88,12 +89,16 @@ internal static class ModernMouseDpi
             var performance = Exchange(2, BuildRequest(2, []), 9);
             if (!TryPayload(performance, 2, 9, out var settings) || settings[0] > 2) return null;
             byte profile = settings[0];
-            return ParseSettings(Exchange(3, BuildRequest(3, [profile, 0]), 17), profile);
+            var table = ParseSettings(Exchange(3, BuildRequest(3, [profile, 0]), 17), profile);
+            if (table == null || table.Values.Take(table.Count).Any(value => value > maxDpi)) return null;
+            return table with { Identity = identity };
         }
 
         var before = Read();
         if (change == null) return before;
-        if (before == null || change.Expected.Protocol != MouseDpiProtocol.Mhub || before.Profile != change.Expected.Profile || before.Count != change.Expected.Count ||
+        if (before == null || change.Expected is not { Protocol: MouseDpiProtocol.Mhub, Writable: true } ||
+            !string.Equals(change.Expected.Identity, before.Identity, StringComparison.OrdinalIgnoreCase) ||
+            before.Profile != change.Expected.Profile || before.Count != change.Expected.Count ||
             before.SeparateAxes || !before.Values.SequenceEqual(change.Expected.Values)) return null;
         if (before.Index == change.Index) return before;
         var request = BuildSelection(before, change.Index);

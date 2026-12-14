@@ -8,50 +8,60 @@ internal static partial class VendorProtocol
 {
     private const string A7V3ProProduct = "MCHOSE A7 V3 Pro";
 
-    internal static readonly Dictionary<string,(ushort Wired,ushort[] Receivers)> ModernMouseProfiles=new(StringComparer.OrdinalIgnoreCase)
+    internal sealed record ModernMouseProfile(ushort Wired, ushort[] Receivers, int MaxDpi = 50000, bool RequireLink = false);
+
+    internal static readonly Dictionary<string, ModernMouseProfile> ModernMouseProfiles = new(StringComparer.OrdinalIgnoreCase)
     {
-        ["MCHOSE A5 V3 Pro"]=(0x4035, new ushort[]{0x1014,0x1018}),
-        ["MCHOSE A5 V3 Ultra"]=(0x4042, new ushort[]{0x1014,0x1018}),
-        ["MCHOSE A5 V3 Ultra+"]=(0x4026, new ushort[]{0x1014,0x1018}),
-        ["MCHOSE A5 V3 Ultra+(3955)"]=(0x4034, new ushort[]{0x1014,0x1018}),
-        ["MCHOSE K7 V2 Pro"]=(0x403b, new ushort[]{0x1014,0x1018}),
-        ["MCHOSE K7 V2 Pro+"]=(0x4027, new ushort[]{0x1014,0x1018}),
-        ["MCHOSE K7 V2 Ultra"]=(0x403c, new ushort[]{0x1014,0x1018}),
-        ["MCHOSE K7 V2 Ultra+"]=(0x4028, new ushort[]{0x1014,0x1018}),
-        ["MCHOSE A7 V3"]=(0x4030, new ushort[]{0x1014,0x1018}),
-        [A7V3ProProduct]=(0x4031, new ushort[]{0x1014,0x1018}),
-        ["MCHOSE A7 V3 Pro+"]=(0x4032, new ushort[]{0x1014,0x1018}),
-        ["MCHOSE A7 V3 Ultra"]=(0x403d, new ushort[]{0x1014,0x1018}),
-        ["MCHOSE A7 V3 Ultra+"]=(0x4033, new ushort[]{0x1014,0x1018}),
-        ["MCHOSE A7 V3-X"]=(0x403a, new ushort[]{0x1014,0x1018}),
-        ["MCHOSE A7 V3 Magnetic"]=(0x403f, new ushort[]{0x1014,0x1018}),
-        ["MCHOSE K5 V2"]=(0x4040, new ushort[]{0x101c}),
-        ["MCHOSE K5 Pro"]=(0x4037, new ushort[]{0x1014,0x1018}),
-        ["MCHOSE K5 Ultra"]=(0x4038, new ushort[]{0x1014,0x1018}),
-        ["MCHOSE R7 Ultra"]=(0x4036, new ushort[]{0x1014,0x1018}),
+        // M HUB 的 101D 为多款鼠标共用，产品串、回包本体 PID 和连接方式须同时匹配。
+        ["MCHOSE V7 Pro"] = new(0x403E, [0x101D], 42000, RequireLink: true),
+        ["MCHOSE V7"] = new(0x402A, [0x1016], 26000, RequireLink: true),
+        ["MCHOSE G3 V3"] = new(0x4029, [0x101D], 18000, RequireLink: true),
+        ["MCHOSE G3 S"] = new(0x4041, [0x101D], 18000, RequireLink: true),
+        ["MCHOSE A5 V3 Pro"] = new(0x4035, [0x1014,0x1018]),
+        ["MCHOSE A5 V3 Ultra"] = new(0x4042, [0x1014,0x1018]),
+        ["MCHOSE A5 V3 Ultra+"] = new(0x4026, [0x1014,0x1018]),
+        ["MCHOSE A5 V3 Ultra+(3955)"] = new(0x4034, [0x1014,0x1018]),
+        ["MCHOSE K7 V2 Pro"] = new(0x403b, [0x1014,0x1018]),
+        ["MCHOSE K7 V2 Pro+"] = new(0x4027, [0x1014,0x1018]),
+        ["MCHOSE K7 V2 Ultra"] = new(0x403c, [0x1014,0x1018]),
+        ["MCHOSE K7 V2 Ultra+"] = new(0x4028, [0x1014,0x1018]),
+        ["MCHOSE A7 V3"] = new(0x4030, [0x1014,0x1018]),
+        [A7V3ProProduct] = new(0x4031, [0x1014,0x1018]),
+        ["MCHOSE A7 V3 Pro+"] = new(0x4032, [0x1014,0x1018]),
+        ["MCHOSE A7 V3 Ultra"] = new(0x403d, [0x1014,0x1018]),
+        ["MCHOSE A7 V3 Ultra+"] = new(0x4033, [0x1014,0x1018]),
+        ["MCHOSE A7 V3-X"] = new(0x403a, [0x1014,0x1018]),
+        ["MCHOSE A7 V3 Magnetic"] = new(0x403f, [0x1014,0x1018]),
+        ["MCHOSE K5 V2"] = new(0x4040, [0x101c]),
+        ["MCHOSE K5 Pro"] = new(0x4037, [0x1014,0x1018]),
+        ["MCHOSE K5 Ultra"] = new(0x4038, [0x1014,0x1018]),
+        ["MCHOSE R7 Ultra"] = new(0x4036, [0x1014,0x1018]),
     };
     internal static bool IsScopedModernMouse(ushort vid,ushort pid,string product)=>vid==0x3837&&ModernMouseProfiles.TryGetValue((product??"").Trim(),out var p)&&(pid==p.Wired||p.Receivers.Contains(pid));
     internal static bool IsScopedModernChannel(ushort vid,ushort pid,string name,ushort page,ushort usage,int input,int output,int feature)=>
         IsScopedModernMouse(vid,pid,name)&&page==0xFF01&&usage==1&&input==64&&output==64&&
         (feature==64 || (feature==0 && string.Equals(name?.Trim(),"MCHOSE K5 Ultra",StringComparison.OrdinalIgnoreCase)));
     internal static bool TryModernScopedFrame(byte[] raw,string product,out int level,out bool charging,
-        byte? a7V3ProLink = null)
+        byte? expectedLink = null)
     {
         level=-1;charging=false;
         if(raw==null||raw.Length!=64||!ModernMouseProfiles.TryGetValue((product??"").Trim(),out var p)||raw[0]!=0x4D||raw[1]!=1||raw[2]!=1||raw[3]<14||raw[3]>55||raw[4]!=0||raw[5]!=9||raw[6]!=0||raw[7]!=0)return false;
         byte check=0;for(int i=2;i<8+raw[3];i++)check^=raw[i];
         if(check!=raw[8+raw[3]]||raw[8]!=0x37||raw[9]!=0x38||raw[19]>1||raw[20]>100)return false;
+        // M HUB 在无线主页把 0 当作断连占位。USB 直连仍可上报真实 0%。
+        if (p.RequireLink && (raw[18] is not (1 or 2) || (expectedLink.HasValue && raw[18] != expectedLink) ||
+            (raw[18] == 2 && raw[20] == 0))) return false;
         int modelPid = raw[10] | raw[11] << 8;
         // A verified A7 V3 Pro reports 4026 over both direct USB and its 1018 receiver.
         // Require the observed descriptor and transport byte before accepting that firmware identity.
-        bool a7V3ProFirmwareIdentity = modelPid == 0x4026 && a7V3ProLink is 1 or 2 &&
-            raw[18] == a7V3ProLink &&
+        bool a7V3ProFirmwareIdentity = modelPid == 0x4026 && expectedLink is 1 or 2 &&
+            raw[18] == expectedLink &&
             string.Equals(product?.Trim(), A7V3ProProduct, StringComparison.OrdinalIgnoreCase);
         if (modelPid != p.Wired && !a7V3ProFirmwareIdentity) return false;
         level=raw[20];charging=raw[19]==1;return true;
     }
     internal static ReferenceBatteryProtocol.Reading ReadModernMouseExchange(ReferenceBatteryProtocol.ILink link,string product,
-        byte? a7V3ProLink = null, BatteryReplay.Trace evidence = null)
+        byte? expectedLink = null, BatteryReplay.Trace evidence = null)
     {
         if(!ModernMouseProfiles.ContainsKey((product??"").Trim()))return ReferenceBatteryProtocol.Reading.Failed("未收录的MHUB型号");
         long deadline=link.Now+3000;int level=-1;bool charging=false;string trace="";
@@ -63,15 +73,22 @@ internal static partial class VendorProtocol
             if(!link.Write(tx,300))return ReferenceBatteryProtocol.Reading.Failed("MHUB请求未完整发送");
             long end=Math.Min(deadline,link.Now+1000);bool ok=false;
             while(link.Now<end){var raw=link.Read((int)Math.Max(1,Math.Min(100,end-link.Now)));if(raw is not {Length:>0})continue;
-                trace=" RX="+Convert.ToHexString(raw.AsSpan(0,Math.Min(raw.Length,64)));
-                evidence?.Add("battery-response", true, raw: raw, keep: true);
-                if(!raw.AsSpan().SequenceEqual(tx)&&TryModernScopedFrame(raw,product,out level,out charging,a7V3ProLink)){
+                if(!raw.AsSpan().SequenceEqual(tx)&&TryModernScopedFrame(raw,product,out level,out charging,expectedLink)){
+                    // 只有原包校验通过后才脱敏。保留本体、链路和电量字段，不把固件标识及无关输入写入诊断。
+                    trace = $" PID={raw[11]:X2}{raw[10]:X2} link={raw[18]}";
+                    if (evidence != null)
+                    {
+                        Span<byte> fields = new byte[14];
+                        raw.AsSpan(8, 4).CopyTo(fields);
+                        raw.AsSpan(18, 3).CopyTo(fields[10..]);
+                        evidence.Add("battery-response", true, raw: ModernMouseDpi.BuildRequest(0x0900, fields), keep: true);
+                    }
                     evidence?.Add("battery-state", true, result: $"level-byte={raw[20]};charging-byte={raw[19]}");
                     ok=true;break;}}
             if(!ok)return ReferenceBatteryProtocol.Reading.Failed($"MHUB第{round+1}/2次未取得匹配型号且校验正确的设备信息"+trace);
         }
         return new(level,charging,true,charging?ReferenceBatteryProtocol.State.Charging:ReferenceBatteryProtocol.State.Online,
-            "MHUB4D/0900两次身份匹配百分比；connectStatus语义未确认，不推断RF在线"+trace,product.Trim(),product.Trim());
+            "MHUB4D/0900两次身份与电量响应校验通过"+trace,product.Trim(),product.Trim());
     }
     internal static bool AllowsModernReport(HashSet<byte> ids, int declaredCaps, bool k5) =>
         k5 ? ids.Contains(0x4D) : declaredCaps == 0 || (ids.Count == 1 && ids.Contains(0x4D));
@@ -83,11 +100,8 @@ internal static partial class VendorProtocol
         inputIds.SetEquals(new byte[] { 0x11, 0x13, 0x4D }) &&
         outputIds.SetEquals(new byte[] { 0x13, 0x4D });
 
-    internal static ReferenceBatteryProtocol.Reading ReadScopedModernMouse(string path,ushort vid,ushort pid) =>
-        ReadScopedModernMouse(path, vid, pid, null, false);
-
-    internal static ReferenceBatteryProtocol.Reading ReadScopedModernMouse(string path,ushort vid,ushort pid,
-        MouseDpiChange dpiChange, bool readDpi = true)
+    internal static ReferenceBatteryProtocol.Reading ReadScopedModernMouse(string path, ushort vid, ushort pid,
+        string expectedProduct, MouseDpiChange dpiChange, bool readDpi)
     {
         if(InstanceScope.Current==null||!InstanceScope.Allows(path))return ReferenceBatteryProtocol.Reading.Failed("MHUB物理实例不符");
         return ReferenceQueryGate.Run(path,()=>{
@@ -96,9 +110,12 @@ internal static partial class VendorProtocol
             IntPtr signal=IntPtr.Zero;
             try{
                 var a=new HIDD_ATTRIBUTES{Size=Marshal.SizeOf<HIDD_ATTRIBUTES>()};var c=Caps(h);string product=HidDiscovery.ReadHidProduct(h,path);
+                if (!string.Equals(product?.Trim(), expectedProduct?.Trim(), StringComparison.OrdinalIgnoreCase))
+                    throw new IOException("MHUB 打开后产品型号已变更");
                 if(!HidD_GetAttributes(h,ref a)||a.VendorID!=vid||a.ProductID!=pid||!IsScopedModernChannel(vid,pid,product,c.UsagePage,c.Usage,c.InputReportByteLength,c.OutputReportByteLength,c.FeatureReportByteLength))throw new IOException("MHUB打开后身份/集合不符");
                 if(!HidD_GetPreparsedData(h,out var prep))throw new IOException("MHUB报告描述符不可读");
-                byte? a7V3ProLink = null;
+                var profile = ModernMouseProfiles[product.Trim()];
+                byte? expectedLink = null;
                 bool dpiReports;
                 try{
                     bool k5 = string.Equals(product?.Trim(), "MCHOSE K5 Ultra", StringComparison.OrdinalIgnoreCase);
@@ -107,7 +124,8 @@ internal static partial class VendorProtocol
                     dpiReports = inputIds.Contains(0x4D) && outputIds.Contains(0x4D);
                     HidInventory.ParsePath(path, out _, out _, out string label);
                     bool a7V3ProReports = AllowsA7V3ProReports(vid, pid, product, label, inputIds, outputIds);
-                    if (a7V3ProReports) a7V3ProLink = pid == 0x4031 ? (byte)1 : (byte)2;
+                    if (profile.RequireLink && !dpiReports) throw new IOException("MHUB 缺少双向 4D 报告");
+                    if (a7V3ProReports || profile.RequireLink) expectedLink = pid == profile.Wired ? (byte)1 : (byte)2;
                     if (!a7V3ProReports &&
                         (!AllowsModernReport(inputIds, c.NumberInputValueCaps + c.NumberInputButtonCaps, k5) ||
                          !AllowsModernReport(outputIds, c.NumberOutputValueCaps + c.NumberOutputButtonCaps, k5)))
@@ -115,11 +133,12 @@ internal static partial class VendorProtocol
                 }finally{HidD_FreePreparsedData(prep);}
                 signal=CreateEvent(IntPtr.Zero,true,false,IntPtr.Zero);if(signal==IntPtr.Zero)throw new IOException("MHUB事件创建失败");
                 var link = new G7Link(h, signal, 64);
-                var reading = ReadModernMouseExchange(link, product, a7V3ProLink, BatteryReplay.Current?.Active);
+                var reading = ReadModernMouseExchange(link, product, expectedLink, BatteryReplay.Current?.Active);
                 // The vendor driver uses these commands for its modern mouse profiles.
                 // The battery identity exchange first confirms the exact product on this handle.
                 if (readDpi && dpiReports && reading.Level >= 0)
-                    reading = reading with { Dpi = ModernMouseDpi.ReadSettings(link, dpiChange, BatteryReplay.Current?.Active) };
+                    reading = reading with { Dpi = ModernMouseDpi.ReadSettings(link, dpiChange, BatteryReplay.Current?.Active,
+                        profile.MaxDpi, product.Trim()) };
                 return reading;
             }finally{if(signal!=IntPtr.Zero)CloseHandle(signal);CloseHandle(h);}
         },readDpi ? 5500 : 4000);

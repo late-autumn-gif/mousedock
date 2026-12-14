@@ -84,7 +84,9 @@ namespace MouseDock.Services.Detection
                 return ReceiverIdentityProtocol.Capture(identityInstance, safeMode, identityNodes);
             }
 
-            if (ArbiterAkitsuProtocol.Find(vid, pid) != null || AdditionalPeripheralPower.Find(vid, pid) != null ||
+            if (CompxPairedMouseProtocol.Find(vid, pid) != null ||
+                (vid == 0x3837 && ModernMouseProfiles.Values.Any(p => p.RequireLink && (p.Wired == pid || p.Receivers.Contains(pid)))) ||
+                ArbiterAkitsuProtocol.Find(vid, pid) != null || AdditionalPeripheralPower.Find(vid, pid) != null ||
                 HeadsetExpansionHyperX.Find(vid, pid).Model != null ||
                 HeadsetReceiverPower.Find(vid, pid) != null || (vid, pid) == (0x1532, 0x053C) ||
                 ReportedReceiverRoute(vid, pid, requestedName) != null || IsRogOmni(vid, pid) || IsMchoseA7V2(vid, pid) || IsAtkZeroBitMouse(vid,pid) || ZeroRainyProtocol.FindBitMouse(vid, pid) != null || IsRainy75Candidate(vid,pid) || (IsScopedModernMouse(vid,pid,requestedName)||IsScopedG7(vid,pid,requestedName)) || IsMchoseV9Pro(vid,pid,requestedName) || IsScopedInphic(vid,pid,requestedName) || scanOnly || (vid == 0xA8A5 && pid == 0x2255) || AulaBatteryProtocol.IsCandidate(vid, pid, requestedName) || OriginalGpwProtocol.IsCandidate(vid,pid))

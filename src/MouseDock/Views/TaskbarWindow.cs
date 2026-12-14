@@ -21,6 +21,7 @@ namespace MouseDock.Views
         private readonly Viewbox _viewport = new Viewbox { Stretch = Stretch.Uniform };
         private readonly DispatcherTimer _anchorTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(500) };
         private bool _vertical;
+        private bool _lastAlwaysOnTop;
         private bool _closingRequested, _hostLossQueued;
         private TaskbarChangeMonitor _monitor;
         private TaskbarLayoutReader _layout;
@@ -179,10 +180,24 @@ namespace MouseDock.Views
         public void UpdateAnchor()
         {
             if (!IsVisible) return;
-            bool alwaysOnTop = App.Settings.AlwaysOnTop;
+            TaskbarAnchor.TryGet(out var bounds, out uint edge, out double dpi, out var host);
+            UpdatePlacement(host, bounds, edge, dpi, TaskbarAnchor.GetForegroundWindow());
+        }
+
+        internal void UpdatePlacement(IntPtr host, Rect bounds, uint edge, double dpi, IntPtr foreground)
+        {
+            bool alwaysOnTop = _lastAlwaysOnTop = App.Settings.AlwaysOnTop;
             bool pinToTray = App.Settings.TaskbarPinToTray;
             bool useMeasuredLayout = pinToTray || App.Settings.TaskbarFollowIcons;
-            if (!TaskbarAnchor.TryGet(out var bounds, out uint edge, out double dpi, out var host))
+            // 全屏时先让出屏幕，不依赖 Explorer 此刻的 Z 序，也不转到侧边溢出显示。
+            if (!alwaysOnTop && TaskbarAnchor.IsFullscreenOnTaskbarMonitor(host, foreground))
+            {
+                Topmost = false;
+                ResetFlyoutRecovery();
+                WaitForLayout(false);
+                return;
+            }
+            if (host == IntPtr.Zero || bounds.IsEmpty || bounds.Width <= 0 || bounds.Height <= 0)
             {
                 ResetFlyoutRecovery();
                 WaitForLayout(useMeasuredLayout && _strip?.DeviceCount > 0);
@@ -316,8 +331,10 @@ namespace MouseDock.Views
 
         internal void ApplyTopmostPreference()
         {
-            if (Topmost == App.Settings.AlwaysOnTop || TaskbarAnchor.IsAttached(this)) return;
-            if (!App.Settings.AlwaysOnTop)
+            // 侧边窗创建时也会同步窗口偏好。未改动置顶选项时不要重入定位并取消正在显示的溢出窗。
+            if (_lastAlwaysOnTop == App.Settings.AlwaysOnTop) return;
+            _lastAlwaysOnTop = App.Settings.AlwaysOnTop;
+            if (!_lastAlwaysOnTop)
             {
                 Topmost = false;
                 TaskbarAnchor.ClearOverlayTopmost(this);

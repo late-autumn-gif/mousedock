@@ -136,7 +136,8 @@ internal static class DeviceRoutes
         if (VendorProtocol.IsScopedInphic(vid, pid, product))
             return new Route { Reader = "Inphic", Kind = DeviceKind.Mouse, Transport = null };
         if (VendorProtocol.IsScopedModernMouse(vid, pid, product))
-            return new Route { Reader = "MchoseModernScoped", Kind = DeviceKind.Mouse, Transport = "2.4G" };
+            return new Route { Reader = "MchoseModernScoped", Kind = DeviceKind.Mouse,
+                Transport = VendorProtocol.ModernMouseProfiles[product.Trim()].Wired == pid ? "有线" : "2.4G" };
         if (VendorProtocol.IsScopedG7(vid, pid, product))
             return new Route { Reader = "MchoseG7", Kind = DeviceKind.Mouse, Transport = null };
         if (ZeroRainyProtocol.IsBitMouseCandidate(vid, pid, product))

@@ -6,7 +6,43 @@ using static MouseDock.Services.Detection.CompxPairedMouseProtocol;
 
 internal static class CompxPairedMouseRegression
 {
-    internal static int Run() => RunAtk() + RunMe5() + RunR11();
+    internal static int Run() => RunAtk() + RunMe5() + RunR11() + RunMadR();
+
+    private static int RunMadR()
+    {
+        int count = 0;
+        void Check(bool valid, string reason)
+        {
+            if (!valid) throw new InvalidOperationException("MAD R " + reason);
+            count++;
+        }
+        byte[] linked = Convert.FromHexString("08030000000101A57C2D000000000000FA");
+        byte[] battery = Convert.FromHexString("0804000000026400105D00000000000076");
+        var paired = Reply(IdentityCommand, 2, 2, 49);
+        foreach (var (pid, product) in new[] { ((ushort)0x104D, "MAD 1K Dongle"), ((ushort)0x1040, "MAD 8K DONGLE") })
+        {
+            var profile = Find(0x373B, pid);
+            Check(profile != null && DeviceRoutes.IsKnown(0x373B, pid, product) &&
+                DeviceRoutes.Find(0x373B, pid, product)?.Kind == DeviceKind.Other,
+                "the receiver alone cannot create a mouse");
+            foreach (byte mid in new byte[] { 47, 54, 55, 133 })
+                Check(DecodeIdentity(profile!, Reply(IdentityCommand, 2, 2, mid)) == null, "reject related models");
+            var trace = new BatteryReplay.Trace();
+            var link = new Link(linked, paired, battery, paired, linked) { QueryProfile = profile! };
+            var sample = Read(profile!, new ExpansionWire(link, 17, 17), trace);
+            Check(sample is { Model: "VXE MAD R", Level: 100, ChargingKnown: false } &&
+                link.Commands.SequenceEqual(new byte[] { 3, 16, 4, 16, 3 }), "paired power only");
+            var channel = new BatteryReplay.Collection("r", 1, 0x373B, pid, product, 0xFF02, 2, 17, 17,
+                0, false, false, InterfaceLabel: "MI_01", ReportIds: "IN[08] OUT[08] FEATURE[]");
+            var query = new BatteryReplay.Query("r", 1, profile!.Reader, "Online", sample.Model, 35, trace.Snapshot());
+            Check(BatteryReplay.Replay(query, [channel]) is { Model: "VXE MAD R", Percent: 100, Charging: null } &&
+                BatteryReplay.Replay(query, [channel with { Pid = 0x103F }]).Percent == null, "replay and receiver isolation");
+            var off = new Link(Reply(LinkCommand, 1, 0)) { QueryProfile = profile };
+            Check(Read(profile, new ExpansionWire(off, 17, 17), null).Level < 0 && off.Commands.Count == 1,
+                "a sleeping mouse must not be queried for power");
+        }
+        return count;
+    }
 
     private static byte[] Reply(byte command, byte length, params byte[] fields)
     {
