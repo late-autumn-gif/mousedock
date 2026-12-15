@@ -402,6 +402,7 @@ namespace MouseDock.Services
                 Detection.BatteryReplay.SafeLabel(d.ConfirmedModel), d.Kind.ToString(), d.Transport,
                 Regex.Match(d.Detail ?? "", @"^[0-9A-Fa-f]{4}:[0-9A-Fa-f]{4}$").Value,
                 d.Connected, d.ReceiverDiscovered, d.PeripheralConfirmed, d.Level is >= 0 and <= 100 ? d.Level : null,
+                d.CachedCentivolts.HasValue ? "receiver-cached-voltage" :
                 d.IsStale || !d.Connected ? "cached" : !string.IsNullOrEmpty(d.BatteryBand) ? "system-relative" : d.Level < 0 ? "unknown" : "display-snapshot",
                 d.IsChargingActive ? true : null, d.IsFullActive ? true : null, d.HandledByLabel, d.Source,
                 aliases == null ? Array.Empty<string>() : DevicePreferences.Keys(d)
@@ -441,9 +442,11 @@ namespace MouseDock.Services
             sb.AppendLine($"安全模式: {(settings?.SafeMode == true ? "开" : "关")}；应用刷新: {settings?.RefreshSeconds} 秒");
             sb.AppendLine("报告能力: DPI 快照=是；DPI 原始帧=否；固件版本=否；用户阶段时间线=" + (rounds.Length > 0 ? "有采样" : "无") + "。");
             sb.AppendLine("界面快照仅记录采样前的显示状态；系统手柄另采集有界电池报告，新设备分阶段报告另列所选 BLE 设备的 GATT 读数。");
+            static string BandText(string band, string source) => string.IsNullOrEmpty(band) ? "—" :
+                (source == "receiver-cached-voltage" ? "接收器缓存 " : "系统读数 ") + band;
             foreach (var item in snapshot)
             {
-                sb.AppendLine($"  {item.Name} {item.VidPid} {item.Transport} {(item.IsBatteryEstimated ? "≈" : "")}{item.Percent?.ToString() ?? (string.IsNullOrEmpty(item.BatteryBand) ? "—" : "系统读数 " + item.BatteryBand)} ({item.Freshness})");
+                sb.AppendLine($"  {item.Name} {item.VidPid} {item.Transport} {(item.IsBatteryEstimated ? "≈" : "")}{item.Percent?.ToString() ?? BandText(item.BatteryBand,item.Freshness)} ({item.Freshness})");
                 sb.AppendLine($"    DPI {item.Dpi?.ToString() ?? "—"}；档位 {(item.DpiSlots == null ? "—" : string.Join(", ", item.DpiSlots))}；状态 {item.DpiStatus ?? "unknown"}；协议 {item.DpiProtocol ?? "—"}");
             }
             if (sc580History.Length > 0)
@@ -463,7 +466,7 @@ namespace MouseDock.Services
                 if (round.ScanError != null) sb.AppendLine($"  扫描错误: {round.ScanError}");
                 else if (round.Collections.Length == 0) sb.AppendLine("  此轮没有找到范围内的 HID 集合。");
                 foreach (var item in round.Observations)
-                    sb.AppendLine($"  {item.Receiver} {item.Name} {item.Transport} {(item.IsBatteryEstimated ? "≈" : "")}{item.Percent?.ToString() ?? (string.IsNullOrEmpty(item.BatteryBand) ? "—" : "系统读数 " + item.BatteryBand)} " +
+                    sb.AppendLine($"  {item.Receiver} {item.Name} {item.Transport} {(item.IsBatteryEstimated ? "≈" : "")}{item.Percent?.ToString() ?? BandText(item.BatteryBand,item.Source)} " +
                         $"{item.Source}；充电 {item.Charging?.ToString() ?? "未知"}");
                 foreach (var dpi in round.DpiObservations ?? Array.Empty<Detection.BatteryReplay.DpiObservation>())
                     sb.AppendLine($"  {dpi.Receiver} {dpi.Model} DPI {dpi.Current?.ToString() ?? "—"}；档位 {(dpi.Slots.Length == 0 ? "—" : string.Join(", ", dpi.Slots))}；状态 {dpi.Status}；协议 {dpi.Protocol ?? "—"}");

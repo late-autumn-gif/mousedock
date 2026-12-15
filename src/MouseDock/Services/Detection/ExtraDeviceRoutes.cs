@@ -21,6 +21,9 @@ internal static partial class ExtraDeviceRoutes
 
     internal static Route Find(ushort vid, ushort pid, string product)
     {
+        if (ZowieProtocol.Matches(vid, pid))
+            return new(DeviceKind.Mouse, ZowieProtocol.Family, "2.4G")
+            { Query = ZowieProtocol.ReadDevice, DynamicModel = true };
         if (CompxPairedMouseProtocol.Find(vid, pid) is { } paired)
             return new(DeviceKind.Mouse, paired.Family, "2.4G", SharedReceiver: true)
             { Query = CompxPairedMouseProtocol.ReadDevice, PairedCompx = paired };

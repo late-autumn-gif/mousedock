@@ -20,7 +20,8 @@ namespace MouseDock.Services.Detection
         public int Level { get; set; } = -1;
         public bool IsBatteryEstimated { get; set; }
         internal int? Sc580ZeroCandidate { get; set; }
-        public string BatteryBand { get; set; } = ""; // System relative reading; never a percentage.
+        internal int? CachedCentivolts { get; set; }
+        public string BatteryBand { get; set; } = ""; // 系统相对读数或接收器缓存电压，不参与百分比运算。
         /// <summary>硬件 DPI；-1 表示这台设备没有读到或没有该能力。</summary>
         public bool ChargeFull { get; set; }
         public int Dpi { get; set; } = -1;

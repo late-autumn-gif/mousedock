@@ -27,6 +27,7 @@ namespace MouseDock.Models
         // 监视的设备 id（最多 4 台用于迷你视图，主卡片最多 6 行）
         public List<string> SelectedDeviceIds { get; set; } = new List<string>();
         public Dictionary<string, string> DeviceNames { get; set; } = new();
+        public Dictionary<string, string> ZowieModels { get; set; } = new();
         public HomeLayout Home { get; set; } = new();
         public bool MultiTray { get; set; }
         public bool TrayHover { get; set; }
@@ -192,6 +193,7 @@ namespace MouseDock.Models
                 BackgroundDepth = BackgroundDepth,
                 SelectedDeviceIds = new List<string>(SelectedDeviceIds),
                 DeviceNames = new(DeviceNames ?? new()),
+                ZowieModels = new(ZowieModels ?? new()),
                 Home = Home.Clone(),
                 MultiTray = MultiTray,
                 TrayHover = TrayHover,

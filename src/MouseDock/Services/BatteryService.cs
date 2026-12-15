@@ -449,6 +449,7 @@ namespace MouseDock.Services
                         Transport = d.Transport, Detail = d.Detail, Note = d.Note, DpiSettings = d.DpiSettings,
                         Connected = d.Connected, Level = d.Level, Sc580ZeroCandidate = d.Sc580ZeroCandidate, IsBatteryEstimated = d.IsBatteryEstimated, BatteryBand = d.BatteryBand, Charging = d.Charging, ChargeFull = d.ChargeFull,
                         Selected = d.Selected, IsStale = d.IsStale,
+                        CachedCentivolts = d.CachedCentivolts,
                         DetectionIds = d.DetectionIds?.ToArray()
                     }).ToList();
                 });
@@ -561,6 +562,7 @@ namespace MouseDock.Services
                     existing.Kind = incoming.Kind;
                     existing.Level = incoming.Level;
                     existing.IsBatteryEstimated = incoming.IsBatteryEstimated;
+                    existing.CachedCentivolts = incoming.CachedCentivolts;
                     existing.BatteryBand = incoming.BatteryBand;
                     existing.Dpi = incoming.Dpi;
                     existing.DpiSettings = incoming.DpiSettings;
@@ -596,6 +598,11 @@ namespace MouseDock.Services
                 _absent[Devices[i].Id] = missTimes;
                 if (missTimes < 3)
                 {
+                    if (Devices[i].CachedCentivolts.HasValue)
+                    {
+                        Devices[i].CachedCentivolts = null;
+                        Devices[i].BatteryBand = "";
+                    }
                     if (Devices[i].HasLevel) Devices[i].IsStale = true;
                     continue;
                 }
@@ -646,6 +653,16 @@ namespace MouseDock.Services
         public void SetSelected(DeviceInfo device, bool selected)
         {
             device.Selected = selected;
+        }
+
+        internal string ZowieModel(DeviceInfo device) => _preferences.ZowieModel(device);
+
+        internal bool SetZowieModel(DeviceInfo device, string model)
+        {
+            if (!Devices.Contains(device) || !_preferences.SetZowieModel(device, model)) return false;
+            RefreshVisible();
+            PreferencesChanged?.Invoke(this, EventArgs.Empty);
+            return true;
         }
 
         internal string SetDisplayName(DeviceInfo device, string name)
@@ -703,6 +720,7 @@ namespace MouseDock.Services
             _lastKnown.Remove(device.Id);
             _misses.Remove(device.Id);
             device.Level = -1;
+            device.CachedCentivolts = null;
             device.BatteryBand = "";
             device.IsBatteryEstimated = false;
             device.Charging = false;

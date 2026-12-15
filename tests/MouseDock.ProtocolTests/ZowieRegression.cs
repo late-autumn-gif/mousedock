@@ -1,0 +1,237 @@
+using System.IO;
+using MouseDock.Models;
+using MouseDock.Services;
+using MouseDock.Services.Detection;
+using static MouseDock.Services.Detection.ZowieProtocol;
+using Channel = MouseDock.Services.Detection.HidDiscovery.VendorCollectionInfo;
+using Reading = MouseDock.Services.Detection.ReferenceBatteryProtocol.Reading;
+
+internal static class ZowieRegression
+{
+    // 公开的 U2-DW 完整帧、EC2-DW 及 U2-EW 回包前缀。CW 是按公开字段制作的模拟样本。
+    private static byte[] Frame(string hex) => Convert.FromHexString(hex.PadRight(32, '0'));
+    private static byte[] Voltage(int cv) => Frame($"09{cv:X4}00C8");
+    private static byte[] CwReply(int level) => Convert.FromHexString($"810E{level:X2}EC".PadRight(128, '0'));
+    private static byte[][] DwReplies(int cv = 386, string version = "2526") =>
+        [Frame("09851100C8"), Frame("09" + version + "C8"), Voltage(cv), Frame("09" + version + "C8")];
+    private static byte[][] EwReplies(int level = 57, int charging = 0) =>
+        [Frame("0901C8"), Frame("0922C8"), Frame($"090185{level:X2}{charging:X2}C802"), Frame("0901C8"), Frame("0922C8")];
+
+    private sealed class Wire(ushort pid, byte[][] replies) : ReferenceBatteryProtocol.ILink
+    {
+        internal readonly List<byte> Commands = [];
+        internal int DelayMs;
+        private byte[]? pending;
+        public long Now { get; private set; }
+        public byte[]? Read(int timeout)
+        {
+            var raw = pending;
+            pending = null;
+            Now += raw == null ? timeout : DelayMs;
+            return raw;
+        }
+        public bool Write(byte[] packet, int timeout)
+        {
+            if (!Rules(pid, pid == Cw).OutputAllowed!(packet)) throw new Exception("Unexpected output");
+            pending = replies.ElementAtOrDefault(Commands.Count);
+            Commands.Add(packet[2]);
+            return true;
+        }
+        public byte[] GetFeature(byte id, int length) => throw new NotSupportedException();
+        public bool SetFeature(byte[] packet) => throw new NotSupportedException();
+        public void Delay(int ms) => throw new NotSupportedException();
+    }
+
+    internal static int Run()
+    {
+        int count = 0;
+        void Check(bool ok, string why) { count++; if (!ok) throw new Exception("ZOWIE " + why); }
+        Reading Read(ushort pid, byte[][] replies, BatteryReplay.Trace? evidence = null)
+        {
+            var link = new Wire(pid, replies);
+            return Exchange(pid, link, link, evidence);
+        }
+        void Reject(ushort pid, byte[][] frames, string why)
+        {
+            var invalid = Read(pid, frames);
+            Check(invalid is { Level: -1, Model: null, CachedCentivolts: null, ChargingKnown: false }, why);
+        }
+        foreach (ushort pid in new ushort[] { Dw, Cw, 0x8020, 0x8021 })
+        {
+            Check(DeviceRoutes.IsKnown(Vid, pid, "") && DeviceRoutes.Find(Vid, pid, "") is { Reader: Reader, Kind: DeviceKind.Other },
+                "receiver not a mouse until its reply");
+            Check(!Matches(0x0C45, pid) && !Matches(Vid, 0x8008) && !Matches(Vid, 0x8005), "unsupported transport");
+            var trace = new BatteryReplay.Trace();
+            byte[][] frames = pid switch { Dw => DwReplies(), Cw => [CwReply(10), CwReply(10)], _ => EwReplies() };
+            var wire = new Wire(pid, frames);
+            var result = Exchange(pid, wire, wire, trace);
+            byte[] order = pid switch { Dw => [0x40, 0x25, 0x15, 0x25], Cw => [3, 3], _ => [0x55, 0x53, 0x15, 0x55, 0x53] };
+            Check(wire.Commands.SequenceEqual(order), "strict request order");
+            var allow = Rules(pid, pid == Cw).OutputAllowed!;
+            byte[] wrong = Request(pid, order[0]);
+            wrong[^1] = 1;
+            Check(!allow(wrong), "nonzero request tail");
+            wrong[^1] = 0;
+            wrong[2] = 0xFF;
+            Check(!allow(wrong) && !allow([]), "unsupported command and truncated output");
+            Check(HidDiscovery.TryDeviceKind(Vid, pid, 1, 2, out var initial) && initial == DeviceKind.Other,
+                "normal HID collection cannot reveal a receiver on its own");
+            Check(pid == Cw ? Request(pid, 3).SequenceEqual(Convert.FromHexString("00A503".PadRight(130, '0'))) :
+                Request(pid, 0x15).SequenceEqual(Frame("08B415")), "request bytes");
+            var metadata = new ExpansionHidMetadata
+            {
+                InputIds = [pid == Cw ? (byte)0 : (byte)9],
+                OutputIds = [pid == Cw ? (byte)0 : (byte)8]
+            };
+            Rules(pid, true).Validate(new(), metadata);
+            if (pid != Cw) Rules(pid, false).Validate(new(), metadata);
+            metadata.InputIds.Add(7);
+            bool rejected = false;
+            try { Rules(pid, true).Validate(new(), metadata); } catch (InvalidDataException) { rejected = true; }
+            Check(rejected, "unexpected descriptor report");
+            var physical = new HidDiscovery.Bucket { Vid = Vid, Pid = pid, InstanceId = "test", Product = "ZOWIE" };
+            var bucketsForPid = new Dictionary<string, HidDiscovery.Bucket> { { "test", physical } };
+            InstanceScope.BeginScan();
+            string key = InstanceScope.Register("test-path", [($@"USB\VID_04A5&PID_{pid:X4}\TEST", "usbccgp")]);
+            physical.InstanceId = key;
+            void Discover(Reading sample) => HidDiscovery.QueryExtraDevices(bucketsForPid,
+                [new() { Vid = Vid, Pid = pid, Path = "test-path" }], false, null, (_, _, _, _, _, _) => sample);
+            Discover(result);
+            var detected = physical.ToDevice();
+            Check(detected is { Kind: DeviceKind.Mouse, PeripheralConfirmed: true, ReceiverDiscovered: true } &&
+                detected.Level == result.Level && detected.ConfirmedModel == (pid is Cw or Dw ? "" : EwModel),
+                "only EW paired identity confirms exact hardware name");
+            Discover(Reading.Failed("offline"));
+            Check(physical.ToDevice() == null, "failed receiver cannot survive a successful scan");
+            Check(pid switch
+            {
+                Dw => result is { Level: -1, ChargingKnown: false, CachedCentivolts: 386 },
+                Cw => result is { Level: 10, ChargingKnown: false },
+                _ => result is { Level: 57, ChargingKnown: true, Charging: false, Model: EwModel }
+            }, "captured fields");
+            BatteryReplay.Collection Endpoint(int n, ushort page, int input, int output, string ids) =>
+                new("r", n, Vid, pid, "ZOWIE", page, 1, input, output, 0, false, false, ReportIds: ids);
+            BatteryReplay.Collection[] endpoints = pid == Cw ? [Endpoint(1, 255, 65, 65, "IN[00] OUT[00] FEATURE[]")] :
+                [Endpoint(1, 0xFF03, 0, 16, "IN[] OUT[08] FEATURE[]"), Endpoint(2, 0xFF04, 16, 0, "IN[09] OUT[] FEATURE[]")];
+            var query = new BatteryReplay.Query("r", null, Reader, result.Status.ToString(), result.Model, 99, trace.Snapshot());
+            BatteryReplay.Result Replay(BatteryReplay.Sample[] samples) => BatteryReplay.Replay(query with { Samples = samples }, endpoints);
+            var replay = Replay(query.Samples);
+            Check(pid switch
+            {
+                Dw => replay is { Percent: null, Charging: null, BatteryBand: "3.86V" },
+                Cw => replay is { Percent: 10, Charging: null },
+                _ => replay is { Percent: 57, Charging: false }
+            }, "redacted replay ignores summary");
+            Check(Replay(query.Samples[..^1]).ValueKind == "unavailable" &&
+                BatteryReplay.Replay(query, [.. endpoints, endpoints[0]]).ValueKind == "unavailable" &&
+                BatteryReplay.Replay(query, [endpoints[0] with { Receiver = "other" }, .. endpoints.Skip(1)]).ValueKind == "unavailable",
+                "incomplete or ambiguous capture");
+            var damaged = query.Samples.ToArray();
+            damaged[^1] = damaged[^1] with { Hex = new string('0', damaged[^1].Length * 2) };
+            Check(Replay(damaged).ValueKind == "unavailable", "damaged response");
+            damaged[^1] = query.Samples[^1] with { At = query.Samples[0].At!.Value.AddSeconds(3) };
+            Check(Replay(damaged).ValueKind == "unavailable", "late capture");
+            for (int i = 0; i < frames.Length; i++)
+            {
+                var copy = frames.ToArray();
+                copy[i] = copy[i][..^1];
+                Reject(pid, copy, "truncated report");
+                Reject(pid, frames[..i], "timeout");
+            }
+            var late = new Wire(pid, frames) { DelayMs = 1100 };
+            Check(Exchange(pid, late, late, null).Model == null, "time budget");
+        }
+
+        for (int level = 0; level <= 100; level++)
+        {
+            foreach (int charge in new[] { 0, 1 })
+            {
+                var ew = Read(0x8020, EwReplies(level, charge));
+                Check(ew.Level == level && ew.Charging == (charge == 1), "EW level and independent charge");
+            }
+            Check(Read(Cw, [CwReply(level), CwReply(level)]).Level == level, "CW native percentage");
+        }
+        Reject(Cw, [CwReply(35), CwReply(36)], "CW inconsistent");
+        Reject(Cw, [CwReply(101)], "CW out of range");
+        var cw = CwReply(0); cw[0] = cw[1] = 0; Reject(Cw, [cw, cw], "CW disconnected");
+        cw = CwReply(4); cw[3] = 0; Reject(Cw, [cw, cw], "CW marker");
+        Reject(0x8020, EwReplies(101), "invalid EW percentage");
+        Reject(0x8020, EwReplies(80, 2), "invalid EW charging");
+        foreach (int i in new[] { 0, 1, 3, 4 })
+        {
+            var ew = EwReplies();
+            ew[i][1] = (byte)(i is 0 or 3 ? 0 : 0x23);
+            Reject(0x8020, ew, "EW changed pairing or disconnected");
+        }
+        foreach (int cv in new[] { 0, 300, 500, 8507 }) Reject(Dw, DwReplies(cv), "invalid DW voltage");
+        var dw = DwReplies(); dw[3] = Frame("090000C8"); Reject(Dw, dw, "cached after power off");
+        dw = DwReplies(); dw[3] = Frame("092524C8"); Reject(Dw, dw, "changed mouse version");
+        dw = DwReplies(); dw[2][15] = 1; Reject(Dw, dw, "DW bad padding");
+        dw = DwReplies(); dw[0] = Frame("09850700C8");
+        Check(Read(Dw, dw).CachedCentivolts == 386, "8507 compatible receiver");
+
+        InstanceScope.BeginScan();
+        string cwId = InstanceScope.Register("cw", [(@"USB\VID_04A5&PID_8006\CW", "usbccgp")]);
+        using (InstanceScope.Enter(cwId))
+        {
+            var channel = new Channel { Vid = Vid, Pid = Cw, Path = "cw", UsagePage = 0x00FF, Usage = 1, Input = 65, Output = 65 };
+            Check(Channels(Vid, Cw, [channel]) is { Input.Path: "cw", Output.Path: "cw" }, "CW bidirectional collection");
+            channel.Usage = 2;
+            Check(Channels(Vid, Cw, [channel]) == null, "CW wrong usage");
+            channel.Usage = 1;
+            channel.UsagePage = 0xFF00;
+            Check(Channels(Vid, Cw, [channel]) == null, "CW auxiliary collection");
+        }
+        string Register(string path, string suffix) => InstanceScope.Register(path, [(@"USB\VID_04A5&PID_800A\" + suffix, "usbccgp")]);
+        string a = Register("in-a", "A"), b = Register("in-b", "B");
+        Register("out-a", "A"); Register("out-b", "B");
+        Channel ChannelFor(string path, bool input) => new()
+        {
+            Vid = Vid,
+            Pid = Dw,
+            Path = path,
+            UsagePage = (ushort)(input ? 0xFF04 : 0xFF03),
+            Input = (ushort)(input ? 16 : 0),
+            Output = (ushort)(input ? 0 : 16)
+        };
+        List<Channel> channels = [ChannelFor("in-a", true), ChannelFor("out-a", false), ChannelFor("in-b", true), ChannelFor("out-b", false)];
+        using (InstanceScope.Enter(a))
+        {
+            Check(Channels(Vid, Dw, channels) is { Input.Path: "in-a", Output.Path: "out-a" } &&
+                Channels(Vid, Dw, [channels[0], channels[3]]) == null, "no cross-instance split");
+            Register("other", "A");
+            Check(Channels(Vid, Dw, [.. channels, ChannelFor("other", true)]) == null, "ambiguous");
+            InstanceScope.Register("bt", [(@"BTHENUM\T", ""), (@"USB\VID_04A5&PID_800A\A", "usbccgp")]);
+            Check(Channels(Vid, Dw, [channels[0], ChannelFor("bt", false)]) == null, "Bluetooth excluded");
+        }
+        var buckets = new[] { a, b }.ToDictionary(id => id, id => new HidDiscovery.Bucket { InstanceId = id, Vid = Vid, Pid = Dw, Product = "ZOWIE" });
+        int calls = 0;
+        void Scan(bool safe, DevicePreferences? prefs = null) => HidDiscovery.QueryExtraDevices(buckets, channels, safe, prefs,
+            (_, vid, pid, _, local, trace) =>
+            {
+                calls++;
+                Check(Channels(vid, pid, local) != null && local.Count == 2, "instance route");
+                return Read(pid, DwReplies(388, "2524"), trace);
+            });
+        Scan(false);
+        var list = new AutoDetectSource().UpdateFromDetection(buckets.Values.Select(v => v.ToDevice()).ToList());
+        Check(list.Count == 2 && list.All(d => d.Connected && d.PeripheralConfirmed && d.IsStale &&
+            d.Level < 0 && !d.Charging && d.LevelText == "3.88V" && d.ConfirmedModel == ""), "DW cache through UI");
+        foreach (string model in DwModels)
+        {
+            var d = list[0];
+            var pref = new DevicePreferences(new AppSettings { ZowieModels = new() { [d.Id] = model } });
+            pref.Apply(d);
+            Check(d.Name == "ZOWIE " + model && d.LevelText == (model.StartsWith("EC") ? "≈中" : "≈高") &&
+                d.ConfirmedModel == "" && d.StatusText.Contains("3.88V"), "model selection and thresholds");
+        }
+        Check(Band(375, "EC1-DW") == "≈低" && Band(376, "EC3-DW") == "≈中" && Band(390, "EC2-DW") == "≈高" &&
+            Band(373, "U2-DW") == "≈低" && Band(374, "S2-DW") == "≈中" && Band(381, "FK2-DW") == "≈高",
+            "conservative LED boundaries");
+        Scan(true);
+        Check(calls == 2 && buckets.Values.All(v => v.ToDevice() == null), "safe mode suppresses cache");
+        Scan(false, new DevicePreferences(new AppSettings { DisabledRecognitionDeviceIds = [a] }));
+        Check(calls == 3 && buckets[a].CachedCentivolts == null, "disabled instance");
+        return count;
+    }
+}

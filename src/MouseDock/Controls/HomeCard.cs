@@ -174,7 +174,8 @@ internal sealed class HomeCard : StackPanel
     }
 
     private static (string, string) Reading(DeviceInfo d) =>
-        (d.DisplayName, d.IsStale ? "已过期" : d.LevelText + (d.IsChargingActive ? " ↑" : ""));
+        (d.DisplayName, d.CachedCentivolts.HasValue ? "缓存 " + d.LevelText :
+            d.IsStale ? "已过期" : d.LevelText + (d.IsChargingActive ? " ↑" : ""));
 
     private void Rows(IEnumerable<(string Name, string Value)> rows, string empty)
     {
@@ -199,7 +200,7 @@ internal sealed class HomeCard : StackPanel
     private void ShowBattery(DeviceInfo device)
     {
         bool active = device is { Connected: true, IsStale: false };
-        string level = active ? device.LevelText : "—";
+        string level = active || device is { Connected: true, CachedCentivolts: not null } ? device.LevelText : "—";
         string status = device?.StatusText ?? (tile.DeviceId == "" ? "等待设备" : "绑定设备未连接");
         if (device != null && tile.Kind == HomeKind.Battery) details.Add(device.DisplayName);
         details.Add(level + "  " + status);

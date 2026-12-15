@@ -1,5 +1,12 @@
 # 测试
 
+## 卓威 10 款无线鼠标（2026-12-15，未发布）
+
+- 基线为 `ce66ff2` 的 48,182 项断言。Release 解决方案及 MouseDock.Checks 均为 0 错误、0 警告。MouseDock.ProtocolTests 通过 48,623 项离线断言，保留原有 12 条警告。`--verify-feedback-report` 单独通过 47 项检查。
+- `ZowieRegression` 使用公开 U2-DW 完整回包、EC2-DW 和 U2-EW 的公开前缀补零，以及 EC-CW 和其他状态的合成帧。覆盖 USB 实例隔离、重复集合、描述符、错报告、命令白名单、超时、断连、配对变化、固件版本、真实零值与未知读数的区分、安全模式及取消识别。通过临时 ZIP 导出和回放验证缓存电压与本机估算档位分开记录，不产生百分比历史或充电标志。
+- 在隐藏桌面以独立设置运行 11 项定向检查，全部通过。`MouseDock.Checks --filter ZOWIE` 以两个 DW、一个 CW、一个 EW 模拟输入验证「我的设备」菜单、按实例保存与重载、清除选择、自定义名称、卡片和悬浮图标渲染、掉线清除。另覆盖厂商路由、设备改名、充电状态合并、首页布局、过期显示、重新扫描、离线证据及三项图标布局检查。
+- 复核协议可运行 `dotnet run --project tests/MouseDock.ProtocolTests -c Release`。实际目标鼠标未接入，没有进行硬件 I/O。后续需用真机对照充放电、仅接收器在线、休眠唤醒、重配和两个同款接收器。型号、固件和协议来源见[支持记录](docs/SUPPORTED-DEVICES.md#卓威无线鼠标)。
+
 ## 迈从 V7 Pro 无线识别（2026-12-14，未发布）
 
 - 基线 48,153 项离线断言。加入[公开满电帧](https://github.com/sdparklab/Voltide/pull/64)后，修复前在 `VerifyV7Discovery` 复现设备列表缺少 V7 Pro。用户提供的 1.3.2 报告只用于核对接口，未用它推断电量。

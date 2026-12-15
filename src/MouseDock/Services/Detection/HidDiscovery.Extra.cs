@@ -40,6 +40,7 @@ public static partial class HidDiscovery
                 };
                 bucket.Battery = -1; bucket.IsBatteryEstimated = false; bucket.Charging = bucket.ChargeFull = bucket.ReadStale = false;
                 bucket.BatterySource = ""; bucket.ExtraModel = null;
+                bucket.CachedCentivolts = null;
             }
             var trace = new BatteryReplay.Trace();
             string instance = bucket.InstanceId;
@@ -79,7 +80,7 @@ public static partial class HidDiscovery
                 !(preferences?.CanRead(instance, legacy, VendorMap.PhysicalKeyFromName(bucket.Product)) ?? true))
             {
                 // 保留用户明确停用的实例以供重新识别。旧的 VID/PID 停用记录不能证明曾识别本实例。
-                if (route.LiveSampleName != null && !string.IsNullOrEmpty(instance) &&
+                if ((route.LiveSampleName != null || route.Family == ZowieProtocol.Family) && !string.IsNullOrEmpty(instance) &&
                     preferences?.CanRead(instance) == false)
                     bucket.Kind = route.Kind;
                 bucket.BatteryFailures.Add(safeMode ? "安全模式已跳过扩展协议" : "此实例识别已停用");
@@ -108,8 +109,10 @@ public static partial class HidDiscovery
             bool valid = reading.Level is >= 0 and <= 100 && active;
             trace.Add("reader-result", active, result: BatteryReplay.SafeLabel(reading.Diagnostic));
             Record(reading.Status.ToString(), reading.Model, valid && !reading.IsBatteryEstimated ? reading.Level : -1);
-            bool confirmedIdentity = route.MouseIdentityName != null && reading.MouseTypeConfirmed &&
-                reading.Model == route.MouseIdentityName;
+            bool dwCache = route.Family == ZowieProtocol.Family && bucket.Pid == ZowieProtocol.Dw &&
+                reading.CachedCentivolts is > 300 and < 500;
+            bool confirmedIdentity = dwCache || (route.MouseIdentityName != null && reading.MouseTypeConfirmed &&
+                reading.Model == route.MouseIdentityName);
             if (active && (valid || reading.ChargingKnown || confirmedIdentity))
             {
                 var destination = bucket;
@@ -133,6 +136,11 @@ public static partial class HidDiscovery
                 destination.ChargeFull = reading.Status == ReferenceBatteryProtocol.State.Full;
                 destination.BatterySource = route.Reader + " · " + reading.Diagnostic;
                 destination.ExtraModel = reading.Model;
+                if (dwCache)
+                {
+                    destination.ReadStale = true;
+                    destination.CachedCentivolts = reading.CachedCentivolts;
+                }
                 if (reading.DpiValue > 0)
                 {
                     destination.Dpi = reading.DpiValue;

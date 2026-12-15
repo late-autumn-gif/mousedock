@@ -531,6 +531,7 @@ assertions += LogitechDpiRegression.Run();
 assertions += RazerDpiRegression.Run();
 assertions += RazerViperV4DpiRegression.Run();
 assertions += ModernMouseRegression.Run();
+assertions += ZowieRegression.Run();
 assertions += UpdateReleaseRegression.Run();
 assertions += UpdateInstallRegression.Run();
 assertions += LogitechReceiverRegression.Run();

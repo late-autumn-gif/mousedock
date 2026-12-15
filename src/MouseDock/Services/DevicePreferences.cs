@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Globalization;
 using MouseDock.Models;
+using MouseDock.Services.Detection;
 
 namespace MouseDock.Services
 {
@@ -24,6 +25,7 @@ namespace MouseDock.Services
             settings.HiddenDeviceIds ??= new List<string>();
             settings.DisabledRecognitionDeviceIds ??= new List<string>();
             settings.DeviceNames ??= new();
+            settings.ZowieModels ??= new();
             if (settings.HasDeviceSelection || settings.SelectedDeviceIds.Count > 0) settings.DeviceSelectionInitialized = true;
             _disabled = Set(settings.DisabledRecognitionDeviceIds);
         }
@@ -50,9 +52,41 @@ namespace MouseDock.Services
             string[] keys = Keys(device);
             device.CustomName = _settings.DeviceNames.GetValueOrDefault(device.Id?.ToLowerInvariant() ?? "");
             device.RecognitionEnabled = CanRead(keys);
+            if (ZowieProtocol.Choices(device).Length > 0)
+            {
+                string model = ZowieModel(device);
+                device.Name = model != null ? "ZOWIE " + model :
+                    device.Detail == "04A5:800A" ? "ZOWIE DW（右键选型号）" : "ZOWIE EC-CW（右键选型号）";
+                if (device.RecognitionEnabled && device.CachedCentivolts is int cv)
+                    device.BatteryBand = ZowieProtocol.Band(cv, model);
+            }
             device.Hidden = _settings.HiddenDeviceIds.Any(id => keys.Contains(id, StringComparer.OrdinalIgnoreCase));
             device.Selected = device.RecognitionEnabled && !device.Hidden &&
                 (!_settings.DeviceSelectionInitialized || _settings.SelectedDeviceIds.Any(id => keys.Contains(id, StringComparer.OrdinalIgnoreCase)));
+        }
+
+        internal string ZowieModel(DeviceInfo device)
+        {
+            var model = _settings.ZowieModels.GetValueOrDefault(device.Id);
+            return ZowieProtocol.Choices(device).Contains(model) ? model : null;
+        }
+
+        internal bool SetZowieModel(DeviceInfo device, string model)
+        {
+            var choices = ZowieProtocol.Choices(device);
+            if (choices.Length == 0 || (model != null && !choices.Contains(model))) return false;
+            var models = _settings.ZowieModels;
+            bool existed = models.TryGetValue(device.Id, out string previous);
+            if (model == null) models.Remove(device.Id);
+            else models[device.Id] = model;
+            if (!SettingsStore.TrySave(_settings))
+            {
+                if (existed) models[device.Id] = previous;
+                else models.Remove(device.Id);
+                return false;
+            }
+            Apply(device);
+            return true;
         }
 
         internal string SetDisplayName(DeviceInfo device, string text)

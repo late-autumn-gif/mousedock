@@ -11,6 +11,27 @@
 
 下表混合历史实测、静态协议与待核验条目，逐行备注才是证据范围，不能统称实测支持。VID/PID 与协议的全量清单（含还没支持的）在 [device-db](device-db/README.md)，四份文件：给人看的 md、给程序吃的 json/csv、以及能直接并库的 `devices-merged.json`。
 
+## 卓威无线鼠标
+
+本轮仅支持下列 2.4G 接收器。十款均已实现并通过离线测试，尚未用目标硬件验证 MouseDock。表中版本号与设备编号均为十六进制。
+
+| 型号 | 接收器 | 鼠标识别 | 支持读数 |
+|---|---|---|---|
+| EC1-DW、EC2-DW、EC3-DW | `04A5:800A` | 右键选型号 | 缓存电压，选型后以 3.76 V、3.90 V 为中档和高档起点 |
+| FK2-DW、S2-DW、ZA13-DW、U2-DW | `04A5:800A` | 右键选型号 | 缓存电压，选型后以 3.74 V、3.81 V 为中档和高档起点 |
+| EC1-CW、EC2-CW | `04A5:8006` | 右键选型号 | 设备上报的百分比，充电状态未知 |
+| U2-EW | `04A5:8020`、`04A5:8021` | 校验配对型号 `22` | 百分比和充电标志，`8021` 仅有同协议资料 |
+
+在「设置 → 我的设备」右键选择「选择卓威型号」。DW 和 EC-CW 的回包无法区分所有具体型号。选择按 USB 物理实例保存在本地，不改变硬件配对，也不会覆盖自定义名称。更换配对鼠标后需重新选择，换到另一个 USB 端口也可能生成新的实例。选择「不指定型号」可清除该实例的偏好。手动选择不会写入诊断的硬件确认型号。
+
+### 读取与限制
+
+- **DW** 使用同一实例唯一的 `FF03` 输出和 `FF04` 输入集合，报告号分别为 `08` 和 `09`，各 16 字节。依次查询接收器版本、鼠标版本、电压、鼠标版本。限定接收器 `8507/8511`、鼠标 `2524/2526`。前后版本不一致、清零或电压超界时丢弃读数。电压可能滞后，非零固件版本不能证明采样时间。所选档位显示为「≈低」「≈中」「≈高」，不参与百分比历史和低电量提醒，也不据此判断充电或满电。依据见 [U2-DW 关机对照记录](https://github.com/0Mercy/U2-dw-battery-monitor/blob/main/diagnostics/PROTOCOL.md)和[各系列的固件阈值](https://github.com/SHISGAY114514/pulse-wireless-battery/blob/main/docs/ZOWIE_SUPPORT.md)。
+- **EC-CW** 限定[实测的 `00FF:0001` 集合](https://github.com/victorsalomao/peribattery/commit/bc1e689bf1a8d558dc8df8876849ef01595328d0)，Windows 无编号输入和输出各 65 字节。仅查询 `A5 03`，校验小端毫伏、百分比和 `EC` 标记，要求两轮百分比相同。零电压不产生鼠标条目。依据见 [EC1-CW 公开协议](https://github.com/yleshchuk/zowie-battery)和 [EC2-CW 读取记录](https://github.com/victorsalomao/peribattery/commit/22514076474c29f723475007fb3710b852337a78)。
+- **U2-EW** 使用同实例的 `FF03/FF04` 接口对，在电池查询前后分别检查连接和配对型号。仅接受在线的 `22` 型号、0–100% 和明确的 0/1 充电标志。依据见[卓威官方下载页](https://zowie.benq.com/en-us/support/products/mouse/u2-ew/download.html)及[公开实机回包](https://github.com/SHISGAY114514/pulse-wireless-battery/blob/main/docs/ZOWIE_SUPPORT.md)。
+
+三条路径均使用有时限的只读查询。未接入有线、蓝牙、DPI 设置或固件操作。协议资料仅供核对字段与测试向量，未引入外部运行依赖或厂商固件。
+
 ## 迈从、VXE 与 Dark Project 鼠标
 
 | 型号 | 有线 USB | 2.4G 接收器 | 已接入功能 |

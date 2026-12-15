@@ -153,6 +153,8 @@ dotnet run --project tests/MouseDock.Checks/MouseDock.Checks.csproj -c Release
 
 ## 支持设备
 
+卓威（ZOWIE）用户可在「设置 → 我的设备」右键点击 DW 或 EC-CW 鼠标，打开「选择卓威型号」。每个接收器单独保存选择。DW 默认显示缓存电压，选好型号后显示估算的高、中、低档。EC-CW 显示设备上报的百分比，U2-EW 自动确认型号并读取电量及充电状态。详见[卓威无线鼠标的支持范围](docs/SUPPORTED-DEVICES.md#卓威无线鼠标)。
+
 迈从 V7 Pro、V7、G3 V3 和 G3 S 可在主面板点击 DPI 选择鼠标已有档位。VXE MAD R 和 Dark Project Novus 的连接方式及充电显示限制见[六款鼠标的支持范围](docs/SUPPORTED-DEVICES.md#迈从vxe-与-dark-project-鼠标)。
 
 使用迈从 V7 Pro 的 2.4G 接收器时，请先唤醒鼠标，再到「设置 → 我的设备」点「立即刷新」。只有接收器在线时，列表不会显示鼠标。

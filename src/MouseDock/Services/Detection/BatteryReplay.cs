@@ -119,7 +119,7 @@ internal static partial class BatteryReplay
             bool HasConfirmedNotCharging(string receiver) => queries.Any(query =>
                 query.Receiver == receiver && query.ObservedPercent.HasValue && (query.Protocol switch
                 {
-                    "MchoseModern" or "ExtraHeadset:AlienwareAw920H" or "ExtraHeadset:FifineHt6" or
+                    ZowieProtocol.Reader or "MchoseModern" or "ExtraHeadset:AlienwareAw920H" or "ExtraHeadset:FifineHt6" or
                         "ExtraHeadset:" + HeadsetExpansionSteelSeries.Family or
                         HyperXPulsefireSagaProProtocol.Reader or IoAuroraProtocol.ReceiverReader or IoAuroraProtocol.WiredReader or
                         ValkyrieMouseProtocol.Reader or ValkyrieGet10Protocol.ReplayReader or ArbiterAkitsuProtocol.Reader =>
@@ -148,6 +148,7 @@ internal static partial class BatteryReplay
                             ? null : device.Charging, device.ChargeFull && !device.IsStale ? true : null,
                         device.HandledBy.ToString(), device.ReceiverDiscovered, device.PeripheralConfirmed, SafeLabel(device.RawName),
                         SafeLabel(device.Name), device.Level >= 0 ? (device.IsStale ? "cached" : device.IsBatteryEstimated ? "estimated" : "reader") :
+                            device.CachedCentivolts.HasValue ? "receiver-cached-voltage" :
                             !string.IsNullOrEmpty(device.BatteryBand) ? "system-relative" : "unknown", device.BatteryBand, device.IsBatteryEstimated)).ToArray(),
                 Detected.Where(device => receivers.TryGetValue(device.Id, out string label) &&
                         (selected == null || selected.Contains(label)))
@@ -339,6 +340,7 @@ internal static partial class BatteryReplay
 
     internal static Result Replay(Query query, Collection[] collections)
     {
+        if (query.Protocol == ZowieProtocol.Reader) return ReplayZowie(query, collections);
         if (query.Protocol == "MchoseModern") return ReplayModernMouse(query, collections);
         if (query.Protocol == "WindowsGameController") return ReplaySystemController(query);
         if (query.Protocol == "XInputBatteryDiagnostics") return ReplayXInputBattery(query);

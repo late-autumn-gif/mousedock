@@ -50,6 +50,8 @@
 
 ## 缺口
 
+以下为原始资料库的缺口。现行卓威无线协议使用 `04A5` 和特定接收器及回包，不能仅凭历史表中的 `0C45` 识别。详见[卓威无线鼠标](../SUPPORTED-DEVICES.md#卓威无线鼠标)。
+
 只有 VID/PID、没有帧格式的：Corsair、ROCCAT、微星、技嘉、酷冷、HyperX、微软、苹果、卓威。
 
 一条都没收的：黑爵 AJ、前行者（只有接收器侧的 X23 系列）、红龙 M 系列、富勒、血手幽灵、多彩、Keychron、Glorious、Xtrfy、Endgame Gear、Vaxee、Pwnage、Zaunkoenig、Kensington、3Dconnexion、Elecom。

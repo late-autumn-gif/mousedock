@@ -129,9 +129,13 @@ public sealed class ReferenceBatteryIcon : FrameworkElement
 
     private bool IsFull(int slot) => _models != null && slot < _models.Count && _models[slot].IsFullActive;
 
-    private string Digits(int level, int slot) => level < 0 ? "—" :
-        _models != null && slot < _models.Count && _models[slot].IsBatteryEstimated
-            ? _models[slot].CompactLevelText : level.ToString(CultureInfo.InvariantCulture);
+    private string Digits(int level, int slot)
+    {
+        if (_models != null && slot < _models.Count && _models[slot] is { Connected: true } model &&
+            (model.CachedCentivolts.HasValue || (level >= 0 && model.IsBatteryEstimated)))
+            return model.CompactLevelText;
+        return level < 0 ? "—" : level.ToString(CultureInfo.InvariantCulture);
+    }
 
     private double DrawnLevel(int slot, int target, bool charging, bool ring = false) =>
         _sweep.Follow(slot, target, charging && _phase >= 0, ring ? 1050 : 300);

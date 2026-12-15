@@ -135,6 +135,49 @@ internal static class FeedbackReportRegression
             Check(replay.RootElement.GetProperty("Results")[0].GetProperty("Percent").GetInt32() == 87, "Guided reports support offline replay");
         }
         finally { File.Delete(guidedPath); }
+        VerifyZowieCache(Check);
         return checks;
+    }
+
+    private static void VerifyZowieCache(Action<bool,string> check)
+    {
+        const string id = "instance-zowie-private";
+        var scan = new BatteryReplay.Scan();
+        scan.AddCollection(id,"out",0x04A5,0x800A,"ZOWIE",0xFF03,1,0,16,0,false,reportIds:"IN[] OUT[08] FEATURE[]");
+        scan.AddCollection(id,"in",0x04A5,0x800A,"ZOWIE",0xFF04,1,16,0,0,false,reportIds:"IN[09] OUT[] FEATURE[]");
+        var trace = new BatteryReplay.Trace();
+        foreach (var (cmd,hex) in new (byte,string)[]{(0x40,"09851100C8"),(0x25,"092526C8"),
+            (0x15,"09018200C8"),(0x25,"092526C8")})
+        {
+            trace.Add("zowie-request",true,cmd,ZowieProtocol.Request(ZowieProtocol.Dw,cmd),keep:true);
+            trace.Add("zowie-response",true,cmd,Convert.FromHexString(hex.PadRight(32,'0')),keep:true);
+        }
+        scan.AddQuery(id,null,ZowieProtocol.Reader,"Online","ZOWIE DW",-1,trace);
+        scan.Detected.Add(new DetectedDevice { Id=id, Name="ZOWIE DW", Transport="2.4G", Connected=true,
+            Level=-1, CachedCentivolts=386, BatteryBand="3.86V", IsStale=true });
+        var display = new DeviceInfo { Id=id, Name="ZOWIE U2-DW", Detail="04A5:800A", Level=-1,
+            IsStale=true, CachedCentivolts=386, BatteryBand="≈高" };
+        string path = Path.Combine(Path.GetTempPath(), $"mousedock-zowie-{Guid.NewGuid():N}.zip");
+        try
+        {
+            var exported = FeedbackService.TryExportReport(new AppSettings(),new[]{display},path,display,
+                new[]{scan.Finish([id])},cableConnected:false);
+            check(exported.Succeeded,"DW report export");
+            using var zip = ZipFile.OpenRead(path);
+            using var summary = new StreamReader(zip.GetEntry("summary.txt")!.Open());
+            var text = summary.ReadToEnd();
+            check(text.Contains("接收器缓存 ≈高") && text.Contains("接收器缓存 3.86V") &&
+                !text.Contains("系统读数") && !text.Contains(id),"DW report separates voltage, display band and identity");
+            using var manifest = JsonDocument.Parse(zip.GetEntry("report.json")!.Open());
+            check(manifest.RootElement.GetProperty("Series").GetArrayLength()==0,
+                "Cached DW voltage cannot enter measured capacity history");
+            using var replay = JsonDocument.Parse(BatteryReplay.ReplayFile(path));
+            var result = replay.RootElement.GetProperty("Results")[0];
+            check(result.GetProperty("BatteryBand").GetString()=="3.86V" &&
+                result.GetProperty("Percent").ValueKind==JsonValueKind.Null &&
+                result.GetProperty("Charging").ValueKind==JsonValueKind.Null &&
+                result.GetProperty("ValueKind").GetString()=="receiver-cached-voltage","DW archive replay");
+        }
+        finally { File.Delete(path); }
     }
 }

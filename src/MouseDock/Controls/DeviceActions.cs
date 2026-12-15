@@ -3,6 +3,7 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using MouseDock.Models;
 using MouseDock.Services;
+using MouseDock.Services.Detection;
 
 namespace MouseDock.Controls
 {
@@ -58,6 +59,24 @@ namespace MouseDock.Controls
                 menu.IsOpen = false;
                 App.ShowDeviceName(device, battery, owner);
             }));
+            if (ZowieProtocol.Choices(device) is { Length: > 0 } models)
+            {
+                var select = new MenuItem { Header = "选择卓威型号" };
+                string selected = battery.ZowieModel(device);
+                void Add(string model)
+                {
+                    var item = App.MenuAction(model ?? "不指定型号", () =>
+                    {
+                        if (!battery.SetZowieModel(device, model))
+                            MessageBox.Show("未能保存型号，请检查设备连接和设置目录。", "MouseDock");
+                    });
+                    item.IsChecked = selected == model;
+                    select.Items.Add(item);
+                }
+                Add(null);
+                foreach (string model in models) Add(model);
+                menu.Items.Add(select);
+            }
             if (App.SupportsDpi(device))
             {
                 var dpi = new MenuItem

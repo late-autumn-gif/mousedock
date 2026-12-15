@@ -1464,6 +1464,7 @@ namespace MouseDock.Services.Detection
             public string Path = "";
             public string ReferenceModel;
             public ExtraDeviceRoutes.Route ExtraRoute;
+            public int? CachedCentivolts;
             public string ExtraModel;
             public string ReferenceIdentity;
             public string ReferenceIdentityModel;
@@ -1774,6 +1775,7 @@ namespace MouseDock.Services.Detection
                 {
                     name = ExtraModel ?? ExtraRoute.LiveSampleName ?? ExtraRoute.MouseIdentityName ?? (ExtraRoute.Family switch
                     {
+                        ZowieProtocol.Family => "ZOWIE",
                         "RapooVt3Max" when RapooVt3MaxProtocol.IsCandidate(Vid, Pid) => RapooVt3MaxProtocol.Model + " 接收器",
                         SprimePm1Battery.Family => "Sprime PM1 接收器",
                         RapooVt3SeProtocol.Family => RapooVt3SeProtocol.Model + " 接收器",
@@ -1837,6 +1839,18 @@ namespace MouseDock.Services.Detection
                     (AdditionalPeripheralPower.IsVaxeeSharedReceiver(Vid, Pid) || GenericHighPollingReceiver.IsMatch(Product ?? "")) &&
                     (string.IsNullOrWhiteSpace(device.ConfirmedModel) || GenericHighPollingReceiver.IsMatch(device.ConfirmedModel)) &&
                     DeviceRoutes.Find(Vid, Pid, Product) == null) return null;
+                if (ExtraRoute?.Family == ZowieProtocol.Family)
+                {
+                    // DW/CW 的尺寸与型号选择属于本机偏好，不能作为硬件确认的型号写入报告。
+                    device.PeripheralConfirmed = ExtraModel != null;
+                    if (Pid is ZowieProtocol.Dw or ZowieProtocol.Cw) device.ConfirmedModel = "";
+                    if (CachedCentivolts is int cv)
+                    {
+                        device.CachedCentivolts = cv;
+                        device.BatteryBand = ZowieProtocol.Band(cv, null);
+                        device.Note = BatterySource;
+                    }
+                }
                 return device;
             }
 

@@ -170,7 +170,7 @@ public partial class DockWindow
             case HomeKind.Low:
                 var list = tile.Kind == HomeKind.Low ? HomeLayout.LowDevices(devices, App.Settings.LowBatteryWarn) : devices;
                 foreach (var d in list)
-                    menu.Items.Add(new MenuItem { Header = $"{d.DisplayName}   {(d.IsStale ? "—" : d.LevelText)}   {d.StatusText}", IsEnabled = false });
+                    menu.Items.Add(new MenuItem { Header = $"{d.DisplayName}   {(d.IsStale && !d.CachedCentivolts.HasValue ? "—" : d.LevelText)}   {d.StatusText}", IsEnabled = false });
                 if (menu.Items.Count > 0) menu.Items.Add(new Separator());
                 menu.Items.Add(App.MenuAction("管理设备", () => { App.ShowSettings(this); App.SettingsView.SelectSection("devices"); }));
                 break;
