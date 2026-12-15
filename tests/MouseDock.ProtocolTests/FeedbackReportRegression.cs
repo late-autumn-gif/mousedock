@@ -108,8 +108,12 @@ internal static class FeedbackReportRegression
                 string summaryText = Read("summary.txt");
                 var shown = json.RootElement.GetProperty("DisplaySnapshot").EnumerateArray().ToDictionary(e => e.GetProperty("Name").GetString()!, e =>
                     e.TryGetProperty("Millivolts", out var mv) && mv.ValueKind == JsonValueKind.Number ? mv.GetInt32() : (int?)null);
-                Check(shown["VGN Neon75 Air"] == 4038 && shown["USB Mouse"] == null && summaryText.Contains("4.038 V") &&
-                    !summaryText.Contains("0.400"), "Display snapshot records only validated voltage in range");
+                // 单设备报告的界面快照按约定只含目标设备；全量报告才同时包含无电压和超范围电压的设备。
+                Check(shown["VGN Neon75 Air"] == 4038 && summaryText.Contains("4.038 V"), "Display snapshot records validated voltage in range");
+                Check(isSingle
+                    ? !shown.ContainsKey("USB Mouse") && !summaryText.Contains("0.400")
+                    : shown["USB Mouse"] == null && !summaryText.Contains("0.400"),
+                    "Display snapshot omits out-of-range voltage and follows report scope");
                 using var replay = JsonDocument.Parse(BatteryReplay.ReplayFile(file));
                 Check(replay.RootElement.GetProperty("Rounds").GetArrayLength() == 2, "Archive replay processes all rounds");
                 Check(!manifest.Contains("00:11:22:33:44:55") && !manifest.Contains("001122334455"), "Bluetooth addresses are redacted");
