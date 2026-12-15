@@ -154,6 +154,36 @@ internal static class MchoseA7V2Regression
         Check(wiredDevice != null && wiredDevice.Level == 99 && wiredDevice.Charging &&
             wiredDevice.Transport == "有线" && !wiredDevice.IsStale,
             "Discovery presents the live wired battery and charging flag without replacing the percentage");
+        // 公开的 A7 V2 Ultra+ 1600 DPI 配置头。其余档位、异常和 Pro 版本为合成变体。
+        var raw = new byte[65];
+        raw[0] = 0x12;
+        raw[1] = 0x98;
+        Convert.FromHexString("00302000400620034006800C001910A401800000")
+            .Select(b => (byte)~b).ToArray().CopyTo(raw, 2);
+        byte[] Reply(byte[] tx)
+        {
+            Check(tx.Length == 65 && tx[0] == 0x12 && tx[1] == 0x98 && tx.Skip(2).All(b => b == 255),
+                "A7 V2 uses inverted config read");
+            return raw.ToArray();
+        }
+        Check(MchoseDpiProtocol.ReadA7V2(0x100B, Reply).Dpi == 1600, "A7 V2 public config");
+        raw[18] = 250;
+        raw[3] = 0xCE;
+        raw[4] = 0xDC;
+        Check(MchoseDpiProtocol.ReadA7V2(0x100A, Reply).Dpi == 3200 &&
+            MchoseDpiProtocol.ReadA7V2(0x4021, Reply).Dpi == 800, "A7 Pro wireless and Ultra+ wired indexes");
+        int reads = 0;
+        Check(MchoseDpiProtocol.ReadA7V2(0x100A, tx => { raw[4] ^= 1; reads++; return Reply(tx); }).Dpi < 0 &&
+            reads == 3, "unstable config never promoted");
+        raw[18] = 249;
+        Check(MchoseDpiProtocol.ReadA7V2(0x100A, Reply).Dpi < 0 &&
+            MchoseDpiProtocol.ReadA7V2(0x100B, Reply).Dpi > 0, "A7 Pro rejects 42000 DPI");
+        Check(MchoseDpiProtocol.ReadA7V2(0x101D, _ => throw new Exception()).Dpi < 0 &&
+            MchoseDpiProtocol.ReadA7V2(0x100B, _ => raw[..64]).Dpi < 0 &&
+            MchoseDpiProtocol.ReadA7V2(0x100B, tx => tx).Dpi < 0, "wrong receiver, short and echo");
+        for (int pct = 0; pct <= 100; pct++)
+            Check(VendorProtocol.TryParseMchoseLegacy(Response(pct, 1, 0x4018), 0x3837, 0x100A,
+                out int actual, out bool active) && active && actual == pct, "A7 V2 Pro charging percentage");
         return count;
     }
 }

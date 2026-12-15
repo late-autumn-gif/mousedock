@@ -131,8 +131,48 @@ internal static class ReportedTrioRegression
             Capture("r2", 2, v9Channel, "MI_00/COL_05", 0x12, "IN[55] OUT[] FEATURE[]"),
             Capture("r3", 3, bychannel, "MI_01/COL_01", 0x3000, "IN[13] OUT[13] FEATURE[]") };
         var oldByTrace = new BatteryReplay.Trace();
+        var v98 = KeyboardExpansionProfiles.Find(0x320F, 0x5088, "VGN V98 PRO 2.4G Dongle")!;
+        var usbV98 = AdditionalPeripheralPower.Find(0x320F, 0x5055, "VGN V98 Pro")!;
+        foreach (byte status in new byte[] { 0, 1, 2 })
+        {
+            byte[] Response(byte[] tx)
+            {
+                Check(tx[0] == 4 && tx[3] == 0x1A && tx[4] == 6 && (tx[1] != 0 || tx[2] != 0), "V98 correlated request");
+                var frame = tx.ToArray();
+                frame[8] = 73;
+                frame[9] = status;
+                return frame;
+            }
+            var receiver = new Link { Respond = Response };
+            var wireless = KeyboardExpansionProfiles.Read(v98, new(receiver, 64, 64, 0, 4, 4, 0));
+            var wired = AdditionalPeripheralPower.Read(usbV98, (tx, accept) => Response(tx));
+            Check(receiver.Writes == 2 && wireless.Level == 73 && wired.Level == 73 && wireless.ChargingKnown &&
+                wired.ChargingKnown && wireless.Charging == (status != 0) && wired.Charging == wireless.Charging, "V98 charge state");
+        }
         KeyboardExpansionMchoseBy.Read(new(new Link { OnWrite = _ => reportedFull }, 20, 20, 0, 19, 19, 0, trace: oldByTrace));
         var oldFull = new BatteryReplay.Query("r3", 3, "ExtraKeyboard:MchoseBy", "Online", null, 100, oldByTrace.Snapshot());
+        // 模拟 M HUB 无线通知紧跟查询，后续两次主动回复仍为用户报告中的固定满电帧。
+        byte[] notice = [19, 10, 1, 0, 3, 5, 76, 16, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 130];
+        var changeTrace = new BatteryReplay.Trace();
+        var changes = new Link(notice) { OnWrite = _ => reportedFull };
+        Check(KeyboardExpansionMchoseBy.Read(new(changes, 20, 20, 0, 19, 19, 0, trace: changeTrace), true)
+            is { Level: 76, Charging: true } && changes.Writes == 2, "fresh charge notification supersedes frozen full");
+        var update = oldFull with { Status = "Charging", Samples = changeTrace.Snapshot() };
+        Check(BatteryReplay.Replay(update, collections) is { Percent: 76, Charging: true }, "wireless event replay");
+        foreach (int offset in new[] { 0, 1, 5, 6, 7, 8, 19 })
+        {
+            var bad = notice.ToArray();
+            bad[offset] ^= 0xff;
+            Check(KeyboardExpansionMchoseBy.Notification(bad) == null, "invalid keyboard notification");
+        }
+        for (int pct = 0; pct <= 100; pct++)
+        {
+            var chargingFrame = By(pct);
+            chargingFrame[6] = 16;
+            chargingFrame[19] += 16;
+            var decoded = KeyboardExpansionMchoseBy.Decode(chargingFrame, true);
+            Check(decoded.Charging && decoded.Level == pct, "reported keyboard charging percent");
+        }
         foreach (ushort revision in new ushort[] { 0x3000, 0x3001 })
         {
             var channel = collections[2] with { UsbRevision = revision };
@@ -206,11 +246,12 @@ internal static class ReportedTrioRegression
     {
         private readonly Queue<byte[]> queue = new(notifications);
         internal Func<int, byte[]?>? OnWrite;
+        internal Func<byte[], byte[]>? Respond;
         internal bool Flood;
         internal int Writes;
         public long Now { get; private set; }
         public byte[]? Read(int ms) { Now += Math.Max(1, ms); if (Flood) return new byte[19]; return ms == 1 || queue.Count == 0 ? null : queue.Dequeue(); }
-        public bool Write(byte[] b, int ms) { Writes++; var r = OnWrite?.Invoke(Writes); if (r != null) queue.Enqueue(r); return true; }
+        public bool Write(byte[] b, int ms) { Writes++; var r = Respond?.Invoke(b) ?? OnWrite?.Invoke(Writes); if (r != null) queue.Enqueue(r); return true; }
         public bool SetFeature(byte[] b) => throw new Exception("Unexpected Feature write");
         public byte[] GetFeature(byte id, int length) => throw new Exception("Unexpected Feature read");
         public void Delay(int ms) => Now += ms;

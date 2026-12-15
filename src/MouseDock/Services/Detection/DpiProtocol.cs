@@ -211,7 +211,7 @@ internal static partial class DpiProtocol
         int max = master ? 40000 : profile.Family == DpiFamily.Z7 ? 60000 : profile.Codec == "se" ? 18000 : profile.Codec == "step50" ? 30000 : 42000;
         int step = profile.Family == DpiFamily.Z7 || profile.Codec is "se" or "step50" ? 50 : 10;
         return new(profile, active, stages, context, min, max, step, note: profile.WriteApproved
-            ? $"{min}–{max} DPI；步进随型号和数值范围变化" : "此接收器只支持读取；USB 直连鼠标后可调节");
+            ? $"{min}–{max} DPI；步进随型号和数值范围变化" : profile.Wired ? "当前型号仅支持读取 DPI" : "此接收器只支持读取；USB 直连鼠标后可调节");
     }
 
     internal static byte[] ScyroxPacket(params byte[] payload)

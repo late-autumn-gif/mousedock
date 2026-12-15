@@ -66,7 +66,7 @@ internal static class ZeroRainyRegression
             var reading = ZeroRainyProtocol.Read(link, a9Vid, a9Pid, a9Product, readDpi: true);
             Check(reading.Level == percent && reading.Model == ZeroRainyProtocol.AtkA9Model &&
                 reading.IsBatteryEstimated && reading.ChargingKnown && reading.Charging && reading.Dpi == null &&
-                link.Commands.SequenceEqual(new byte[] { 0x4A, 7, 7, 0x0F, 0x4A }),
+                link.Commands.SequenceEqual(new byte[] { 0x4A, 7, 7, 0x0F, 0x4A, 0x17 }),
                 "A9 identity surrounds battery reads and does not unlock ZERO DPI");
         }
         foreach (var link in new Link[]
@@ -95,7 +95,7 @@ internal static class ZeroRainyRegression
         var a9Trace = new BatteryReplay.Trace();
         var a9Fluctuation = ZeroRainyProtocol.Read(new Link(true) { A9Model = 1, NextPercent = 99, Voltage = 4038 },
             a9Vid, a9Pid, a9Product, evidence: a9Trace);
-        Check(a9Fluctuation is { Level: -1, ChargingKnown: true, Charging: true, Model: ZeroRainyProtocol.AtkA9Model },
+        Check(a9Fluctuation is { Level: -1, ChargingKnown: true, Charging: true, Millivolts: 4038, Model: ZeroRainyProtocol.AtkA9Model },
             "A9 inconsistent estimates do not generate a charging percentage");
         var batteryReplies = a9Trace.Snapshot().Where(s => s.Stage == "rx" && s.Sequence == 7).ToArray();
         Check(batteryReplies.Length == 2 && batteryReplies.All(s => s.Length == 10 && s.Hex!.EndsWith("C60F")) &&
@@ -142,7 +142,7 @@ internal static class ZeroRainyRegression
             var wired = new Link(true) { A9Model = mid, Percent = 82, Voltage = 4038 };
             var reading = ZeroRainyProtocol.Read(wired, a9Vid, pid, confirmedModel, readDpi: true);
             Check(reading is { Level: 82, ChargingKnown: true, Charging: true, IsBatteryEstimated: true, Dpi: null } &&
-                reading.Model == confirmedModel && wired.Commands.SequenceEqual(new byte[] { 0x4A, 7, 7, 15, 0x4A }) &&
+                reading.Millivolts == 4038 && reading.Model == confirmedModel && wired.Commands.SequenceEqual(new byte[] { 0x4A, 7, 7, 15, 0x4A, 0x17 }) &&
                 wired.Targets.All(target => target == 0), "Wired BitMouse confirms the model and sends only direct reads");
             var wrongWiredModel = new Link(true) { A9Model = (byte)(mid == 8 ? 14 : 8) };
             Check(ZeroRainyProtocol.Read(wrongWiredModel, a9Vid, pid, confirmedModel) is { Level: -1, Model: null } &&
@@ -179,6 +179,19 @@ internal static class ZeroRainyRegression
             HidDiscovery.QueryZeroRainy(wiredBuckets, new() { wiredChannel, duplicateChannel }, false, null, QueryWired);
             Check(wiredReads == 1 && wiredBucket.Battery == -1, "Wired BitMouse ambiguity blocks queries");
         }
+        foreach (var (pid, mid) in new (ushort, byte)[] { (0x11DC, 1), (0x1264, 14), (0x124C, 8) })
+        {
+            var test = new Link(true) { A9Model = mid, Voltage = 4038, Percent = 82, Dpi = 1600 };
+            var result = ZeroRainyProtocol.Read(test, a9Vid, pid, a9Product, readDpi: true);
+            Check(result is { DpiValue: 1600, Level: 82, IsBatteryEstimated: true, Charging: true, Millivolts: 4038 } &&
+                test.Commands.SequenceEqual(new byte[] { 74, 7, 7, 15, 74, 23, 23, 23, 74 }), "NK scoped readback");
+            foreach (byte error in new byte[] { 1, 2, 3 })
+            {
+                test = new Link(true) { A9Model = mid, Dpi = 1600, DpiError = error, Voltage = 65535 };
+                Check(ZeroRainyProtocol.Read(test, a9Vid, pid, a9Product, readDpi: true)
+                    is { DpiValue: -1, Level: 42, Millivolts: null }, "wrong block, changed stage or separate axes");
+            }
+        }
         var shared = new Link(true) { A9Model = 8 };
         Check(!ZeroRainyProtocol.IsBitMouseCandidate(a9Vid, 0x1216, "NK mouse NANO dongle") &&
             ZeroRainyProtocol.Read(shared, a9Vid, 0x1216, "NK mouse NANO dongle").Level == -1 &&
@@ -193,6 +206,8 @@ internal static class ZeroRainyRegression
         public byte A9Model, HighModelByte, NextModel;
         public byte? NextPercent;
         public ushort Voltage;
+        public ushort Dpi;
+        public byte DpiError;
         public bool ShortIdentity, WrongMarker, Truncated, NoReply;
         private int identityReads;
         public byte[]? Read(int ms){Now+=Math.Max(1,ms);return Input.Count>0?Input.Dequeue():null;}
@@ -224,6 +239,20 @@ internal static class ZeroRainyRegression
                         reply[6] = 3;
                         reply[8] = (byte)Voltage;
                         reply[9] = (byte)(Voltage >> 8);
+                    }
+                }
+                else if (command == 0x17 && Dpi > 0)
+                {
+                    reply[6] = 13;
+                    reply[7] = DpiError == 1 ? (byte)99 : tx[8];
+                    reply[9] = 10;
+                    reply[10] = DpiError == 2 && Commands.Count == 8 ? (byte)0 : (byte)2;
+                    reply[11] = 8;
+                    if (tx[8] == 17)
+                    {
+                        reply[12] = reply[14] = (byte)Dpi;
+                        reply[13] = reply[15] = (byte)(Dpi >> 8);
+                        if (DpiError == 3) reply[14]++;
                     }
                 }
                 else reply[7] = BadCharge ? (byte)2 : Charge;

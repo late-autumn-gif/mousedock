@@ -11,7 +11,8 @@ internal static partial class VendorProtocol
         var bitMouse = ZeroRainyProtocol.FindBitMouse(vid, pid);
         if (bitMouse?.Wired == true && !InstanceScope.MatchesUsbInstance(InstanceScope.Current, path, vid, pid))
             return ReferenceBatteryProtocol.Reading.Failed("BitMouse 缺少对应的 USB 实例");
-        readDpi = readDpi && IsAtkZeroBitMouse(vid, pid);
+        readDpi = readDpi && (IsAtkZeroBitMouse(vid, pid) || bitMouse != null &&
+            InstanceScope.MatchesUsbInstance(InstanceScope.Current, path, vid, pid));
         return ReferenceQueryGate.Run(path,()=>
         {
             IntPtr h=CreateFile(path,GENERIC_READ|GENERIC_WRITE,FILE_SHARE_READ|FILE_SHARE_WRITE,IntPtr.Zero,OPEN_EXISTING,FILE_FLAG_OVERLAPPED,IntPtr.Zero);

@@ -145,6 +145,12 @@ namespace MouseDock.Models
 
         public bool HasLevel => _level >= 0;
         private int? _cachedCentivolts;
+        private int? _millivolts;
+        internal int? Millivolts
+        {
+            get => _millivolts;
+            set { if (_millivolts == value) return; _millivolts = value; Raise(nameof(StatusText)); }
+        }
         internal int? CachedCentivolts
         {
             get => _cachedCentivolts;
@@ -236,6 +242,8 @@ namespace MouseDock.Models
         public string StatusText => !_connected ? "待机" :
             CachedCentivolts is int cv && _batteryBand.Length > 0 ? "接收器缓存 · " + ZowieProtocol.Band(cv, null) :
             _stale ? "已过期 · 上次读数待刷新" :
+            _recognitionEnabled && _millivolts is >= 3000 and <= 4500 && !_chargeFull ?
+                (_charging ? "充电中" : "已连接") + FormattableString.Invariant($" · {_millivolts.Value / 1000.0:0.000} V") :
             _level < 0 && _batteryBand.Length > 0 ? "系统电量读数 " + _batteryBand + (_charging ? " · 充电中" : " · 非精确百分比") :
             _chargeFull ? "已连接 · 已充满" : _level >= 0 && _isBatteryEstimated ?
             (_charging ? "电量估算 · 充电中" : "电量估算") : _charging ? "已连接 · 充电中" : _level < 0 ? "电量暂不可用" : "已连接";

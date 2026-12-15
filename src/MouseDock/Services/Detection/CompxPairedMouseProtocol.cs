@@ -71,7 +71,7 @@ internal static class CompxPairedMouseProtocol
     [
         Atk, Me5, R11,
         new(0x373B, 0x104D, "VxeMadR1k", "mad-104d", MadRModel, ChargingConfirmed: false),
-        new(0x373B, 0x1040, "VxeMadR8k", "mad-1040", MadRModel, ChargingConfirmed: false)
+        new(0x373B, 0x1040, "VxeMadR8k", "mad-1040", MadRModel, ChargingConfirmed: true)
     ];
 
     internal static Profile Find(ushort vid, ushort pid)
@@ -155,7 +155,10 @@ internal static class CompxPairedMouseProtocol
             if (raw[5] < 6) return null;
             level = raw[11];
         }
-        return level <= 100 ? Value(level, profile.ChargingConfirmed ? charging : null, "CompX battery response") : null;
+        return level <= 100 ? Value(level, profile.ChargingConfirmed ? charging : null, "CompX battery response") with
+        {
+            Millivolts = profile.Family is "VxeMadR8k" or "VxeMadR1k" ? CompxMouseBattery.MadRMillivolts(raw) : null
+        } : null;
     }
 
     internal static PairedMouse DecodeIdentity(Profile profile, byte[] raw)
@@ -190,6 +193,12 @@ internal static class CompxPairedMouseProtocol
                 var raw = wire.Wait(matches, ReplyTimeoutMs);
                 // 链路回复可能含无线标识。只保留校验头、电量与状态所需字段，并重算脱敏帧校验和。
                 var visible = new byte[ReportLength];
+                if (profile.Family is "VxeMadR8k" or "VxeMadR1k" && command == BatteryCommand)
+                {
+                    // 老报告把充电位清零，不能回放成未充电。新版明确记录该位已经保留。
+                    if (profile.ChargingConfirmed) trace?.Add("mad-1040-charge-retained", true);
+                    if (CompxMouseBattery.MadRMillivolts(raw).HasValue) visibleLength = 10;
+                }
                 raw.AsSpan(0, visibleLength).CopyTo(visible);
                 if (profile == R11 && (command == R11IdentityCommand || command == BatteryCommand))
                 {

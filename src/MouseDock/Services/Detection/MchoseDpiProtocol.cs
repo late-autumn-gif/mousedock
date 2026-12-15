@@ -28,6 +28,38 @@ internal static class MchoseDpiProtocol
 {
     internal const int FrameLength = 64;
 
+    // A7 V2 的 Feature 12 与电量 Feature 11 一样按位取反。只解码配置头，
+    // 后面的按键映射和缓冲区残留既不参与稳定性判断，也不写入诊断。
+    internal static VendorProtocol.MchoseDpi ReadA7V2(ushort pid, Func<byte[], byte[]> exchange)
+    {
+        if (!VendorProtocol.IsMchoseA7V2(0x3837, pid)) return VendorProtocol.MchoseDpi.Unknown;
+        byte[] previous = null;
+        for (int attempt = 0; attempt < 3; attempt++)
+        {
+            var raw = exchange(MchoseA7UltraDpi.ReadRequest());
+            if (raw is not { Length: 65 } || raw[0] != 0x12 || raw[1] != 0x98 ||
+                previous == null || !raw.AsSpan(2, 17).SequenceEqual(previous.AsSpan(2, 17)))
+            {
+                previous = raw is { Length: 65 } && raw[0] == 0x12 && raw[1] == 0x98 ? raw : null;
+                continue;
+            }
+            // 实测配置中有线在前，无线在后。仅解读当前连接的低四位。
+            int index = ~raw[pid == 0x4021 ? 3 : 4] & 15;
+            int count = raw[18] ^ 255;
+            if ((raw[2] ^ 255) > 2 || count is < 1 or > 6 || index >= count) continue;
+            var values = new int[count];
+            for (int i = 0; i < count; i++)
+            {
+                int value = (raw[6 + 2 * i] ^ 255) | ((raw[7 + 2 * i] ^ 255) << 8);
+                if (value < 50 || value > (pid == 0x100A ? 26000 : 42000))
+                    return VendorProtocol.MchoseDpi.Unknown;
+                values[i] = value;
+            }
+            return new(values[index], index, count, values);
+        }
+        return VendorProtocol.MchoseDpi.Unknown;
+    }
+
     internal static byte[] Request()
     {
         var frame = new byte[FrameLength];

@@ -52,7 +52,7 @@ internal static class AdditionalPeripheralPowerRegression
             (0x3554, 0xF57C, "Kysona M600", Compx, false, null, null),
             (0x3554, 0xF57D, "Kysona M600", Compx, true, null, null),
             (0x3554, 0xF53E, "Dark Project Nexus", Compx, false, null, null),
-            (0x3554, 0xFB0A, "Dark Project Novus", Compx, false, null, null),
+            (0x3554, 0xFB0A, "Dark Project Novus", Compx, false, null, true),
             (0x373B, 0x103F, "VXE MAD R", Compx, true, 1, true),
             (0x3554, 0xF539, "ARDOR GAMING Alpha", Compx, false, null, null),
             (0x3554, 0xF567, "AJAZZ AJ199 4K", Compx, false, 1, null),
@@ -170,15 +170,21 @@ internal static class AdditionalPeripheralPowerRegression
         Check(cable != null && novus != null && Find(0x3554, 0xFB0A, "Wireless Receiver") == null &&
             Find(0x373B, 0x103F, "MAD R MAJOR") == null, "exact product identity for MAD R USB and Novus");
         var recorded = Convert.FromHexString("0804000000025F01107A0000000000005D");
-        Check(Decode(cable!, recorded) is { Level: 95, ChargingKnown: true, Charging: true } &&
-            Decode(novus!, recorded) is { Level: 95, ChargingKnown: false }, "only MAD R USB may interpret the charge flag");
+        Check(Decode(cable!, recorded) is { Level: 95, ChargingKnown: true, Charging: true, Millivolts: 4218 } &&
+            Decode(novus!, recorded) is { Level: 95, ChargingKnown: true, Charging: true, Millivolts: null },
+            "CompX charge flag does not authorize MAD R voltage for Novus");
         var mouse = new HidDiscovery.Bucket
         {
             Vid = 0x373B, Pid = 0x103F, Product = "MAD R", Kind = DeviceKind.Mouse,
             ExtraRoute = ExtraDeviceRoutes.Find(0x373B, 0x103F, "MAD R"), ExtraModel = "VXE MAD R",
-            Battery = 95, Charging = true
+            Battery = 95, Charging = true, Millivolts = 4218
         };
-        Check(mouse.ToDevice() is { Level: -1, Charging: true }, "MAD R suppresses voltage jump while charging");
+        Check(mouse.ToDevice() is { Level: -1, Charging: true, Millivolts: 4218 }, "MAD R suppresses voltage jump while charging");
+        var shown = new AutoDetectSource().UpdateFromDetection([mouse.ToDevice()!]).Single();
+        Check(shown.Level == -1 && shown.StatusText.Contains("4.218 V") && shown.StatusText.Contains("充电中"),
+            "MAD R keeps charging voltage without fake SOC");
+        shown.IsStale = true;
+        Check(!shown.StatusText.Contains("4.218"), "stale voltage never displayed");
         mouse.Battery = 100;
         Check(mouse.ToDevice()?.Level == 100, "MAD R reports the terminal percentage");
         mouse.Battery = 70;

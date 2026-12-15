@@ -53,9 +53,11 @@ internal static partial class BatteryReplay
             else if (DecodeLink(raw) != true) return Missing("invalid-captured-frame");
         }
 
+        bool chargeRetained = profile.Family != "VxeMadR8k" ||
+            query.Samples.Any(s => s is { Stage: "mad-1040-charge-retained", Ok: true });
         return battery != null && paired != null && battery.Status.ToString() == query.Status
             ? new(query.Receiver, matches[0].Interface, query.Protocol, query.Status, paired.Model, battery.Level,
-                battery.ChargingKnown ? battery.Charging : null, "captured-redacted")
+                chargeRetained && battery.ChargingKnown ? battery.Charging : null, "captured-redacted")
             : Missing("invalid-captured-frame");
     }
 }

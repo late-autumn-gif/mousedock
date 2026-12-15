@@ -62,6 +62,7 @@ namespace MouseDock.Services.Detection
                     device.Level = merged.Level >= 0 ? merged.Level : -1;
                     device.Sc580ZeroCandidate = merged.Sc580ZeroCandidate;
                     device.CachedCentivolts = merged.CachedCentivolts;
+                    device.Millivolts = merged.Millivolts;
                     device.BatteryBand = merged.BatteryBand;
                     device.IsBatteryEstimated = merged.IsBatteryEstimated;
                     // 换电池的型号（G304/G305、G602/G603、办公 Nano 鼠）没有充电状态，
@@ -90,7 +91,7 @@ namespace MouseDock.Services.Detection
                         Id = d.Id, Name = d.Name, Kind = d.Kind, Source = d.Source,
                         Transport = d.Transport, Detail = d.Detail, Note = d.Note, DpiSettings = d.DpiSettings,
                         Connected = d.Connected, Level = d.Level, Sc580ZeroCandidate = d.Sc580ZeroCandidate, IsBatteryEstimated = d.IsBatteryEstimated, BatteryBand = d.BatteryBand, Charging = d.Charging, ChargeFull = d.ChargeFull, IsStale = d.IsStale,
-                        CachedCentivolts = d.CachedCentivolts, DetectionIds = d.DetectionIds.ToArray()
+                        CachedCentivolts = d.CachedCentivolts, Millivolts = d.Millivolts, DetectionIds = d.DetectionIds.ToArray()
                     })
                     .ToList();
             }
@@ -152,6 +153,7 @@ namespace MouseDock.Services.Detection
                 Level = best.Level,
                 Sc580ZeroCandidate = best.Sc580ZeroCandidate,
                 CachedCentivolts = best.CachedCentivolts,
+                Millivolts = best.Millivolts,
                 IsBatteryEstimated = best.IsBatteryEstimated,
                 BatteryBand = best.BatteryBand,
                 Dpi = !best.IsStale && best.Dpi > 0 ? best.Dpi : -1,
@@ -172,6 +174,7 @@ namespace MouseDock.Services.Detection
                     merged.IsBatteryEstimated = item.IsBatteryEstimated;
                     merged.BatteryBand = item.BatteryBand;
                     merged.CachedCentivolts = item.CachedCentivolts;
+                    merged.Millivolts = item.Millivolts;
                     merged.Charging = item.Charging;
                     merged.ChargeFull = item.ChargeFull;
                     merged.IsStale = item.IsStale;

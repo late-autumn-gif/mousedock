@@ -30,6 +30,17 @@ internal static class KeyboardExpansionMchoseBy
             return ReferenceBatteryProtocol.Reading.Failed(UnconfirmedFullDiagnostic);
         return Value(b[5], (b[6] >> 4) == 1);
     }
+    // M HUB useBattery 的无线 0A/05 通知。只在两次查询均为可疑满电时采用，
+    // 队列中本轮请求之前的旧帧、其他类型和没有校验的帧一律不采用。
+    internal static ReferenceBatteryProtocol.Reading Notification(byte[] b)
+    {
+        if (b is not { Length: 20 } || b[0] != 19 || b[1] != 10 || b[5] != 5 ||
+            b[6] >= 100 || b[7] is not (0 or 16) || b.AsSpan(8, 11).ContainsAnyExcept((byte)0)) return null;
+        int sum = 0;
+        for (int i = 0; i < 19; i++) sum += b[i];
+        return (byte)sum == b[19] ? Value(b[6], b[7] == 16) : null;
+    }
+
     internal static byte[] Request(int output)
     {
         var b = Packet(output, 19, 74, 1);
@@ -39,9 +50,22 @@ internal static class KeyboardExpansionMchoseBy
     internal static ReferenceBatteryProtocol.Reading Read(KeyboardExpansionWire wire, bool checkUnconfirmedFull = false)
     {
         ReferenceBatteryProtocol.Reading result = null;
+        ReferenceBatteryProtocol.Reading notification = null;
+        bool allUnconfirmed = checkUnconfirmedFull;
         for (int i = 0; i < 2; i++)
+        {
             result = Decode(wire.Exchange(Request(wire.Output),
-                b => b.Length >= 20 && b[0] == 19 && b[1] == 74, 1500), checkUnconfirmedFull);
-        return result;
+                b =>
+                {
+                    if (checkUnconfirmedFull && Notification(b) is { } fresh)
+                    {
+                        notification = fresh;
+                        wire.Trace?.Add("mchose-power-event", true, raw: b, keep: true);
+                    }
+                    return b.Length >= 20 && b[0] == 19 && b[1] == 74;
+                }, 1500), checkUnconfirmedFull);
+            allUnconfirmed &= result.Diagnostic == UnconfirmedFullDiagnostic;
+        }
+        return allUnconfirmed && notification != null ? notification : result;
     }
 }

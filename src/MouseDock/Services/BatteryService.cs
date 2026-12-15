@@ -450,6 +450,7 @@ namespace MouseDock.Services
                         Connected = d.Connected, Level = d.Level, Sc580ZeroCandidate = d.Sc580ZeroCandidate, IsBatteryEstimated = d.IsBatteryEstimated, BatteryBand = d.BatteryBand, Charging = d.Charging, ChargeFull = d.ChargeFull,
                         Selected = d.Selected, IsStale = d.IsStale,
                         CachedCentivolts = d.CachedCentivolts,
+                        Millivolts = d.RecognitionEnabled && d.Connected && !d.IsStale ? d.Millivolts : null,
                         DetectionIds = d.DetectionIds?.ToArray()
                     }).ToList();
                 });
@@ -563,6 +564,7 @@ namespace MouseDock.Services
                     existing.Level = incoming.Level;
                     existing.IsBatteryEstimated = incoming.IsBatteryEstimated;
                     existing.CachedCentivolts = incoming.CachedCentivolts;
+                    existing.Millivolts = incoming.RecognitionEnabled && !incoming.IsStale ? incoming.Millivolts : null;
                     existing.BatteryBand = incoming.BatteryBand;
                     existing.Dpi = incoming.Dpi;
                     existing.DpiSettings = incoming.DpiSettings;
@@ -598,6 +600,7 @@ namespace MouseDock.Services
                 _absent[Devices[i].Id] = missTimes;
                 if (missTimes < 3)
                 {
+                    Devices[i].Millivolts = null;
                     if (Devices[i].CachedCentivolts.HasValue)
                     {
                         Devices[i].CachedCentivolts = null;
@@ -721,6 +724,7 @@ namespace MouseDock.Services
             _misses.Remove(device.Id);
             device.Level = -1;
             device.CachedCentivolts = null;
+            device.Millivolts = null;
             device.BatteryBand = "";
             device.IsBatteryEstimated = false;
             device.Charging = false;

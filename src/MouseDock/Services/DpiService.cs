@@ -70,6 +70,8 @@ public sealed class DpiService
     }
     private static bool MatchesLiveModel(DeviceInfo device,ushort vid,ushort pid)
     {
+        if (vid == 0x373B && pid == 0x103F)
+            return !device.IsStale && device.PeripheralConfirmed && device.ConfirmedModel == "VXE MAD R";
         if (ValkyrieMouseProtocol.Find(vid, pid) is { } vk)
             return !device.IsStale && (vk.Wired || device.PeripheralConfirmed && device.ConfirmedModel == vk.Model);
         if (ValkyrieRongyuanProtocol.Find(vid, pid) is { } vkHub)
@@ -87,14 +89,19 @@ public sealed class DpiService
     }
     private static bool FreshScan(DateTimeOffset capturedAt) =>
         capturedAt!=default&&capturedAt<=DateTimeOffset.UtcNow&&DateTimeOffset.UtcNow-capturedAt<=TimeSpan.FromSeconds(90);
-    private static bool ReadOnlyMchose(DeviceInfo device,ushort vid,ushort pid) =>
-        !VendorProtocol.IsMchoseA7V2Wired(vid,pid)&&
-        device.Dpi is >=50 and <=32000&&FreshScan(device.DpiCapturedAt)&&
-        (VendorProtocol.IsMchoseA7V2(vid,pid)||VendorProtocol.IsMchoseG7(vid,pid,device.RawName));
+    private static bool ReadOnlyScan(DeviceInfo device,ushort vid,ushort pid) =>
+        !device.IsStale && device.Dpi >= 50 && device.Dpi <= ScanMaximum(vid, pid) && FreshScan(device.DpiCapturedAt) &&
+        (VendorProtocol.IsMchoseA7V2(vid,pid) && (!VendorProtocol.IsMchoseA7V2Wired(vid,pid) ||
+            device.PeripheralConfirmed && device.RawName == VendorProtocol.MchoseA7V2ModelName(pid)) ||
+         VendorProtocol.IsMchoseG7(vid,pid,device.RawName) ||
+         ZeroRainyProtocol.FindBitMouse(vid, pid) is { } bit && device.ConfirmedModel == bit.Model);
+    private static int ScanMaximum(ushort vid, ushort pid) =>
+        vid == 0x3837 && pid == 0x100A ? 26000 :
+        vid == 0x3837 && pid is 0x100B or 0x4021 || ZeroRainyProtocol.FindBitMouse(vid, pid) != null ? 42000 : 32000;
     private static bool ReadOnlyRapoo(DeviceInfo device) => device.Dpi > 0 && FreshScan(device.DpiCapturedAt) &&
         !device.IsStale && device.DpiSettings is { Protocol: MouseDpiProtocol.RapooStatus, Writable: false };
     public bool Supports(DeviceInfo device) => Identity(device,out _,out ushort vid,out ushort pid)&&
-        (DpiProfiles.Native(vid,pid)!=null||ReadOnlyMchose(device,vid,pid)||ReadOnlyRapoo(device));
+        (DpiProfiles.Native(vid,pid)!=null||ReadOnlyScan(device,vid,pid)||ReadOnlyRapoo(device));
     public void Invalidate(string instanceId)
     {
         instanceId??="";
@@ -104,7 +111,7 @@ public sealed class DpiService
     public Task<DpiSnapshot> ReadAsync(DeviceInfo device,CancellationToken cancellationToken=default)
     {
         if(!Identity(device,out string instance,out ushort vid,out ushort pid)||
-            DpiProfiles.Native(vid,pid)==null&&!ReadOnlyMchose(device,vid,pid)&&!ReadOnlyRapoo(device))
+            DpiProfiles.Native(vid,pid)==null&&!ReadOnlyScan(device,vid,pid)&&!ReadOnlyRapoo(device))
             throw new InvalidOperationException("此设备或连接方式尚未适配 DPI");
         if(DpiProfiles.Native(vid,pid)==null)return Run(device,instance,vid,pid,guard=>
         {
@@ -113,11 +120,11 @@ public sealed class DpiService
                 return new DpiSnapshot(new(vid,pid,0,0,device.Name,DpiFamily.RapooStatus,WriteApproved:false),
                     0,[new(status.Values[0],y)],"current-only",1,45000,1,false,
                     "设备状态通知提供的当前 X/Y DPI",instanceId:instance,connectionKey:"scan-only",capturedAt:device.DpiCapturedAt);
-            if(!ReadOnlyMchose(device,vid,pid))throw new InvalidOperationException("最近扫描未提供有效的只读 DPI");
+            if(!ReadOnlyScan(device,vid,pid))throw new InvalidOperationException("最近扫描未提供有效的只读 DPI");
             int value=device.Dpi;var capturedAt=device.DpiCapturedAt;
-            if(!FreshScan(capturedAt)||value is <50 or >32000)throw new InvalidOperationException("扫描 DPI 已失效，请等待新的电量扫描");
-            return new DpiSnapshot(new DpiProfile(vid,pid,0,0,device.Name,DpiFamily.MchoseReadOnly,WriteApproved:false),
-                0,new[]{new DpiStage(value,value)},"current-only",50,32000,1,false,
+            var family = ZeroRainyProtocol.FindBitMouse(vid, pid) != null ? DpiFamily.BitMouseReadOnly : DpiFamily.MchoseReadOnly;
+            return new DpiSnapshot(new DpiProfile(vid,pid,0,0,device.Name,family,WriteApproved:false),
+                0,new[]{new DpiStage(value,value)},"current-only",50,ScanMaximum(vid, pid),1,false,
                 "电量扫描提供的只读 DPI；尚未取得可修改的档位配置",instanceId:instance,
                 connectionKey:"scan-only",capturedAt:capturedAt);
         },cancellationToken);

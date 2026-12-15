@@ -11,11 +11,9 @@ internal static partial class VendorProtocol
     /// 读取迈从鼠标的 DPI 档位。只发官方 0x12 0x67 只读请求；
     /// 任何一步不满足就返回未知，不影响电量。
     ///
-    /// A7 V2 系列（3837:100A/100B）的 Feature 集合是 65 字节、无 report id，
-    /// 请求从 <c>[0]=0x12,[1]=0x67</c> 开始；GetFeature 缓冲区必须和
-    /// FeatureReportByteLength 一致，否则直接 Win32=87。
+    /// A7 V2 单独走有报告号的反码通道。其余设备保留原有读法。
     /// </summary>
-    internal static MchoseDpi ReadMchoseDpi(string path, bool wired, out string diagnostic)
+    internal static MchoseDpi ReadMchoseDpi(string path, bool wired, out string diagnostic, ushort a7Pid = 0)
     {
         diagnostic = "MCHOSE DPI 未读取";
         IntPtr h = CreateFile(path, GENERIC_READ | GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE,
@@ -28,6 +26,31 @@ internal static partial class VendorProtocol
         try
         {
             var caps = Caps(h);
+            if (a7Pid != 0)
+            {
+                var attributes = new HIDD_ATTRIBUTES { Size = Marshal.SizeOf<HIDD_ATTRIBUTES>() };
+                diagnostic = "A7 V2 DPI 接口或配置未确认";
+                if (!HidD_GetAttributes(h, ref attributes) || attributes.VendorID != 0x3837 ||
+                    attributes.ProductID != a7Pid || caps.UsagePage != 0xFF01 || caps.Usage != 1 ||
+                    caps.InputReportByteLength != 65 || caps.OutputReportByteLength != 65 ||
+                    caps.FeatureReportByteLength != 65 ||
+                    !string.Equals(HidDiscovery.ReadHidProduct(h, path)?.Trim(), MchoseA7V2ModelName(a7Pid),
+                        StringComparison.OrdinalIgnoreCase)) return MchoseDpi.Unknown;
+                byte[] Exchange(byte[] tx)
+                {
+                    if (!HidD_SetFeature(h, tx, tx.Length)) return null;
+                    Thread.Sleep(65);
+                    var rx = new byte[65];
+                    rx[0] = tx[0];
+                    return HidD_GetFeature(h, rx, rx.Length) ? rx : null;
+                }
+                var result = MchoseDpiProtocol.ReadA7V2(a7Pid, Exchange);
+                if (result.Dpi <= 0 || Exchange(BuildMchoseA7V2Request()) is not { } status ||
+                    !TryParseMchoseLegacy(status.AsSpan(0, 21), 0x3837, a7Pid, out _, out _))
+                    return MchoseDpi.Unknown;
+                diagnostic = $"A7 V2 只读 DPI={result.Dpi} 档位={result.Index + 1}/{result.Slots}";
+                return result;
+            }
             int length = Math.Max((int)caps.FeatureReportByteLength, MchoseDpiProtocol.FrameLength);
             var request = new byte[length];
             request[0] = 0x12;
@@ -42,10 +65,8 @@ internal static partial class VendorProtocol
             if (!HidD_GetFeature(h, response, length))
             {
                 int error = Marshal.GetLastWin32Error();
-                // Win32=0 表示驱动层直接拒绝：这台设备（例如 A7 V2 的 11/F9 旧通道）
-                // 不实现官方 0x12 0x67，不是本次代码的失败。
                 diagnostic = error == 0
-                    ? "MCHOSE DPI：设备不响应 0x12 0x67（旧 11/F9 通道，不支持该命令）"
+                    ? "MCHOSE DPI：本轮未取得配置回复"
                     : "MCHOSE DPI GET_FEATURE 失败 Win32=" + error;
                 return MchoseDpi.Unknown;
             }

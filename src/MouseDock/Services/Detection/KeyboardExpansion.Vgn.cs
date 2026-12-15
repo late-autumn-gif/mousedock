@@ -15,7 +15,7 @@ internal static class KeyboardExpansionVgn
             (!exx || b[8] is 0 or 1 or 16 or 17), "Invalid VGN V4/EXX response");
         return Value(b[7], exx ? (b[8] & 0xF0) != 0 : null);
     }
-    internal static ReferenceBatteryProtocol.Reading Read(KeyboardExpansionWire wire, string family)
+    internal static ReferenceBatteryProtocol.Reading Read(KeyboardExpansionWire wire, string family, bool v98 = false)
     {
         ReferenceBatteryProtocol.Reading result = null;
         for (int round = 0; round < 2; round++)
@@ -41,19 +41,20 @@ internal static class KeyboardExpansionVgn
             }
             else
             {
-                ushort seq = family == "AtkV75" ? (ushort)(Interlocked.Increment(ref sequence) % 65535 + 1) : (ushort)0;
+                ushort seq = family == "AtkV75" || v98 ? (ushort)((uint)Interlocked.Increment(ref sequence) % 65535 + 1) : (ushort)0;
                 packet = Packet(wire.Output, 4, (byte)seq, (byte)(seq >> 8), 0x1A,
                     family == "AtkV75" ? (byte)0 : (byte)6, 0, 0, 0);
                 var b = wire.Exchange(packet,
                     b => b.Length >= 14 && b[0] == 4 && b[1] == packet[1] &&
-                        b[2] == packet[2] && b[3] == 0x1A, 1500);
+                        b[2] == packet[2] && b[3] == 0x1A &&
+                        (!v98 || b[5] == 0 && b[6] == 0 && (b[8] != 0 || b[9] != 0)), 1500);
                 Require(b[8] <= 100 && b.AsSpan(8, 6).IndexOfAnyExcept((byte)0) >= 0,
                     "VGN battery unavailable");
                 if (family == "AtkV75")
                     Require(b.Length is 64 or 65 && b.AsSpan(64).IndexOfAnyExcept((byte)0) < 0 && b[9] <= 2,
                         "Invalid ATK V75X response");
-                // The reference marks V75X charging as unverified.
-                result = Value(b[8]);
+                // 只对已匹配的 V98 Pro 使用 Evision 状态位，不向同 VID/PID 的其他键盘扩展。
+                result = Value(b[8], v98 && b[9] <= 2 ? b[9] != 0 : null);
             }
         }
         return result;

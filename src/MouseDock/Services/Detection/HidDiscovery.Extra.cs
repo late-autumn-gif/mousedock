@@ -41,6 +41,7 @@ public static partial class HidDiscovery
                 bucket.Battery = -1; bucket.IsBatteryEstimated = false; bucket.Charging = bucket.ChargeFull = bucket.ReadStale = false;
                 bucket.BatterySource = ""; bucket.ExtraModel = null;
                 bucket.CachedCentivolts = null;
+                bucket.Millivolts = null;
             }
             var trace = new BatteryReplay.Trace();
             string instance = bucket.InstanceId;
@@ -131,6 +132,7 @@ public static partial class HidDiscovery
                     route.Kind == DeviceKind.Headset && reading.Model == route.LiveSampleName &&
                     reading.ChargingKnown && reading.Charging)) destination.Kind = route.Kind;
                 destination.Battery = valid ? reading.Level : -1;
+                destination.Millivolts = reading.Millivolts;
                 destination.IsBatteryEstimated = valid && reading.IsBatteryEstimated;
                 destination.Charging = reading.ChargingKnown && reading.Charging;
                 destination.ChargeFull = reading.Status == ReferenceBatteryProtocol.State.Full;

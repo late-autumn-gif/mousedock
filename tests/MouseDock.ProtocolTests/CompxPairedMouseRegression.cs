@@ -30,13 +30,23 @@ internal static class CompxPairedMouseRegression
             var trace = new BatteryReplay.Trace();
             var link = new Link(linked, paired, battery, paired, linked) { QueryProfile = profile! };
             var sample = Read(profile!, new ExpansionWire(link, 17, 17), trace);
-            Check(sample is { Model: "VXE MAD R", Level: 100, ChargingKnown: false } &&
-                link.Commands.SequenceEqual(new byte[] { 3, 16, 4, 16, 3 }), "paired power only");
+            bool supported = pid == 0x1040;
+            Check(sample is { Model: "VXE MAD R", Level: 100, Charging: false, Millivolts: 4189 } &&
+                sample.ChargingKnown == supported &&
+                link.Commands.SequenceEqual(new byte[] { 3, 16, 4, 16, 3 }), "recorded 1K reply includes voltage after status");
             var channel = new BatteryReplay.Collection("r", 1, 0x373B, pid, product, 0xFF02, 2, 17, 17,
                 0, false, false, InterfaceLabel: "MI_01", ReportIds: "IN[08] OUT[08] FEATURE[]");
             var query = new BatteryReplay.Query("r", 1, profile!.Reader, "Online", sample.Model, 35, trace.Snapshot());
-            Check(BatteryReplay.Replay(query, [channel]) is { Model: "VXE MAD R", Percent: 100, Charging: null } &&
+            var replay = BatteryReplay.Replay(query, [channel]);
+            Check(replay is { Model: "VXE MAD R", Percent: 100 } && replay.Charging == (supported ? false : (bool?)null) &&
                 BatteryReplay.Replay(query, [channel with { Pid = 0x103F }]).Percent == null, "replay and receiver isolation");
+            Check(BatteryReplay.Replay(query with { Samples = trace.Snapshot().Where(s =>
+                s.Stage != "mad-1040-charge-retained").ToArray() }, [channel]).Charging == null, "legacy redaction");
+            var charging = DecodeBattery(profile, Reply(BatteryCommand, 4, 92, 1, 0x0f, 0xc6));
+            Check(charging.Level == 92 && charging.ChargingKnown == supported && charging.Charging == supported &&
+                charging.Millivolts == 4038, "only 1040 interprets the charge flag");
+            Check(DecodeBattery(profile, Reply(BatteryCommand, 4, 90, 2, 15, 198)) == null &&
+                DecodeBattery(profile, Reply(BatteryCommand, 4, 90, 1, 198, 15)).Millivolts == null, "bad flag or endian");
             var off = new Link(Reply(LinkCommand, 1, 0)) { QueryProfile = profile };
             Check(Read(profile, new ExpansionWire(off, 17, 17), null).Level < 0 && off.Commands.Count == 1,
                 "a sleeping mouse must not be queried for power");

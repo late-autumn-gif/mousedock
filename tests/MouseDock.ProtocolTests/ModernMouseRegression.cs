@@ -257,6 +257,23 @@ internal static class ModernMouseRegression
                     "Shared receiver rejects another body");
             foreach (byte transport in new byte[] { 1, 2 })
             {
+                for (int pct = transport == 1 ? 0 : 1; pct <= 100; pct++)
+                {
+                    var charging = Frame(model, pct, 1);
+                    charging[18] = transport;
+                    CheckSum(charging);
+                    var measured = VendorProtocol.ReadModernMouseExchange(new Link { Reply = _ => [charging] }, name, transport);
+                    Check(measured.ChargingKnown && measured.Charging && measured.Level == pct && !measured.IsBatteryEstimated,
+                        name + " two charging replies preserve integer percentage");
+                }
+                var table = DpiLink(model, maxDpi: limit);
+                var current = ModernMouseDpi.ReadSettings(table, null, maxDpi: limit, identity: name);
+                foreach (int slot in new[] { 0, 1, 2, 3, 4, 5 })
+                {
+                    current = ModernMouseDpi.ReadSettings(table, new(current!, slot), maxDpi: limit, identity: name);
+                    Check(current?.Index == slot && current.Values[slot] == new[] { 400, 800, 1600, 3200, 6400, limit }[slot],
+                        name + " DPI stage and exact readback");
+                }
                 var packet = Frame(model, 47, 1);
                 packet[18] = transport;
                 packet[12] = 0xAB;

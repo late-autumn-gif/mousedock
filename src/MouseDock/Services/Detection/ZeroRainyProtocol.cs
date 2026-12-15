@@ -131,12 +131,19 @@ internal static class ZeroRainyProtocol
             identified=true;
         }
         int level=-1, firstLevel=-1;bool charging=false,known=false;
+        int? millivolts = null;
         for(int i=0;i<2;i++)
         {
             var raw=Query(atk?VendorProtocol.BuildAtkZeroRequest(7,receiver):VendorProtocol.BuildRainy75BatteryRequest(),atk?(byte)7:(byte)0x1A);
             bool valid=atk?VendorProtocol.TryParseAtkZeroBattery(raw,out level):VendorProtocol.TryParseRainy75OfficialBattery(raw,out level,out charging);
             if(!valid)return Fail($"第{i+1}/2次未取得有效电量响应");
             if (i == 0) firstLevel = level;
+            if (bitMouse != null)
+            {
+                int mv = raw[6] >= 3 ? raw[8] | raw[9] << 8 : 0;
+                // 保留第二次的原值。两次都须有电压，不能拿上一次的数补空帧。
+                millivolts = mv is >= 3000 and <= 4500 && (i == 0 || millivolts.HasValue) ? mv : null;
+            }
         }
         if(atk)
         {
@@ -150,20 +157,50 @@ internal static class ZeroRainyProtocol
             if (ReadBitMouseIdentity() != bitMouseIdentity) return Fail("BitMouse 电量查询前后鼠标身份不一致");
             identified = true;
             model = bitMouse.Model;
-            // 厂商充电百分比会波动。两份样本不一致时保留独立确认的充电状态。
-            if (charging && firstLevel != level)
-                return new(-1, true, true, ReferenceBatteryProtocol.State.Charging,
-                    "充电中，本轮两次估算电量不一致", model);
+            bool unstable = charging && firstLevel != level;
+            var power = new ReferenceBatteryProtocol.Reading(unstable ? -1 : level, charging, known,
+                charging ? ReferenceBatteryProtocol.State.Charging : ReferenceBatteryProtocol.State.Online,
+                unstable ? "充电中，本轮两次估算电量不一致" : "BitMouse 设备上报估算电量", model)
+                { IsBatteryEstimated = !unstable, Millivolts = millivolts };
+            if (!readDpi || dpiChange != null || evidence != null) return power;
+            // DPI 是独立的只读请求。超时只放弃 DPI，不能丢掉已确认的电量。
+            deadline = link.Now + 1800;
+            try
+            {
+                int current = ReadBitMouseDpi(receiver, Query);
+                if (current <= 0) return power;
+                byte? after = ReadBitMouseIdentity();
+                if (after == null) return power;
+                if (after != bitMouseIdentity) return Fail("BitMouse DPI 查询时鼠标身份改变");
+                return power with { DpiValue = current };
+            }
+            catch (System.IO.IOException) { return power; }
+            catch (TimeoutException) { return power; }
         }
         var reading = new ReferenceBatteryProtocol.Reading(level,charging,known,charging?ReferenceBatteryProtocol.State.Charging:ReferenceBatteryProtocol.State.Online,
-            (bitMouse != null ? "BitMouse 设备上报估算电量" : atkZero ? "ZERO两次电量响应" :"Evision两次有效电量响应；型号按接收器产品串推定，待实机确认")+
-            (known?"；充电字段已知":"；充电状态未知")+"；不推断独立RF在线位"+trace,model)
-            { IsBatteryEstimated = bitMouse != null };
+            (atkZero ? "ZERO两次电量响应" :"Evision两次有效电量响应；型号按接收器产品串推定，待实机确认")+
+            (known?"；充电字段已知":"；充电状态未知")+"；不推断独立RF在线位"+trace,model);
         if (!readDpi || !atkZero || !identified ||
             (!receiver && !string.Equals(product?.Trim(), AtkZeroDpi.Model, StringComparison.OrdinalIgnoreCase)) ||
             (dpiChange != null && dpiChange.Expected.Protocol != MouseDpiProtocol.AtkZero)) return reading;
 
         deadline = link.Now + 2700;
         return reading with { Dpi = AtkZeroDpi.ReadOrChange(receiver, dpiChange, Query) };
+    }
+
+    internal static int ReadBitMouseDpi(bool receiver, Func<byte[], byte, Func<byte[], bool>, byte[]> query)
+    {
+        // 地址 1 开始是当前档位、表容量和每档 8 字节。每轮只读取包含当前档的块。
+        byte[] Block(byte address) => query(AtkZeroDpi.ReadRequest(receiver, address), 0x17, f =>
+            f[6] == 13 && f[7] == address && f[8] == 0 && f[9] == 10);
+        byte[] first = Block(1);
+        if (first == null || first[11] is < 1 or > 8 || first[10] >= first[11]) return -1;
+        int index = first[10];
+        byte[] row = index == 0 ? first : Block((byte)(1 + 8 * index));
+        if (row == null) return -1;
+        int x = row[12] | row[13] << 8, y = row[14] | row[15] << 8;
+        if (x != y || x is < 50 or > 42000) return -1;
+        var last = Block(1);
+        return last != null && last.AsSpan(10, 10).SequenceEqual(first.AsSpan(10, 10)) ? x : -1;
     }
 }

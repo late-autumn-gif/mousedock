@@ -14,6 +14,9 @@ public static partial class HidDiscovery
             if(!ZeroRainyProtocol.Candidate(b.Vid,b.Pid,b.Product))continue;
             var bitMouse = ZeroRainyProtocol.FindBitMouse(b.Vid, b.Pid);
             b.HandledBy=HandledBy.ZeroRainy;b.ZeroRainyModel=null;b.Battery=-1;b.IsBatteryEstimated=false;
+            b.Millivolts = null;
+            b.Dpi = -1;
+            b.DpiSettings = null;
             b.Charging=b.ChargeFull=false;b.ReadStale=false;b.Identity="";b.BatterySource="";b.RainyIdentified=false;
             var channels=collections.Where(c=>c.Vid==b.Vid && c.Pid==b.Pid && InstanceScope.ForPath(c.Path,"")==b.InstanceId &&
                 (bitMouse?.Wired != true || InstanceScope.MatchesUsbInstance(b.InstanceId, c.Path, c.Vid, c.Pid)) &&
@@ -41,6 +44,12 @@ public static partial class HidDiscovery
             }
             r??=ReferenceBatteryProtocol.Reading.Failed("读取器未返回结果");
             if(r.Model!=null)b.ZeroRainyModel=r.Model;
+            if (bitMouse != null && r.Model == bitMouse.Model &&
+                r.Status is ReferenceBatteryProtocol.State.Online or ReferenceBatteryProtocol.State.Charging)
+            {
+                b.Millivolts = r.Millivolts;
+                b.Dpi = r.DpiValue;
+            }
             if(r.Level is >=0 and <=100 && r.Status is ReferenceBatteryProtocol.State.Online or ReferenceBatteryProtocol.State.Charging)
             {
                 b.Battery = r.Level;

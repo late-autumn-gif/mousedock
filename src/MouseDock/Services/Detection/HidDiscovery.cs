@@ -1465,6 +1465,7 @@ namespace MouseDock.Services.Detection
             public string ReferenceModel;
             public ExtraDeviceRoutes.Route ExtraRoute;
             public int? CachedCentivolts;
+            public int? Millivolts;
             public string ExtraModel;
             public string ReferenceIdentity;
             public string ReferenceIdentityModel;
@@ -1789,7 +1790,7 @@ namespace MouseDock.Services.Detection
                 }
                 // MAD R 充电时电压抬升，插线瞬间会从 70% 跳至 90–95%。保留原始诊断与充电状态，
                 // 在固件报告 100% 或停止充电前，不把充电中的中间值当作可用百分比。
-                bool unreliableMadRLevel = Vid == 0x373B && Pid == 0x103F && ExtraModel == "VXE MAD R" &&
+                bool unreliableMadRLevel = Vid == 0x373B && Pid is 0x103F or 0x1040 && ExtraModel == "VXE MAD R" &&
                     charging && Battery < 100;
                 var device = new DetectedDevice
                 {
@@ -1811,6 +1812,7 @@ namespace MouseDock.Services.Detection
                     Kind = kind,
                     Transport = transport,
                     Level = unreliableMadRLevel ? -1 : Battery,
+                    Millivolts = ReadStale ? null : Millivolts,
                     IsBatteryEstimated = Battery >= 0 && IsBatteryEstimated,
                     Dpi = Dpi,
                     DpiSettings = DpiSettings,

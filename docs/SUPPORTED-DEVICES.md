@@ -36,34 +36,38 @@
 
 | 型号 | 有线 USB | 2.4G 接收器 | 已接入功能 |
 | --- | --- | --- | --- |
-| 迈从 V7 Pro | `3837:403E` | `3837:101D` | 电量、充电、DPI 读取与切换已有档位 |
-| 迈从 V7 | `3837:402A` | `3837:1016` | 电量、充电、DPI 读取与切换已有档位 |
-| 迈从 G3 V3 | `3837:4029` | `3837:101D` | 电量、充电、DPI 读取与切换已有档位 |
-| 迈从 G3 S | `3837:4041` | `3837:101D` | 电量、充电、DPI 读取与切换已有档位 |
-| VXE MAD R | `373B:103F` | `373B:104D`、`373B:1040` | 电量，充电状态仅 USB |
-| Dark Project Novus | 暂未接入 | `3554:FB0A` | 电量 |
+| 迈从 V7 Pro | `3837:403E` | `3837:101D` | 电量、充电、DPI 读取与切换已有档位；六档回读与充电百分比离线回归 |
+| 迈从 V7 | `3837:402A` | `3837:1016` | 电量、充电、DPI 读取与切换已有档位；六档回读离线回归 |
+| 迈从 G3 V3 | `3837:4029` | `3837:101D` | 电量、充电、DPI 读取与切换已有档位；六档回读离线回归 |
+| 迈从 G3 S | `3837:4041` | `3837:101D` | 电量、充电、DPI 读取与切换已有档位；六档回读离线回归 |
+| 迈从 A7 V2 Pro | `3837:100A`（2.4G 接收器） | 同左 | 电量、充电；DPI 只读（当前档位） |
+| 迈从 A7 V2 Ultra+ | `3837:100B`（2.4G 接收器） | 同左 | 电量、充电；DPI 只读（当前档位） |
+| VXE MAD R | `373B:103F` | `373B:104D`（1K）、`373B:1040`（8K） | 电量；1K 与 USB 显示电压、充电已确认；8K 充电状态待确认；只读当前 DPI（仅 USB） |
+| Dark Project Novus | 暂未接入 | `3554:FB0A` | 电量、充电 |
 
 四款迈从的产品名、USB 与接收器编号、DPI 上限来自 [M HUB 网页驱动](https://www.mchose.com.cn/assets/main-BJ5gWLeC.js) 的 `newMouseWCH` 型号表。V7 Pro 用户报告中三轮均有唯一的 `FF01/0001` 集合，输入、输出、Feature 均为 64 字节，报告号 `4D`。旧版没有发送查询。新读取器需要产品名、USB 实例、双向报告号、连续两次 `0900` 响应中的本体编号、连接方式和 XOR 均匹配。无线零值按官方首页的断连标记处理，USB 直连允许 0%。DPI 仅切换已有档位，详见 [MHUB 4D](MOUSE-DPI.md#迈从-mhub-4d)。
 
 **V7 Pro 无线识别（未发布）**　[公开实机样本](https://github.com/sdparklab/Voltide/pull/64)中，`3837:101D` 接收器返回本体 `3837:403E`，16 字节有效载荷的第 18–20 字节（从整帧的 0 开始计数）为 `01 02 64`。该鼠标当时通过 2.4G 在线、已充满且未在充电。1.3.3 要求无线链路为 `02`、充电字段为 `00` 或 `01`，导致此样本被丢弃，设备也随之消失。
 
-当前代码仅对上述产品名、接收器、本体、有效载荷长度与零填充均匹配的 V7 Pro 兼容在线值 `01`。状态 `02` 仅在此格式同时上报 100% 时判为已充满。只有收到校验有效的单字节 `FF` 忙响应时，才按 M HUB 的 30 ms 间隔补查 `0900`，两轮合计最多补查两次。两轮仍各需取得独立有效回复。共用 `101D` 的 G3 V3 和 G3 S 沿用原规则。诊断只保存校验通过后脱敏的电量帧，保留原载荷长度以便复核。
+当前代码仅对上述产品名、接收器、本体、有效载荷长度与零填充均匹配的 V7 Pro 兼容在线值 `01`。状态 `02` 仅在此格式同时上报 100% 时判为已充满。只有收到校验有效的单字节 `FF` 忙响应时，才按 M HUB 的 30 ms 间隔补查 `0900`，两轮合计最多补查两次。两轮仍各需取得独立有效回复。共用 `101D` 的 G3 V3 和 G3 S 沿用原规则。诊断只保存校验通过后脱敏的电量帧，保留原载荷长度以便复核。四款的六档 DPI 配置回读在离线测试中逐段覆盖，包括充电中的百分比字段；本机没有 `3837:101D` 接收器，真实切档、充电百分比精度仍待用户实机数据。
 
-MAD R 的 1K 与 8K 通道在读电量前后都要求链路在线，且两次配对身份一致。仅接受 [ATK Control 型号表](https://github.com/NasirA1991/atk-control/blob/main/atk_control/devices.py) 中标准版的 `02/31`（十六进制），不套用 Major、Plus 等型号。USB 直连要求产品串 `MAD R`。根据[公开的 CompX 充电记录](https://github.com/ferloom/Wireless-Device-Battery-Monitor/blob/main/src/drivers/compx.rs)，插线时读数可能由 70% 迅速跳到 90% 以上。此时界面保留充电标志，百分比显示“—”，直到收到 100% 或退出充电。诊断保留设备上报的原值。
+迈从 A7 V2 Pro（接收器 `3837:100A`，本体 `4018`）与 A7 V2 Ultra+（`3837:100B`，本体 `4021`）在确认 Legacy `11/F9` 电量来源后，通过同一物理实例的 65 字节 Feature `12/98` 读取当前 DPI。应答按字节取反解析：三帧中至少两帧匹配 `12 98` 帧头，档位索引取反后的低四位，档位数为取反值加一（1–6），各档为取反后的小端 16 位，范围 50–26000（Pro）或 50–42000（Ultra+）。仅提供当前档位读数，不切档、不改写。MAD R 的 USB `373B:103F` 在电量来源为 `VXE MAD R` 且仍新鲜时复用同一配置读表，只读当前档位；1K 与 8K 接收器不开放 DPI。
 
-Novus 要求[已记录的接收器名称](https://github.com/libratbag/libratbag/issues/1828) `Dark Project Novus Receiver`、唯一 `FF02/0002` 集合、双向 17 字节报告 `08` 和读数前后在线。没有读取充电标志。以上六款均待真机验证，本轮没有接入蓝牙通道。
+MAD R 的 1K 与 8K 通道在读电量前后都要求链路在线，且两次配对身份一致。仅接受 [ATK Control 型号表](https://github.com/NasirA1991/atk-control/blob/main/atk_control/devices.py) 中标准版的 `02/31`（十六进制），不套用 Major、Plus 等型号。USB 直连要求产品串 `MAD R`。根据[公开的 CompX 充电记录](https://github.com/ferloom/Wireless-Device-Battery-Monitor/blob/main/src/drivers/compx.rs)，插线时读数可能由 70% 迅速跳到 90% 以上。此时界面保留充电标志，百分比显示“—”，直到收到 100% 或退出充电。诊断保留设备上报的原值。USB 与 1K 接收器 `373B:104D` 的电量帧在长度字段为 2 或 4 时，第 8–9 字节为大端毫伏（限定 3000–4500），校验通过后作为状态栏电压显示（如“已连接 · 4.038 V”），不替代百分比；1K 接收器的充电位已由公开记录确认。8K 接收器 `373B:1040` 的充电位尚未确认，为零时只显示电量与电压。
+
+Novus 要求[已记录的接收器名称](https://github.com/libratbag/libratbag/issues/1828) `Dark Project Novus Receiver`、唯一 `FF02/0002` 集合、双向 17 字节报告 `08` 和读数前后在线。充电位按[官方资料](https://github.com/libratbag/libratbag/issues/1828)确认后用于显示充电状态，充电中的百分比仍以设备上报为准。以上七款均待真机验证，本轮没有接入蓝牙通道。
 
 ## 五款鼠标的电量与充电
 
 | 型号 | 本批连接方式 | 只读能力 |
 | --- | --- | --- |
-| ATK A9 Pro Max 2.0 NK | USB `373B:1264` | 估算电量、充电状态 |
-| VXE R1 NK | USB `373B:124C` | 估算电量、充电状态 |
+| ATK A9 Pro Max 2.0 NK | USB `373B:1264` | 估算电量、充电状态、电压；只读 DPI 与估算充电百分比 |
+| VXE R1 NK | USB `373B:124C` | 估算电量、充电状态、电压；只读 DPI 与估算充电百分比 |
 | G-Wolves VUK Mini | USB `33E4:2119` | 电量、充电状态 |
 | G-Wolves Lupine II | USB `33E4:9929` | 电量、充电状态 |
 | Alienware AW610M | USB `0461:4E9D`、2.4G `0461:4EC0` | 电量、充电状态 |
 
-- ATK 与 VXE 的新 USB 路由核对本体应答后使用独立的电量和充电查询。VXE 的共用接收器 `373B:1216` 暂无本批型号路由。[ATK Control 型号表与实机记录](https://github.com/NasirA1991/atk-control#supported-hardware) · [FF05 报文](https://github.com/NasirA1991/atk-control/blob/main/docs/PROTOCOL.md#0xff05--64-byte-protocol)
+- ATK 与 VXE 的新 USB 路由核对本体应答后使用独立的电量和充电查询。VXE 的共用接收器 `373B:1216` 暂无本批型号路由。量产版本字节不小于 3 时，第 8–9 字节按小端毫伏解析，两次样本都有效才显示在状态栏；电压只作为补充，估算电量仍显示 `≈`。充电时估算不稳定则只保留充电标志并隐藏百分比；稳定时的百分比仍明确标注为估算。电量读取后按 ATK ZERO 的 `08` 只读块读取当前 DPI，超时或校验失败不影响已确认的电量。[ATK Control 型号表与实机记录](https://github.com/NasirA1991/atk-control#supported-hardware) · [FF05 报文](https://github.com/NasirA1991/atk-control/blob/main/docs/PROTOCOL.md#0xff05--64-byte-protocol)
 - G-Wolves 两款按官方表的唯一 USB 直连编号识别，并使用原厂网页驱动的 CompX 报告 08、命令 04 读取电量和充电。共用编号 `33E4:3854` 不用于辨认这两款鼠标。以同协议鼠标的描述符为依据，读取通道限定为 `FF02:0002`、17 字节输入输出。两款的实机描述符仍待核对。[G-Wolves 官方型号表](https://mouse.xyz/Config/env-models.json) · [官方网页驱动](https://mouse.xyz/static/js/index-B050P_FS.js) · [同协议报文](https://github.com/ferloom/Wireless-Device-Battery-Monitor/blob/7f78da506cb7bb12904d1a8e988191854e781ede/src/drivers/gwolves.rs#L1265-L1275)
 - AW610M 限定 `MI_02 / FF00:0001` 的 65 字节无编号输入输出报告。查询须收到两份有效响应。未就绪或仅枚举的接收器没有有效读数，有线和无线端点按各自物理实例处理。66% 与 67% 两个公开样本已与 Alienware Command Center 对照。[AW610M 描述符、报文和对照记录](https://github.com/ferloom/Wireless-Device-Battery-Monitor/issues/1069)
 
@@ -400,7 +404,7 @@ Darmoshark `1915:0723` 的型号映射和 Attack Shark X820 Ultra 的共享 `315
 | Razer BlackWidow V4 Mini HyperSpeed | 2.4G `1532:02BA`、USB `1532:02B9` | 估算电量 ≈，读取充电 |
 | Razer BlackWidow V4 Tenkeyless HyperSpeed | 2.4G `1532:02D5`、USB `1532:02D7` | 估算电量 ≈，读取充电 |
 | VGN S99 | USB `320F:5055` | 补充 USB 电量，按产品描述消歧 |
-| VGN V98 Pro | USB `320F:5055` | 补充 USB 电量，按产品描述消歧 |
+| VGN V98 Pro | USB `320F:5055` | 补充 USB 电量与充电状态，按产品描述消歧 |
 | VGN V98 Pro V2 | USB `320F:5055` | 补充 USB 电量，按产品描述消歧 |
 | VGN N75 Pro | USB `320F:5055` | 补充 USB 电量，按产品描述消歧 |
 | VGN VXE75 | USB `320F:5055` | 补充 USB 电量，按产品描述消歧 |

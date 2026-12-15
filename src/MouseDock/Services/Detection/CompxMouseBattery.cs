@@ -14,6 +14,14 @@ internal static class CompxMouseBattery
 
     internal static byte[] CreateQuery() => CreateCommand(ReadBattery);
 
+    // MAD R 的 USB 和 1K 实机帧在长度字段为 02 时也在 [8..9] 携带大端毫伏。
+    internal static int? MadRMillivolts(ReadOnlySpan<byte> report)
+    {
+        if (report.Length != 17 || report[5] is not (2 or 4) || !TryRead(report, out _, out _)) return null;
+        int mv = report[8] << 8 | report[9];
+        return mv is >= 3000 and <= 4500 ? mv : null;
+    }
+
     internal static byte[] CreateCommand(byte command)
     {
         var report = new byte[ReportLength];

@@ -14,6 +14,7 @@ internal static partial class AdditionalPeripheralPower
         return profile.Family switch
         {
             Kc2 => Packet(length, 0xB3, 6),
+            Evision when profile.Model == "VGN V98 Pro" => Packet(length, 4, argument, 1, 0x1A, 6),
             Evision => profile.Pid == 0x50C3 ? Packet(length, 4, 0, 0, 0x1A, 6) : Packet(length, 4, argument, 1, 0x1A),
             CherryK63 => argument == 0xAA ? Packet(length, 4, 0xAA, 0, 0xAA) : Packet(length, 4, 0xA0, 0, 0x9A, 6),
             NuPhyIo => argument == 0xFF ? Packet(length, 0, 0x55, 4, 0, 0x10, 0x10) :
@@ -253,6 +254,7 @@ internal static partial class AdditionalPeripheralPower
 
     private static bool? EvisionCharging(Profile p, byte status) => (p.Wired, p.Pid, status) switch
     {
+        (true, 0x5055, 1) when p.Model == "VGN V98 Pro" => true,
         (true, _, 2) or (false, 0x50C3, 1) => true,
         (true, _, 0) or (false, 0x50C3, 0) => false,
         _ => null

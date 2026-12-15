@@ -119,11 +119,21 @@ internal static partial class BatteryReplay
             {
                 var transaction = samples.Where(s => s.Stage == "keyboard-output" || s.Stage == "keyboard-input" && s.Ok).ToArray();
                 if (transaction.Length != 4) return Missing();
+                bool allUnconfirmed = true;
                 for (int i = 0; i < 4; i += 2)
                 {
                     if (transaction[i].Stage != "keyboard-output" || transaction[i + 1].Stage != "keyboard-input" ||
                         !Bytes(transaction[i]).AsSpan().SequenceEqual(KeyboardExpansionMchoseBy.Request(20))) return Missing();
                     result = KeyboardExpansionMchoseBy.Decode(Bytes(transaction[i + 1]), checkUnconfirmedFull: true);
+                    allUnconfirmed &= result.Diagnostic == KeyboardExpansionMchoseBy.UnconfirmedFullDiagnostic;
+                }
+                if (allUnconfirmed)
+                {
+                    var last = samples.LastOrDefault(s => s.Stage == "mchose-power-event" && s.Ok);
+                    if (last?.At is { } at && Enumerable.Range(0, 2).Any(i => transaction[i*2].At <= at &&
+                        at <= transaction[i*2+1].At && transaction[i*2+1].At - transaction[i*2].At <= TimeSpan.FromMilliseconds(1500)) &&
+                        KeyboardExpansionMchoseBy.Notification(Bytes(last)) is { } update &&
+                        update.Status.ToString() == query.Status) result = update;
                 }
                 if (result?.Diagnostic == KeyboardExpansionMchoseBy.UnconfirmedFullDiagnostic)
                     return Missing("unverified-full");

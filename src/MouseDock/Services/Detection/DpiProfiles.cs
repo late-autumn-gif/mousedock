@@ -17,6 +17,8 @@ internal static class DpiProfiles
     internal static IReadOnlyList<DpiProfile> All { get; } = Array.AsReadOnly(new[]
     {
         new DpiProfile(0x089D, 0x062F, 0xFF02, 0, AulaSc580Dpi.Model, DpiFamily.AulaSc580),
+        new DpiProfile(0x373B, 0x103F, 0xFF02, 2, "VXE MAD R", DpiFamily.Catalog, Wired: true,
+            WriteApproved: false, Cid: 2, Mid: 49, Codec: "step50"),
         new DpiProfile(0x046D, 0xC53F, 0xFF00, 2, "Logitech G304 / G305", DpiFamily.LogitechG304),
         new DpiProfile(0x046D, 0xC547, 0xFF00, 2, "Logitech G304 X / G305 X", DpiFamily.LogitechG304X, WriteApproved: false),
         new DpiProfile(0x3434, 0xD048, 0xFF0A, 1, "Keychron M5 8K", DpiFamily.KeychronM5, Wired: true, WriteApproved: false),
