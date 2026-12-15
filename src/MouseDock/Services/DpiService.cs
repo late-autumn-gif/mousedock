@@ -14,12 +14,53 @@ internal interface IDpiBackend
 {
     DpiSnapshot Read(string instance,ushort vid,ushort pid,Action guard);
     DpiSnapshot Apply(DpiSnapshot before,int stage,int? value,Action guard);
+    DpiSnapshot ReadModern(string instance,string product,ushort vid,ushort pid,Action guard) =>
+        throw new NotSupportedException("MHUB 4D 读取未在此后端实现");
 }
 
 internal sealed class WindowsDpiBackend : IDpiBackend
 {
     private static DpiConnection Resolve(string instance,ushort vid,ushort pid) =>
         DpiConnection.Resolve(instance,vid,pid,HidDiscovery.EnumerateDpiChannels(vid,pid));
+    // MHUB 4D 的切档写入（0103）只由电量扫描里的 ModernMouseDpi.ReadSettings 在型号证据下确认，
+    // 这里只读：打开与电量扫描相同的精确集合，先做 0900 身份握手，再读取 0002/0003 档位表。
+    public DpiSnapshot ReadModern(string instance, string product, ushort vid, ushort pid, Action guard)
+    {
+        if (!VendorProtocol.ModernMouseProfiles.TryGetValue(product?.Trim() ?? "", out var profile))
+            throw new InvalidOperationException("此型号尚未开放 MHUB DPI 控制");
+        return HidDiscovery.RunDpiOperation(instance, () =>
+        {
+            guard();
+            var channels = HidDiscovery.EnumerateDpiChannels(vid, pid).Where(c => c.Vid == vid && c.Pid == pid &&
+                string.Equals(c.InstanceId, instance, StringComparison.OrdinalIgnoreCase) &&
+                c.Signature.Page == 0xFF01 && c.Signature.Usage == 1 &&
+                c.Signature.Input == 64 && c.Signature.Output == 64 && c.Signature.Feature == (product.Trim() == "MCHOSE K5 Ultra" ? 0 : 64) &&
+                c.Signature.InputIds.Contains(0x4D) && c.Signature.OutputIds.Contains(0x4D)).ToArray();
+            if (channels.Length != 1) throw new InvalidOperationException("没有唯一的 MHUB 4D 控制接口，请重新扫描");
+            var channel = channels[0];
+            using var link = new DpiNativeLink(new DpiProfile(vid, pid, 0xFF01, 1, product.Trim(), DpiFamily.ModernMhub, WriteApproved: false),
+                channel, guard);
+            byte? expectedLink = profile.RequireLink ? pid == profile.Wired ? (byte)1 : (byte)2 : null;
+            var state = ModernMouseDpi.ReadCurrent(link, product, expectedLink, profile.MaxDpi, product.Trim());
+            guard();
+            if (HidDiscovery.EnumerateDpiChannels(vid, pid).FirstOrDefault(c => c.Vid == vid && c.Pid == pid &&
+                string.Equals(c.InstanceId, instance, StringComparison.OrdinalIgnoreCase) &&
+                string.Equals(c.Path, channel.Path, StringComparison.OrdinalIgnoreCase)) is not { } again ||
+                again.Signature.Key != channel.Signature.Key)
+                throw new IOException("DPI 接口在读取时变化，请重新读取");
+            if (state == null) throw new InvalidDataException("MHUB 未返回有效的 DPI 档位表，请唤醒鼠标后重试");
+            var stages = Enumerable.Range(0, state.Count).Select(i => new DpiStage(state.Values[i], state.Values[i])).ToArray();
+            bool writable = !state.SeparateAxes && state.Count > 1;
+            var snapshot = new DpiSnapshot(new DpiProfile(vid, pid, 0xFF01, 1, product.Trim(), DpiFamily.ModernMhub,
+                    Wired: pid == profile.Wired, WriteApproved: false),
+                state.Index, stages, $"mhub4d|{state.Profile}|{state.Identity}", 200, profile.MaxDpi, 1, writable,
+                writable ? "MHUB 4D 档位表；当前只读，档位切换仍由电量扫描中的设备卡片完成"
+                    : state.SeparateAxes ? "X/Y 独立 DPI，仅显示当前设置" : "仅一档，无需切换");
+            return snapshot.Bind(instance, connectionKey: Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(
+                System.Text.Encoding.UTF8.GetBytes(channel.Path.ToUpperInvariant() + "/" + channel.Signature.Key))));
+        });
+    }
+
     public DpiSnapshot Read(string instance,ushort vid,ushort pid,Action guard) => HidDiscovery.RunDpiOperation(instance,()=>
     {
         guard();var connection=Resolve(instance,vid,pid);
@@ -100,8 +141,22 @@ public sealed class DpiService
         vid == 0x3837 && pid is 0x100B or 0x4021 || ZeroRainyProtocol.FindBitMouse(vid, pid) != null ? 42000 : 32000;
     private static bool ReadOnlyRapoo(DeviceInfo device) => device.Dpi > 0 && FreshScan(device.DpiCapturedAt) &&
         !device.IsStale && device.DpiSettings is { Protocol: MouseDpiProtocol.RapooStatus, Writable: false };
+    // MHUB 4D 型号由产品串精确限定；要求电量扫描已经拿到该型号的身份证据，
+    // 接收器脱离配对或型号变化时不再开放。
+    private static bool ModernMhub(DeviceInfo device, ushort vid, ushort pid, out string product)
+    {
+        product = null;
+        if (vid != 0x3837 || device.IsStale || string.IsNullOrWhiteSpace(device.ConfirmedModel) ||
+            !VendorProtocol.ModernMouseProfiles.TryGetValue(device.ConfirmedModel.Trim(), out var profile) ||
+            (pid != profile.Wired && !profile.Receivers.Contains(pid)) ||
+            device.DpiSettings is not { Protocol: MouseDpiProtocol.Mhub } settings ||
+            !string.Equals(settings.Identity, device.ConfirmedModel.Trim(), StringComparison.OrdinalIgnoreCase))
+            return false;
+        product = device.ConfirmedModel.Trim();
+        return true;
+    }
     public bool Supports(DeviceInfo device) => Identity(device,out _,out ushort vid,out ushort pid)&&
-        (DpiProfiles.Native(vid,pid)!=null||ReadOnlyScan(device,vid,pid)||ReadOnlyRapoo(device));
+        (DpiProfiles.Native(vid,pid)!=null||ReadOnlyScan(device,vid,pid)||ReadOnlyRapoo(device)||ModernMhub(device,vid,pid,out _));
     public void Invalidate(string instanceId)
     {
         instanceId??="";
@@ -111,8 +166,10 @@ public sealed class DpiService
     public Task<DpiSnapshot> ReadAsync(DeviceInfo device,CancellationToken cancellationToken=default)
     {
         if(!Identity(device,out string instance,out ushort vid,out ushort pid)||
-            DpiProfiles.Native(vid,pid)==null&&!ReadOnlyScan(device,vid,pid)&&!ReadOnlyRapoo(device))
+            DpiProfiles.Native(vid,pid)==null&&!ReadOnlyScan(device,vid,pid)&&!ReadOnlyRapoo(device)&&!ModernMhub(device,vid,pid,out _))
             throw new InvalidOperationException("此设备或连接方式尚未适配 DPI");
+        if(DpiProfiles.Native(vid,pid)==null&&ModernMhub(device,vid,pid,out string modernProduct))return Run(device,instance,vid,pid,guard=>
+            backend.ReadModern(instance,modernProduct,vid,pid,guard),cancellationToken);
         if(DpiProfiles.Native(vid,pid)==null)return Run(device,instance,vid,pid,guard=>
         {
             guard();

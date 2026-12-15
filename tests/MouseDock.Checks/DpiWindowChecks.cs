@@ -102,6 +102,14 @@ internal static class DpiWindowChecks
                 0,new[]{new DpiStage(1200,1200)},"current-only",50,32000,1,false,"最近扫描只读").Bind(device.Id,"scan-only"));
             Require(window.CurrentText.Text=="1200 DPI"&&window.StageSelector.Items.Count==0&&!window.SaveButton.IsEnabled,
                 "MCHOSE current-only display invented hardware stages or enabled editing.");
+            var modern = new DpiSnapshot(new DpiProfile(0x3837,0x101D,0xFF01,1,"MCHOSE V7 Pro",DpiFamily.ModernMhub,WriteApproved:false),
+                2,new[]{new DpiStage(400,400),new DpiStage(800,800),new DpiStage(1600,1600),new DpiStage(3200,3200)},
+                "mhub4d|0|MCHOSE V7 Pro",200,42000,1,true,"MHUB 4D 档位表；当前只读").Bind(device.Id,"mhub");
+            window.RenderSnapshot(modern);
+            Require(window.CurrentText.Text=="1600 DPI"&&window.StageSelector.Items.Count==4&&!window.SaveButton.IsEnabled&&
+                !window.ValueEditor.IsEnabled&&window.SwitchButton.Visibility==Visibility.Visible&&!window.SwitchButton.IsEnabled&&
+                window.StageSelector.IsEnabled&&window.subtitle.Text.Contains("当前第 3 档")&&window.subtitle.Text.Contains("实时读取"),
+                "MHUB read-only snapshot did not show the live stage table without offering writes.");
             var razer=DpiProfiles.Find(0x1532,0x00C1)!;
             window.RenderSnapshot(new DpiSnapshot(razer,0,new[]{new DpiStage(800,800)},"current",100,35000,50));
             Require(window.SaveButton.IsEnabled&&window.ValueEditor.Text=="800"&&window.StageSelector.Items.Count==0&&

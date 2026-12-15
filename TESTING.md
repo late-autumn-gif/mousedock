@@ -1,5 +1,15 @@
 # 测试
 
+## 迈从 MHUB 4D DPI 与诊断电压（2026-12-15，未发布）
+
+- 基线为 `a709feb` 的 49,741 项离线断言。Release 解决方案 0 警告、0 错误；`dotnet build tests/MouseDock.ProtocolTests/MouseDock.ProtocolTests.csproj -c Release --no-restore` 单独运行可保留既有 12–13 条测试项目警告。鼠标项目本次新增 `DpiFamily.ModernMhub`、`WindowsDpiBackend.ReadModern`、`DpiService.ModernMhub` 与 `ModernMouseDpi.ReadCurrent`，使 DPI 窗口对已确认身份的 MHUB 4D 型号（迈从 V7 Pro/V7/G3 V3/G3 S 及 A5/K7/A7 V3/K5/R7 系列）可实时读取档位表。
+- 读取路径：DPI 窗口打开时 `ReadAsync` 走 `ReadModern`，通过与电量扫描相同的精确集合（`FF01/0001`、输入输出 64、4D 报告；K5 Ultra 允许 Feature 0），在同一句柄先发 `0900` 身份握手（与扫描同一校验），再发 `0002` 取当前配置、`0003` 取档位表（1–6 档，200–50000，型号上限取自 `ModernMouseProfiles.MaxDpi`）。快照标记 `Writable=false`：窗口只展示档位表与当前档，保存与切档按钮禁用；X/Y 独立配置仅显示不可切档；超出型号上限的表拒绝。
+- 切档写入未新增路径：仍只由电量扫描中的 `ModernMouseDpi.ReadSettings`/`MouseDpiChange` 在整表一致且型号身份相符时发送 `0103` 并回读确认，设备卡片上的档位按钮保持原行为。`ModernMouseDpi.ReadSettings` 与 `ReadModernMouseExchange` 抽出了共享的 `Transact`/`ReadTable` 与排空计数（`drainedCount`），原有 4D 电量与 DPI 回归保持通过。
+- `ModernMouseRegression.VerifyModernEditor` 新增 14 条断言：`DpiService.Supports` 需确认型号 + 匹配接收器 + 同型号 `Identity` 的 Mhub 设置；陈旧、无名、错 PID、无档位表、身份不符均不开放；读取返回 6 档 1600 当前档且 `Target` 抛错不写入；无回应/超范围/身份不符（只写 1 次，不发 DPI 查询）/单次身份回包/断开占位/存在 24 个旧输入（握手阶段排空后可读）/X-Y 独立配置各有覆盖。
+- 诊断报告 `DisplayReading` 增加 `Millivolts`（仅 3000–4500 mV 写入快照与 summary 文本，如 `4.038 V`），`FeedbackReportRegression` 校验范围内显示、范围外（400 mV）不显示。`--verify-feedback-report` 47 项通过。
+- 隐藏桌面 `MouseDock.Checks --filter DPI` 10/10 通过；`DpiWindowChecks.ReadOnlyAndBusy` 新增 MHUB 只读快照渲染断言（显示 4 档与当前第 3 档、保存/数值框/切档禁用、副标题含“实时读取”）。
+- 复核：Release 构建 0 警告 0 错误；`MouseDock.ProtocolTests.dll` 全部通过 49,755 项离线断言（无硬件 I/O）；`--verify-feedback-report` 47 项通过。V7 Pro 为反馈用户设备，本机无对应实机，真实 DPI 读取结果、切档与充电百分比精度待反馈用户回传。
+
 ## 卓威 10 款无线鼠标（2026-12-15，未发布）
 
 - 基线为 `ce66ff2` 的 48,182 项断言。Release 解决方案及 MouseDock.Checks 均为 0 错误、0 警告。MouseDock.ProtocolTests 通过 48,623 项离线断言，保留原有 12 条警告。`--verify-feedback-report` 单独通过 47 项检查。

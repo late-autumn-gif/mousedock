@@ -76,7 +76,8 @@ internal static class FeedbackReportRegression
         var devices = new[]
         {
             new DeviceInfo { Id = targetId, Name = "VGN Neon75 Air", Detail = "391D:2A05", Transport = "2.4G",
-                Dpi = 1600, DpiSettings = new MouseDpiState(0, 1, 3, false, new[] { 800, 1600, 3200 }) },
+                Dpi = 1600, DpiSettings = new MouseDpiState(0, 1, 3, false, new[] { 800, 1600, 3200 }), Millivolts = 4038 },
+            new DeviceInfo { Id = "instance-usb", Name = "USB Mouse", Detail = "3837:403E", Transport = "有线", Millivolts = 400 },
             new DeviceInfo { Id = "00:11:22:33:44:55", Name = "Bluetooth 00:11:22:33:44:55", Detail = "001122334455",
                 Level = 42, IsStale = true, Transport = "蓝牙" }
         };
@@ -104,6 +105,11 @@ internal static class FeedbackReportRegression
                 Check(displayDpi.GetProperty("Dpi").GetInt32() == 1600 &&
                     displayDpi.GetProperty("DpiSlots")[1].GetInt32() == 1600 &&
                     displayDpi.GetProperty("DpiStatus").GetString() == "captured", "Report includes display DPI snapshot");
+                string summaryText = Read("summary.txt");
+                var shown = json.RootElement.GetProperty("DisplaySnapshot").EnumerateArray().ToDictionary(e => e.GetProperty("Name").GetString()!, e =>
+                    e.TryGetProperty("Millivolts", out var mv) && mv.ValueKind == JsonValueKind.Number ? mv.GetInt32() : (int?)null);
+                Check(shown["VGN Neon75 Air"] == 4038 && shown["USB Mouse"] == null && summaryText.Contains("4.038 V") &&
+                    !summaryText.Contains("0.400"), "Display snapshot records only validated voltage in range");
                 using var replay = JsonDocument.Parse(BatteryReplay.ReplayFile(file));
                 Check(replay.RootElement.GetProperty("Rounds").GetArrayLength() == 2, "Archive replay processes all rounds");
                 Check(!manifest.Contains("00:11:22:33:44:55") && !manifest.Contains("001122334455"), "Bluetooth addresses are redacted");

@@ -393,7 +393,8 @@ namespace MouseDock.Services
             string VidPid, bool Connected, bool ReceiverPresent, bool PeripheralConfirmed, int? Percent,
             string Freshness, bool? Charging, bool? Full, string Reader, string Source, string[] Instances, string BatteryBand = null,
             int? Dpi = null, int[] DpiSlots = null, int? DpiActive = null, string DpiProtocol = null,
-            bool? DpiWritable = null, string DpiStatus = null, string DpiDiagnostic = null, bool IsBatteryEstimated = false);
+            bool? DpiWritable = null, string DpiStatus = null, string DpiDiagnostic = null, bool IsBatteryEstimated = false,
+            int? Millivolts = null);
 
         private static DisplayReading[] CreateDisplaySnapshot(IEnumerable<DeviceInfo> devices,
             Dictionary<string, string> aliases = null) =>
@@ -410,7 +411,8 @@ namespace MouseDock.Services
                     .Select(key => Detection.BatteryReplay.Alias(aliases, key)).ToArray(), d.BatteryBand,
                 d.Dpi > 0 ? d.Dpi : null, d.DpiSettings?.Values?.ToArray(),
                 d.DpiSettings?.Index, d.DpiSettings?.Protocol.ToString(), d.DpiSettings?.Writable,
-                d.Dpi > 0 || d.DpiSettings != null ? "captured" : "unavailable", null, d.IsBatteryEstimated)).ToArray();
+                d.Dpi > 0 || d.DpiSettings != null ? "captured" : "unavailable", null, d.IsBatteryEstimated,
+                d.Millivolts is >= 3000 and <= 4500 ? d.Millivolts : null)).ToArray();
 
         private static string ReplayEntry(int index) => index == 0 ? Detection.BatteryReplay.EntryName :
             $"samples/{index + 1:D2}.json";
@@ -446,7 +448,7 @@ namespace MouseDock.Services
                 (source == "receiver-cached-voltage" ? "接收器缓存 " : "系统读数 ") + band;
             foreach (var item in snapshot)
             {
-                sb.AppendLine($"  {item.Name} {item.VidPid} {item.Transport} {(item.IsBatteryEstimated ? "≈" : "")}{item.Percent?.ToString() ?? BandText(item.BatteryBand,item.Freshness)} ({item.Freshness})");
+                sb.AppendLine($"  {item.Name} {item.VidPid} {item.Transport} {(item.IsBatteryEstimated ? "≈" : "")}{item.Percent?.ToString() ?? BandText(item.BatteryBand,item.Freshness)}{(item.Millivolts is int mv ? $" · {mv / 1000.0:0.000} V" : "")} ({item.Freshness})");
                 sb.AppendLine($"    DPI {item.Dpi?.ToString() ?? "—"}；档位 {(item.DpiSlots == null ? "—" : string.Join(", ", item.DpiSlots))}；状态 {item.DpiStatus ?? "unknown"}；协议 {item.DpiProtocol ?? "—"}");
             }
             if (sc580History.Length > 0)

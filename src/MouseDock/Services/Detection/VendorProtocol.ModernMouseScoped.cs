@@ -82,19 +82,19 @@ internal static partial class VendorProtocol
     }
 
     internal static ReferenceBatteryProtocol.Reading ReadModernMouseExchange(ReferenceBatteryProtocol.ILink link, string product,
-        byte? expectedLink = null, BatteryReplay.Trace evidence = null)
+        byte? expectedLink = null, BatteryReplay.Trace evidence = null, Action<int> drainedCount = null)
     {
         product = product?.Trim() ?? "";
         if (!ModernMouseProfiles.ContainsKey(product)) return ReferenceBatteryProtocol.Reading.Failed("未收录的MHUB型号");
         bool v7Receiver = expectedLink == 2 && string.Equals(product, V7ProProduct, StringComparison.OrdinalIgnoreCase);
         long deadline = link.Now + 3000;
         var tx = BuildMchoseModernRequest();
-        int level = -1, retries = 0;
+        int level = -1, retries = 0, drained = 0;
         State status = State.Invalid;
         string trace = "";
         for (int round = 1; round <= 2; round++)
         {
-            int drained = 0;
+            drained = 0;
             while (drained < 32 && link.Now < deadline && link.Read(1) is { Length: > 0 }) drained++;
             if (drained == 32 || link.Now >= deadline) return ReferenceBatteryProtocol.Reading.Failed("MHUB旧输入未排空或超时");
             evidence?.Add("battery-request", true, raw: tx, keep: true);
@@ -144,6 +144,7 @@ internal static partial class VendorProtocol
                 return ReferenceBatteryProtocol.Reading.Failed($"MHUB第{round}/2次未取得匹配型号且校验正确的设备信息" + trace);
             }
         }
+        drainedCount?.Invoke(drained);
         return new(level, status == State.Charging, true, status,
             "MHUB4D/0900两次身份与电量响应校验通过" + trace, product, product);
     }
@@ -192,7 +193,8 @@ internal static partial class VendorProtocol
                 }finally{HidD_FreePreparsedData(prep);}
                 signal=CreateEvent(IntPtr.Zero,true,false,IntPtr.Zero);if(signal==IntPtr.Zero)throw new IOException("MHUB事件创建失败");
                 var link = new G7Link(h, signal, 64);
-                var reading = ReadModernMouseExchange(link, product, expectedLink, evidence);
+                int drained = 0;
+                var reading = ReadModernMouseExchange(link, product, expectedLink, evidence, count => drained = count);
                 // The vendor driver uses these commands for its modern mouse profiles.
                 // The battery identity exchange first confirms the exact product on this handle.
                 if (readDpi && dpiReports && reading.Level >= 0)

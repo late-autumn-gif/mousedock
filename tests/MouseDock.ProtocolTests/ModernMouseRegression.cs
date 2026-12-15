@@ -1,3 +1,4 @@
+using System.IO;
 using MouseDock.Services.Detection;
 using MouseDock.Services;
 using MouseDock.Models;
@@ -198,6 +199,95 @@ internal static class ModernMouseRegression
         check(calls == 1 && bucket.ToDevice() == null, "no Bluetooth fallback");
     }
 
+    // MHUB 4D 实时读取：0900 身份握手 + 0002/0003 档位表；写入必须被拒绝。
+    private sealed class ModernBackend : IDpiBackend
+    {
+        public int Reads, Applies; public string Product = "MCHOSE V7 Pro"; public ushort Pid = 0x101D;
+        public Func<Link>? Link;
+        public DpiSnapshot Read(string instance, ushort vid, ushort pid, Action guard) => throw new InvalidOperationException("不应走 CompX 读取");
+        public DpiSnapshot Apply(DpiSnapshot before, int stage, int? value, Action guard) { Applies++; throw new InvalidOperationException("只读"); }
+        public DpiSnapshot ReadModern(string instance, string product, ushort vid, ushort pid, Action guard)
+        {
+            Reads++; guard();
+            var profile = VendorProtocol.ModernMouseProfiles[product];
+            var state = ModernMouseDpi.ReadCurrent(Link!(), product, pid == profile.Wired ? (byte)1 : (byte)2, profile.MaxDpi, product);
+            if (state == null) throw new InvalidDataException("MHUB 未返回有效的 DPI 档位表");
+            return new DpiSnapshot(new DpiProfile(vid, pid, 0xFF01, 1, product, DpiFamily.ModernMhub, WriteApproved: false),
+                state.Index, Enumerable.Range(0, state.Count).Select(i => new DpiStage(state.Values[i], state.Values[i])).ToArray(),
+                "fixture", 200, profile.MaxDpi, 1, !state.SeparateAxes && state.Count > 1, "只读").Bind(instance, "fixture");
+        }
+    }
+
+    private static void VerifyModernEditor(Action<bool, string> check)
+    {
+        bool Fails(Func<DpiSnapshot> action) { try { action(); return false; } catch (Exception) { return true; } }
+        bool FailsRead(Func<Task<DpiSnapshot>> action) { try { action().GetAwaiter().GetResult(); return false; } catch (Exception) { return true; } }
+        var backend = new ModernBackend { Link = () => DpiLink(0x403E) };
+        var service = new DpiService(backend, () => false, () => null, 2000);
+        var device = new DeviceInfo { Id = "instance-mhub", Detail = "3837:101D", Kind = DeviceKind.Mouse,
+            Name = "MCHOSE V7 Pro", ConfirmedModel = "MCHOSE V7 Pro", PeripheralConfirmed = true,
+            DpiSettings = new(0, 2, 6, false, [400, 800, 1600, 3200, 6400, 42000], Identity: "MCHOSE V7 Pro") };
+        check(service.Supports(device), "MHUB 确认型号后开放 DPI 窗口");
+        var snapshot = service.ReadAsync(device).GetAwaiter().GetResult();
+        check(backend.Reads == 1 && snapshot.Family == DpiFamily.ModernMhub && snapshot.Active == 2 &&
+            snapshot.Stages.Select(s => s.X).SequenceEqual([400, 800, 1600, 3200, 6400, 42000]) && !snapshot.Writable &&
+            snapshot.Maximum == 42000 && snapshot.Active == 2 && !snapshot.ScanOnly && !snapshot.CurrentOnly &&
+            snapshot.Note.Contains("只读"), "MHUB 读取档位表为实时只读快照");
+        check(Fails(() => snapshot.Target(3, null)) && Fails(() => snapshot.Target(3, 1600)) && backend.Applies == 0,
+            "MHUB 只读快照不能切档或写值");
+        var stale = new DeviceInfo { Id = "instance-mhub", Detail = "3837:101D", Kind = DeviceKind.Mouse,
+            Name = "MCHOSE V7 Pro", ConfirmedModel = "MCHOSE V7 Pro", IsStale = true,
+            DpiSettings = device.DpiSettings };
+        var unnamed = new DeviceInfo { Id = "instance-mhub", Detail = "3837:101D", Kind = DeviceKind.Mouse,
+            Name = "Mouse", ConfirmedModel = "Some Other Mouse", DpiSettings = device.DpiSettings };
+        var wrongPid = new DeviceInfo { Id = "instance-mhub", Detail = "3837:1016", Kind = DeviceKind.Mouse,
+            Name = "MCHOSE V7 Pro", ConfirmedModel = "MCHOSE V7 Pro", DpiSettings = device.DpiSettings };
+        var noTable = new DeviceInfo { Id = "instance-mhub", Detail = "3837:101D", Kind = DeviceKind.Mouse,
+            Name = "MCHOSE V7 Pro", ConfirmedModel = "MCHOSE V7 Pro" };
+        var otherIdentity = new DeviceInfo { Id = "instance-mhub", Detail = "3837:101D", Kind = DeviceKind.Mouse,
+            Name = "MCHOSE G3 V3", ConfirmedModel = "MCHOSE G3 V3",
+            DpiSettings = new(0, 0, 6, false, [400, 800, 1600, 3200, 6400, 18000], Identity: "MCHOSE V7 Pro") };
+        check(!service.Supports(stale) && !service.Supports(unnamed) && !service.Supports(wrongPid) &&
+            !service.Supports(noTable) && !service.Supports(otherIdentity), "MHUB 需要同型号身份证据与精确接收器");
+        var silent = new DpiService(new ModernBackend { Link = () => new Link() }, () => false, () => null, 2000);
+        check(FailsRead(() => silent.ReadAsync(device)), "MHUB 无回应时读取失败而非沿用旧值");
+
+        // ReadCurrent 的端到端帧序列：0900 x2，随后 0002、0003；拒绝无身份证据、坏校验和、断开标记与超范围表。
+        var link = DpiLink(0x403E);
+        var current = ModernMouseDpi.ReadCurrent(link, "MCHOSE V7 Pro", 2, 42000, "MCHOSE V7 Pro");
+        check(current is { Index: 2, Count: 6 } && current.Values[current.Index] == 1600 && link.Writes == 4,
+            "MHUB 实时读取先身份握手再读档位表");
+        var over = DpiLink(0x403E, maxDpi: 42001);
+        check(ModernMouseDpi.ReadCurrent(over, "MCHOSE V7 Pro", 2, 42000, "MCHOSE V7 Pro") == null && over.Writes == 4,
+            "MHUB 超范围档位表被拒绝");
+        var wrongModel = DpiLink(0x4029);
+        // DpiLink 的 0002/0003 应答不受手机型影响；身份不符时电量握手已失败，DPI 阶段不会发出。
+        check(ModernMouseDpi.ReadCurrent(wrongModel, "MCHOSE V7 Pro", 2, 42000, "MCHOSE V7 Pro") == null &&
+            wrongModel.Writes == 1, "MHUB 身份不符时不发 DPI 查询");
+        var oneShot = new Link { ReplyTo = r => (r[4] | r[5] << 8) == 0x0900 ? [Frame(0x403E, 76, 0)] : [] };
+        check(ModernMouseDpi.ReadCurrent(oneShot, "MCHOSE V7 Pro", 2, 42000, "MCHOSE V7 Pro") == null && oneShot.Writes is 2 or 3,
+            "MHUB 单次身份回包不足以读取 DPI");
+        var wired = new Link { Reply = _ => [V7Full()] };
+        check(ModernMouseDpi.ReadCurrent(wired, "MCHOSE V7 Pro", 1, 42000, "MCHOSE V7 Pro") == null && wired.Writes == 1,
+            "V7 Pro 的 01 无线在线编码不能当作有线身份");
+        var disconnected = new Link { ReplyTo = r => (r[4] | r[5] << 8) == 0x0900 ?
+            [Frame(0x403E, 0, 0)] : DpiLink(0x403E).ReplyTo(r) };
+        check(ModernMouseDpi.ReadCurrent(disconnected, "MCHOSE V7 Pro", 2, 42000, "MCHOSE V7 Pro") == null &&
+            disconnected.Writes == 1, "MHUB 无线断开占位帧不能进入 DPI 读取");
+        var noDrain = new Link
+        {
+            Input = new Queue<byte[]>(Enumerable.Repeat(new byte[64], 24)),
+            ReplyTo = DpiLink(0x403E).ReplyTo
+        };
+        // 24 个旧输入会被身份握手的第二轮排空，剩余预算 23，仍可读取档位表。
+        check(ModernMouseDpi.ReadCurrent(noDrain, "MCHOSE V7 Pro", 2, 42000, "MCHOSE V7 Pro") is { Index: 2 },
+            "MHUB 旧输入在握手阶段排空后仍可读取");
+        var split = ModernMouseDpi.ReadCurrent(DpiLink(0x403E, separateAxes: true), "MCHOSE V7 Pro", 2, 42000, "MCHOSE V7 Pro");
+        check(split is { SeparateAxes: true }, "MHUB X/Y 独立配置可读但不可切档");
+        check(ModernMouseDpi.CommandOf(ModernMouseDpi.BuildRequest(0x0103, new byte[17])) == 0x0103 &&
+            ModernMouseDpi.CommandOf(new byte[64]) == 0, "MHUB 命令字解析");
+    }
+
     internal static int Run()
     {
         int count=0;void Check(bool ok,string why){count++;if(!ok)throw new Exception(why);}
@@ -300,6 +390,7 @@ internal static class ModernMouseRegression
         }
         VerifyV7Discovery(Check);
         VerifyV7Wireless(Check);
+        VerifyModernEditor(Check);
         var split = DpiLink(0x4031, separateAxes: true);
         var splitState = ModernMouseDpi.ReadSettings(split, null);
         Check(splitState is { SeparateAxes: true } &&

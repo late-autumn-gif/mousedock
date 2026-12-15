@@ -21,7 +21,8 @@ public sealed class DpiWindow : Window
     private readonly DpiService service;
     private readonly DeviceInfo device;
     private readonly SolidColorBrush ink=new(),dim=new(),accent=new(),surface=new(),border=new(),selected=new(),background=new();
-    private readonly TextBlock subtitle,note,stageTitle;
+    private readonly TextBlock note,stageTitle;
+    internal TextBlock subtitle {get;}
     private readonly Button refresh;
     private DpiSnapshot snapshot;
     private CancellationTokenSource operation;
@@ -144,7 +145,8 @@ public sealed class DpiWindow : Window
         CurrentText.Text=state?.Current.Label??"DPI 未确认";
         bool currentOnly=state?.CurrentOnly==true;
         subtitle.Text=state==null?"":state.ScanOnly?$"扫描于 {state.CapturedAt.LocalDateTime:HH:mm:ss} · 只读":
-            currentOnly?"":state.Context.StartsWith("live:")?state.Note:$"当前第 {state.Active+1} 档 · {state.Stages.Count} 档"+(state.Writable?"":" · 只读");
+            currentOnly?"":state.Context.StartsWith("live:")?state.Note:$"当前第 {state.Active+1} 档 · {state.Stages.Count} 档"+
+                (state.Writable?"":state.Family==DpiFamily.ModernMhub?" · 实时读取，档位切换见设备卡片":" · 只读");
         stageTitle.Visibility=StageSelector.Visibility=SwitchButton.Visibility=currentOnly?Visibility.Collapsed:Visibility.Visible;
         string saveLabel = currentOnly ? "保存 DPI" :
             state?.Family == DpiFamily.ValkyrieLegacy64 ? "保存并切到此档" : "保存此档数值";
