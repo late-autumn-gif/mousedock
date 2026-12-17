@@ -37,6 +37,8 @@ public partial class DockWindow
         ThemeNameText.Foreground = FooterText.Foreground = SourceText.Foreground = secondary;
         GlyphBrush = Ink(Palette.Mix(theme.Text, theme.Accent, .35));
         TrackBrush = Solid(Palette.WithAlpha(controlOverlay, controlAlpha));
+        WellBrush = Solid(Palette.WithAlpha(controlOverlay, theme.IsLight ? (byte)0x0A : (byte)0x08));
+        WellEdgeBrush = Solid(Palette.WithAlpha(controlOverlay, theme.IsLight ? (byte)0x12 : (byte)0x0E));
 
         // 同一文字颜色覆盖滑道和滑块经过的位置，避免拖动时发生闪白或看不清。
         var audioTrack = theme.IsLight ? ThemePreset.C("#FDFDFE") : Palette.NightBackground;

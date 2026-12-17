@@ -24,6 +24,12 @@ internal static class KeyboardExpansionProfiles
         internal bool Matches(HidDiscovery.VendorCollectionInfo c)
         {
             if (c.Vid != Vid || c.Pid != Pid || Name(c.Product) != Name(Product)) return false;
+            if (Family == "AulaHub" && KeyboardExpansionAulaHub.IsWin60(Vid, Pid, Product))
+            {
+                HidInventory.ParsePath(c.Path ?? "", out var vid, out var pid, out var label);
+                return vid == Vid && pid == Pid && label == "MI_02" &&
+                    Page(0xFF80, 1) && c.Input == 33 && c.Output == 33 && c.Feature == 0;
+            }
             if (Family == RapooV700Family)
             {
                 HidInventory.ParsePath(c.Path ?? "", out _, out _, out string label);

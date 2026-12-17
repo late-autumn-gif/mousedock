@@ -18,8 +18,45 @@ public partial class DockWindow
 {
     internal Action<ProcessStartInfo> StartDriver { get; set; } = info => Process.Start(info)?.Dispose();
 
+    internal Func<Dictionary<string, string>> ReadDriverApps { get; set; } = DriverLauncher.Installed;
+    internal Dictionary<string, string> DriverApps { get; private set; }
+    private Task<Dictionary<string, string>> driverScan;
     private readonly List<(HomeTile Tile, DeviceInfo Device, HomeCard Card)> _homeCards = [];
+
+    // 打开收藏、重新检测及点击启动时共用正在执行的扫描。电量刷新仅使用上次的安装快照。
+    internal Task<Dictionary<string, string>> ScanDriverApps() => driverScan ??= ScanAndRefreshDrivers();
+
+    private async Task<Dictionary<string, string>> ScanAndRefreshDrivers()
+    {
+        // 从主面板或管理窗口调用，扫描完成后回到 WPF 线程更新当前卡片。
+        await System.Windows.Threading.Dispatcher.Yield(System.Windows.Threading.DispatcherPriority.Background);
+        try
+        {
+            var apps = await Task.Run(ReadDriverApps).ConfigureAwait(false);
+            await Dispatcher.InvokeAsync(() =>
+            {
+                if (!IsLoaded) return;
+                DriverApps = apps;
+                foreach (var item in _homeCards)
+                    if (item.Tile.Kind == HomeKind.Drivers) item.Card.Refresh();
+            });
+            return apps;
+        }
+        finally { await Dispatcher.InvokeAsync(() => { driverScan = null; }); }
+    }
+
+    private async void LoadSavedDrivers()
+    {
+        if (App.Settings.Home.Drivers.Count == 0) return;
+        try { await ScanDriverApps(); }
+        catch (Exception)
+        {
+            await Dispatcher.InvokeAsync(() => { if (IsLoaded) FooterText.Text = "检测驱动失败，请打开管理重新检测"; });
+        }
+    }
+
     private void EditHome(object sender, RoutedEventArgs e) => EditHome();
+    private void AddWidgetClick(object sender, RoutedEventArgs e) => EditHome(true);
 
     internal void EditHome(bool catalog = false)
     {
@@ -81,7 +118,7 @@ public partial class DockWindow
                 _homeCards.Add((tile, device, face));
                 if (tile.Kind == HomeKind.Drivers)
                 {
-                    face.ManageDrivers += ManageDrivers;
+                    face.ManageDrivers += _ => ManageDrivers();
                     face.OpenDriver += LaunchDriver;
                     cards.Add((new Border { Child = face, Background = face.Background, CornerRadius = new(9),
                         MinHeight = 88, Padding = new Thickness(8, 6, 8, 8) }, tile.Large));
@@ -170,26 +207,9 @@ public partial class DockWindow
             case HomeKind.Low:
                 var list = tile.Kind == HomeKind.Low ? HomeLayout.LowDevices(devices, App.Settings.LowBatteryWarn) : devices;
                 foreach (var d in list)
-                    menu.Items.Add(new MenuItem { Header = $"{d.DisplayName}   {(d.IsStale && !d.CachedCentivolts.HasValue ? "—" : d.LevelText)}   {d.StatusText}", IsEnabled = false });
+                    menu.Items.Add(new MenuItem { Header = $"{d.DisplayName}   {(!d.Connected || d.IsStale && !d.CachedCentivolts.HasValue ? "—" : d.LevelText)}   {d.StatusText}", IsEnabled = false });
                 if (menu.Items.Count > 0) menu.Items.Add(new Separator());
                 menu.Items.Add(App.MenuAction("管理设备", () => { App.ShowSettings(this); App.SettingsView.SelectSection("devices"); }));
-                break;
-            case HomeKind.Mode:
-                App.AddSurfaceChoices(menu.Items);
-                break;
-            case HomeKind.Audio:
-                foreach (var scene in home.Scenes)
-                    menu.Items.Add(App.MenuAction("切换到 " + scene.Name, () => _ = UseScene(scene)));
-                var create = App.MenuAction("将当前输入和输出存为场景", () => _ = UseScene(null));
-                create.IsEnabled = home.Scenes.Count < 12;
-                menu.Items.Add(create);
-                if (home.Scenes.Count > 0)
-                {
-                    var remove = new MenuItem { Header = "移除场景" };
-                    foreach (var scene in home.Scenes)
-                        remove.Items.Add(App.MenuAction(scene.Name, () => SaveHome(h => h.Scenes.Remove(scene))));
-                    menu.Items.Add(remove);
-                }
                 break;
         }
         anchor.ContextMenu = menu;
@@ -197,17 +217,23 @@ public partial class DockWindow
         menu.IsOpen = true;
     }
 
-    private void ManageDrivers(Button anchor)
+    internal void ManageDrivers()
     {
         if (OwnedWindows.OfType<DriverFavoritesWindow>().FirstOrDefault() is { } existing)
         {
             existing.Activate();
             return;
         }
-        var window = new DriverFavoritesWindow((id, add) => SaveHome(h =>
+        var window = new DriverFavoritesWindow(ScanDriverApps, (id, add) => SaveHome(h =>
         {
-            if (!add) h.Drivers.Remove(id);
-            else if (!h.Drivers.Contains(id)) h.Drivers.Add(id);
+            var key = DriverLauncher.Find(id).Key;
+            if (!add) h.Drivers.RemoveAll(saved => DriverLauncher.Find(saved)?.Key == key);
+            else if (!h.Drivers.Any(saved => DriverLauncher.Find(saved)?.Key == key))
+            {
+                h.Drivers.Add(id);
+                if (!h.Tiles.Any(t => t.Kind == HomeKind.Drivers))
+                    h.Tiles = [.. HomeLayout.IncludeDevices(h.Tiles, App.Battery.VisibleDevices), new(HomeKind.Drivers, Large: true)];
+            }
         })) { Owner = this };
         KeepEditorOnScreen(window);
         window.Show();
@@ -217,7 +243,13 @@ public partial class DockWindow
     {
         var entry = DriverLauncher.Find(id);
         if (entry == null) return;
-        var installed = entry.Exe == null ? null : await Task.Run(DriverLauncher.Installed).ConfigureAwait(false);
+        Dictionary<string, string> installed;
+        try { installed = await ScanDriverApps(); }
+        catch (Exception)
+        {
+            await Dispatcher.InvokeAsync(() => { if (IsLoaded) FooterText.Text = "检测驱动失败，请重新检测"; });
+            return;
+        }
         await Dispatcher.InvokeAsync(() =>
         {
             if (!IsLoaded) return;
@@ -226,56 +258,9 @@ public partial class DockWindow
             try
             {
                 StartDriver(plan);
-                if (installed != null && !installed.ContainsKey(id)) FooterText.Text = "未找到客户端，已打开网页驱动";
+                if (entry.Exe != null && !installed.ContainsKey(id)) FooterText.Text = "未找到客户端，已打开网页版";
             }
             catch (Exception) { FooterText.Text = "打开驱动失败，请检查安装或浏览器"; }
         });
-    }
-
-    private async Task UseScene(SoundScene scene)
-    {
-        if (_switchingAudio || _audioClosed) return;
-        _switchingAudio = true;
-        try
-        {
-            var inventory = await Task.Run(_readAudioInventory).ConfigureAwait(false);
-            if (scene == null)
-            {
-                await Dispatcher.InvokeAsync(() => { if (!_audioClosed) SaveScene(inventory); });
-                return;
-            }
-            if (_audioClosed) return;
-            var result = await Task.Run(() => WindowsAudioRouting.SwitchScene(scene, inventory)).ConfigureAwait(false);
-            await Dispatcher.InvokeAsync(() =>
-            {
-                if (!_audioClosed) FooterText.Text = result.Success ? "已切换声音场景" : result.Message;
-            });
-        }
-        catch (Exception)
-        {
-            await Dispatcher.InvokeAsync(() => { if (!_audioClosed) FooterText.Text = "无法读取或切换音频设备"; });
-        }
-        finally
-        {
-            await Dispatcher.InvokeAsync(() =>
-            {
-                _switchingAudio = false;
-                InvalidateAudioInventory();
-            });
-        }
-    }
-
-    private void SaveScene(WindowsAudioRouting.AudioInventory inventory)
-    {
-        var output = inventory.Output.Devices.FirstOrDefault(d => d.Id == inventory.Output.DefaultId);
-        var input = inventory.Input.Devices.FirstOrDefault(d => d.Id == inventory.Input.DefaultId);
-        if (output == null || inventory.Input.Error != null) { FooterText.Text = "无法读取音频设备"; return; }
-        string name = output.Name + (input == null ? "" : " · " + input.Name);
-        if (App.Settings.Home.Scenes.Any(s => s.Output == output.Id && s.Input == input?.Id))
-        { FooterText.Text = "该场景已保存"; return; }
-        string unique = name;
-        for (int i = 2; App.Settings.Home.Scenes.Any(s => s.Name == unique); i++)
-            unique = $"{name} ({i})";
-        SaveHome(h => h.Scenes.Add(new(unique, output.Id, input?.Id)));
     }
 }

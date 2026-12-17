@@ -38,7 +38,7 @@ public sealed class HomeBoard : Grid
     }
 }
 
-// 编辑预览与首页共用一套内容。只有目录的缩略图使用示意读数。
+// 编辑预览与首页共用一套内容，设备断开或读数失效时不补用示例值。
 internal sealed class HomeCard : StackPanel
 {
     internal static readonly string[] Styles = ["细条", "圆环", "大数字", "分段", "电池图标"];
@@ -78,7 +78,10 @@ internal sealed class HomeCard : StackPanel
         var home = App.Settings.Home;
         if (!editing && tile.Kind == HomeKind.Drivers)
         {
-            if (driverIds == null || !driverIds.SequenceEqual(home.Drivers)) BuildDrivers(home);
+            var apps = App.Dock?.DriverApps;
+            bool loading = apps == null && home.Drivers.Count > 0;
+            string[] ids = loading ? null : DriverLauncher.Favorites(home.Drivers, apps).Select(e => e.Id).ToArray();
+            if (driverIds == null || loading || !driverIds.SequenceEqual(ids)) BuildDrivers(ids);
             return;
         }
         var device = tile.DeviceId.Length == 0 ? devices.FirstOrDefault() : HomeLayout.Find(devices, tile.DeviceId);
@@ -110,13 +113,9 @@ internal sealed class HomeCard : StackPanel
                 Rows(HomeLayout.LowDevices(devices, App.Settings.LowBatteryWarn).Select(Reading), "暂无待充设备");
                 break;
             case HomeKind.Drivers:
-                Rows(home.Drivers.Select(DriverLauncher.Find).OfType<DriverLauncher.Entry>().Select(d => (d.Name, d.Source)), "管理收藏");
-                break;
-            case HomeKind.Mode:
-                Rows([("主面板", "切换")], "");
-                break;
-            case HomeKind.Audio:
-                Rows(home.Scenes.Select(s => (s.Name, "切换")), "新建场景");
+                if (App.Dock?.DriverApps is { } apps)
+                    Rows(DriverLauncher.Favorites(home.Drivers, apps).Select(d => (d.Name, "驱动" + d.Source)), "管理收藏");
+                else Rows([], home.Drivers.Count == 0 ? "管理收藏" : "正在检测驱动…");
                 break;
             case HomeKind.Timeline:
                 Rows(home.History.Where(h => (tile.DeviceId == "" || tile.DeviceId == h.DeviceId) &&
@@ -128,13 +127,12 @@ internal sealed class HomeCard : StackPanel
         ToolTip = Summary;
     }
 
-    private void BuildDrivers(HomeLayout home)
+    private void BuildDrivers(string[] ids)
     {
-        driverIds = [.. home.Drivers];
+        driverIds = ids;
         Children.Clear();
         details.Clear();
         details.Add(tile.Title);
-        var entries = driverIds.Select(DriverLauncher.Find).OfType<DriverLauncher.Entry>().ToList();
         var header = new DockPanel();
         var manage = new Button { Content = "管理", Foreground = accent, Padding = new(4, 1, 4, 1), ToolTip = "管理驱动收藏" };
         AutomationProperties.SetName(manage, "管理驱动收藏");
@@ -144,22 +142,29 @@ internal sealed class HomeCard : StackPanel
         header.Children.Add(manage);
         header.Children.Add(Label(tile.Title, 12, true));
         Children.Add(header);
-        if (entries.Count == 0)
+        if (driverIds == null)
+        {
+            Children.Add(Label("正在检测驱动…", 12, false, dim));
+            return;
+        }
+        if (driverIds.Length == 0)
         {
             var add = new Button { Content = "＋ 收藏驱动", Foreground = accent, Padding = new(2), Margin = new(0, 4, 0, 0) };
             add.SetResourceReference(StyleProperty, "DockAction");
             add.Click += (_, _) => ManageDrivers?.Invoke(add);
             Children.Add(add);
         }
-        foreach (var entry in entries)
+        foreach (var entry in driverIds.Select(DriverLauncher.Find))
         {
             var row = new DockPanel();
-            var source = Label(entry.Source, 11, false, accent);
-            source.Margin = new(5, 0, 0, 0);
-            DockPanel.SetDock(source, Dock.Right);
-            row.Children.Add(source);
-            row.Children.Add(Label(entry.Name));
-            string label = $"打开{entry.Name} · {entry.Source}";
+            var glyph = Label(entry.Web == null ? "\uE7F8" : "\uE774", 13, false, accent);
+            glyph.FontFamily = new FontFamily("Segoe MDL2 Assets");
+            glyph.Margin = new(0, 0, 7, 0);
+            row.Children.Add(glyph);
+            var title = Label(entry.Title);
+            title.TextWrapping = TextWrapping.Wrap;
+            row.Children.Add(title);
+            string label = "打开" + entry.Title;
             var button = new Button
             {
                 Content = row, Tag = entry.Id, ToolTip = label, HorizontalContentAlignment = HorizontalAlignment.Stretch,
@@ -174,8 +179,8 @@ internal sealed class HomeCard : StackPanel
     }
 
     private static (string, string) Reading(DeviceInfo d) =>
-        (d.DisplayName, d.CachedCentivolts.HasValue ? "缓存 " + d.LevelText :
-            d.IsStale ? "已过期" : d.LevelText + (d.IsChargingActive ? " ↑" : ""));
+        (d.DisplayName, !d.Connected ? "—" : d.CachedCentivolts.HasValue ? "缓存 " + d.LevelText :
+            d.IsStale ? "已过期" : d.LevelText + (d.IsChargingActive ? " ↑" : d.IsFullActive ? " ✓" : ""));
 
     private void Rows(IEnumerable<(string Name, string Value)> rows, string empty)
     {

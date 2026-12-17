@@ -14,16 +14,17 @@ namespace MouseDock.Views;
 public partial class DriverFavoritesWindow : Window
 {
     private readonly Func<string, bool, bool> save;
+    private readonly Func<Task<Dictionary<string, string>>> scanApps;
     private Dictionary<string, string> installed;
     private DriverLauncher.Candidate pending;
-    private Button previous;
     private bool expanded;
 
-    internal DriverFavoritesWindow(Func<string, bool, bool> change)
+    internal DriverFavoritesWindow(Func<Task<Dictionary<string, string>>> scanApps, Func<string, bool, bool> change)
     {
         InitializeComponent();
         HomePalette.Apply(this);
         save = change;
+        this.scanApps = scanApps;
         Loaded += Rescan;
         App.Battery.Refreshed += OnDevices;
         Closed += (_, _) => App.Battery.Refreshed -= OnDevices;
@@ -31,18 +32,31 @@ public partial class DriverFavoritesWindow : Window
 
     private void OnDevices(object sender, EventArgs e)
     {
-        if (installed != null && pending == null) Render();
+        if (installed != null && pending == null && Scan.IsEnabled) Render();
     }
 
     private async void Rescan(object sender, RoutedEventArgs e)
     {
         Scan.IsEnabled = false;
         Summary.Text = "正在检测已安装的驱动…";
-        var apps = await Task.Run(DriverLauncher.Installed).ConfigureAwait(false);
+        BrowserList.IsEnabled = false;
+        Dictionary<string, string> apps;
+        try { apps = await scanApps().ConfigureAwait(false); }
+        catch (Exception)
+        {
+            await Dispatcher.InvokeAsync(() =>
+            {
+                if (!IsLoaded) return;
+                Summary.Text = "检测驱动失败，请重新检测";
+                Scan.IsEnabled = true;
+            });
+            return;
+        }
         await Dispatcher.InvokeAsync(() =>
         {
             if (!IsLoaded) return;
             installed = apps;
+            BrowserList.IsEnabled = true;
             Scan.IsEnabled = true;
             Render(true);
         });
@@ -55,7 +69,7 @@ public partial class DriverFavoritesWindow : Window
         if (!force && current != null && current.SequenceEqual(candidates)) return;
         current = candidates;
         Rows.Children.Clear();
-        Summary.Text = $"已检测到 {installed.Count} 个客户端 · {candidates.Count(c => c.Driver.Web != null && c.Models != "")} 个相关网页驱动";
+        Summary.Text = $"已安装 {installed.Count} 个桌面驱动 · 当前设备匹配 {candidates.Count(c => c.Models != "")} 个驱动";
         void Section(string text, IEnumerable<DriverLauncher.Candidate> group)
         {
             if (!group.Any()) return;
@@ -63,10 +77,10 @@ public partial class DriverFavoritesWindow : Window
                 FontWeight = FontWeights.SemiBold, Margin = new(0, 11, 0, 7) });
             foreach (var candidate in group) Rows.Children.Add(Row(candidate));
         }
-        Section("根据设备型号推荐", candidates.Where(c => c.Models.Length > 0));
+        Section("与当前设备匹配", candidates.Where(c => c.Models.Length > 0));
         Section("其他收藏", candidates.Where(c => c.Models.Length == 0 && c.Favorite));
-        Section("已安装的驱动", candidates.Where(c => c.Models.Length == 0 && !c.Favorite));
-        var other = DriverLauncher.Catalog.Where(d => d.Web != null && !candidates.Any(c => c.Driver == d)).ToArray();
+        Section("其他已安装的驱动", candidates.Where(c => c.Models.Length == 0 && !c.Favorite));
+        var other = DriverLauncher.OtherWeb(candidates, installed).ToArray();
         if (other.Length == 0) return;
         var more = new Button { Content = expanded ? "收起其他网页驱动  ∧" : "浏览其他网页驱动  ∨",
             Foreground = (Brush)Resources["Accent"], Margin = new(0, 8, 0, 8) };
@@ -93,21 +107,20 @@ public partial class DriverFavoritesWindow : Window
                 VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center } };
         panel.Children.Add(glyph);
         var labels = new StackPanel();
-        labels.Children.Add(new TextBlock { Text = entry.Name + " · " + entry.Source, FontSize = 13,
+        labels.Children.Add(new TextBlock { Text = entry.Title, FontSize = 13,
             TextTrimming = TextTrimming.CharacterEllipsis, FontWeight = FontWeights.SemiBold });
         labels.Children.Add(new TextBlock { Text = detail, Margin = new(0, 3, 0, 0), FontSize = 11.5,
             Foreground = (Brush)Resources["Dim"], TextTrimming = TextTrimming.CharacterEllipsis });
         panel.Children.Add(labels);
         var row = new Button { Content = panel, Tag = entry.Id, HorizontalContentAlignment = HorizontalAlignment.Stretch,
             Background = (Brush)Resources["Card"], Margin = new(0, 0, 0, 5), Padding = new(11, 9, 12, 9),
-            ToolTip = entry.Name + " · " + detail + (candidate.Favorite ? "\n点击移除收藏" : "") };
-        AutomationProperties.SetName(row, (candidate.Favorite ? "移除" : "收藏") + entry.Name + entry.Source);
+            ToolTip = entry.Title + " · " + detail + (candidate.Favorite ? "\n点击移除收藏" : "") };
+        AutomationProperties.SetName(row, (candidate.Favorite ? "移除" : "收藏") + entry.Title);
         row.Click += (_, _) =>
         {
-            previous = row;
             pending = candidate;
             Question.Text = candidate.Favorite ? "从驱动收藏中移除？" : "添加到驱动收藏？";
-            SelectedName.Text = entry.Name + " · " + entry.Source;
+            SelectedName.Text = entry.Title;
             Location.Text = entry.Web ?? installed.GetValueOrDefault(entry.Id) ?? "未找到客户端";
             Confirm.Content = candidate.Favorite ? "移除" : "添加";
             Confirmation.Visibility = Visibility.Visible;
@@ -122,7 +135,6 @@ public partial class DriverFavoritesWindow : Window
         if (pending == null) return;
         if (!save(pending.Driver.Id, !pending.Favorite)) { Error.Visibility = Visibility.Visible; return; }
         Dismiss(sender, e);
-        Render(true);
     }
 
     private void Dismiss(object sender, RoutedEventArgs e)
@@ -130,7 +142,8 @@ public partial class DriverFavoritesWindow : Window
         pending = null;
         Error.Visibility = Confirmation.Visibility = Visibility.Collapsed;
         Browser.IsEnabled = true;
-        previous?.Focus();
+        Render(true);
+        Scan.Focus();
     }
 
     private void MoveWindow(object sender, MouseButtonEventArgs e)

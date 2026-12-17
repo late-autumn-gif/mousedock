@@ -3,6 +3,8 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text;
+using MouseDock.Models;
+using MouseDock.Services;
 using MouseDock.Services.Detection;
 
 internal static class KeyboardExpansionTransactions
@@ -187,7 +189,8 @@ internal static class KeyboardExpansionTransactions
 
         byte[] HubInfo(ushort pid,byte level) => Frame(56,(4,0xA6),(5,0x38),
             (6,(byte)pid),(7,(byte)(pid >> 8)),(12,1),(17,level),(18,1));
-        Input Hub(ushort board,bool change = false,bool disconnect = false, byte charge = 1)
+        Input Hub(ushort board,bool change = false,bool disconnect = false, byte charge = 1,
+            ushort vendor = 0x38A6, byte? percent = null, bool shortReply = false)
         {
             int reads = 0;
             return new Input(packet =>
@@ -198,9 +201,13 @@ internal static class KeyboardExpansionTransactions
                 if (count != Math.Min(24,56 - at)) throw new InvalidDataException("Wrong HUB block range");
                 int round = reads++ / 3;
                 byte[] data = HubInfo((ushort)(change && round == 1 ? 0x2738 : board),(byte)(77 + round));
+                data[4] = (byte)vendor;
+                data[5] = (byte)(vendor >> 8);
+                if (percent.HasValue && round == 1) data[17] = percent.Value;
                 data[18] = charge;
                 var reply = Frame(32,(0,0x55),(1,0x10),(2,(byte)count),(3,(byte)at));
                 Array.Copy(data,at,reply,8,count);
+                if (shortReply && reads == 6) return [reply[..^1]];
                 return disconnect && reads == 6 ? [reply,new byte[] {0x55,0xFC,6}] : [reply];
             });
         }
@@ -220,6 +227,89 @@ internal static class KeyboardExpansionTransactions
             "AULA F87ProV2C Dongle",false)),"AULA rejects board replacement");
         Check(Reject(() => KeyboardExpansionAulaHub.Read(Wire(Hub(0x2712,disconnect:true),32,33),0xFEFC,
             "AULA F87ProV2C Dongle",false)),"AULA invalidating event in final queue rejects battery");
+
+        void CheckWin60()
+        {
+            // 诊断中的两个厂商集合。设备信息响应为合成帧，原始报告处于安全模式。
+            const string win = "MINI60HE MAX Dongle";
+            const ushort vid = 0x0C45, pid = 0xFEFC;
+            var winProfile = KeyboardExpansionProfiles.Find(vid, pid, win)!;
+            Check(DeviceRoutes.IsKnown(vid, pid, win) && DeviceRoutes.Find(vid, pid, win) is
+                { Kind: DeviceKind.Keyboard, Transport: "2.4G", Reader: "ExtraKeyboard:AulaHub" }, "WIN60 routed as keyboard");
+            Check(!DeviceRoutes.IsKnown(vid, pid, "WIN60") && !DeviceRoutes.IsKnown(vid, pid, "MINI60HE MAX Dongle 2") &&
+                !DeviceRoutes.IsKnown(vid, pid, "AK820MAX"), "shared FEFC needs exact product");
+            var port = new HidDiscovery.VendorCollectionInfo
+            {
+                Path = @"\\?\hid#vid_0c45&pid_fefc&mi_02#demo", Vid = vid, Pid = pid, Product = win,
+                UsagePage = 0xFF80, Usage = 1, Input = 33, Output = 33
+            };
+            Check(winProfile.Matches(port), "WIN60 MI_02");
+            port.Usage = 0x71;
+            Check(!winProfile.Matches(port), "WIN60 rejects adjacent usage");
+            port.Usage = 1;
+            port.Input = port.Output = 65;
+            Check(!winProfile.Matches(port), "WIN60 rejects 65-byte channel");
+            port.Input = port.Output = 33;
+            port.Path = port.Path.Replace("mi_02", "mi_03");
+            Check(!winProfile.Matches(port), "WIN60 wrong interface despite matching shape");
+            port.Path = port.Path.Replace("mi_03", "mi_02");
+            Check(Reject(() => winProfile.ValidateIds(port, [1], [0], [], out _, out _, out _)), "wrong report ID");
+            ReferenceBatteryProtocol.Reading Win(Input io, BatteryReplay.Trace? trace = null) =>
+                KeyboardExpansionProfiles.Read(winProfile, new(io, 32, 33, 0, 0, 0, 0, trace: trace));
+            foreach (var (level, status) in new (byte, byte)[] { (0,0), (61,0), (63,1), (74,2), (100,0), (100,1) })
+            {
+                var io = Hub(0x80A1, vendor:vid, charge:status, percent:level);
+                var result = Win(io);
+                Check(result.Level == level && result.ChargingKnown && result.Charging == (status != 0) &&
+                    !result.IsBatteryEstimated && result.Identity == "0C45:80A1", "WIN60 exact second reading");
+                Check(io.Outputs.Count == 6 && io.Outputs.Select(p => p[4]).SequenceEqual(new byte[] {0,24,48,0,24,48}) &&
+                    io.Outputs.All(p => p[0] == 0 && p[7] == (p[4] == 48 ? 1 : 0)), "WIN60 read-only block sequence");
+            }
+            foreach (var bad in new[] { Hub(0x80A1), Hub(0x80A2, vendor:vid), Hub(0x80A1, vendor:vid, charge:3),
+                Hub(0x80A1, vendor:vid, percent:101), Hub(0x80A1, vendor:vid, disconnect:true),
+                Hub(0x80A1, vendor:vid, change:true), Hub(0x80A1, vendor:vid, shortReply:true), new Input(_ => []) })
+                Check(Reject(() => Win(bad)), "WIN60 invalid, absent or interrupted response");
+            InstanceScope.BeginScan();
+            var id = InstanceScope.Register(port.Path, [(@"USB\VID_0C45&PID_FEFC\DEMO","")]);
+            var bucket = new HidDiscovery.Bucket { InstanceId = id, Vid = vid, Pid = pid, Product = win, Kind = DeviceKind.Mouse };
+            var buckets = new Dictionary<string,HidDiscovery.Bucket> { [id] = bucket };
+            HidDiscovery.QueryExtraDevices(buckets, [port], true, null, (_,_,_,_,_,_) =>
+                throw new Exception("safe mode"));
+            Check(bucket.ToDevice() is { Level: -1, Kind: DeviceKind.Keyboard, PeripheralConfirmed:false,
+                ReceiverDiscovered:true } && bucket.BatteryFailures.Any(x => x.Contains("安全模式")), "WIN60 safe mode");
+            var savedScan = BatteryReplay.Current;
+            try
+            {
+                foreach (byte status in new byte[] { 1, 0 })
+                {
+                    var scan = BatteryReplay.Current = new BatteryReplay.Scan();
+                    scan.AddCollection(id,port.Path,vid,pid,win,0xFF80,1,33,33,0,false);
+                    HidDiscovery.QueryExtraDevices(buckets, [port], false, null,
+                        (_,_,_,_,_,trace) => Win(Hub(0x80A1,vendor:vid,charge:status,percent:63),trace));
+                    var detected = bucket.ToDevice();
+                    Check(detected is { Kind:DeviceKind.Keyboard, Transport:"2.4G", Level:63, PeripheralConfirmed:true,
+                        IsBatteryEstimated:false } && detected.Charging == (status == 1), "WIN60 device snapshot");
+                    scan.Detected.Add(detected);
+                    var capture = scan.Finish(null);
+                    var winQuery = capture.Queries.Single();
+                    Check(capture.Observations.Single().Charging == (status == 1) &&
+                        winQuery.Samples.All(s => s.Hex == null || s.Stage == "win60-power" && s.Hex.Length == 4),
+                        "WIN60 report contains no raw identity blocks");
+                    var replay = BatteryReplay.Replay(winQuery, capture.Collections);
+                    Check(replay.Percent == 63 && replay.Charging == (status == 1) && replay.ValueKind == "validated-summary",
+                        "WIN60 sanitized summary");
+                    Check(BatteryReplay.Replay(winQuery with { ObservedPercent = 0 }, capture.Collections).Percent == null &&
+                        BatteryReplay.Replay(winQuery, [capture.Collections[0], capture.Collections[0]]).Percent == null,
+                        "WIN60 reject inconsistent summary or ambiguous collections");
+                }
+            }
+            finally { BatteryReplay.Current = savedScan; }
+            HidDiscovery.QueryExtraDevices(buckets, [port], false, null, (_,_,_,_,_,_) =>
+                ReferenceBatteryProtocol.Reading.Failed("offline"));
+            Check(bucket.ToDevice() is { Level:-1, Charging:false, PeripheralConfirmed:false }, "WIN60 drops old data");
+
+        }
+        CheckWin60();
 
         Input Rf32(bool corrupt) => new Input(_ =>
             [Frame(32,(0,0x20),(1,1),(3,91),(31,(byte)(corrupt ? 0 : 124)))]);

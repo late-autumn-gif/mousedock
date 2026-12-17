@@ -39,11 +39,13 @@ namespace MouseDock.Services
                 if (File.Exists(FilePath))
                 {
                     var json = File.ReadAllText(FilePath);
-                    var s = JsonSerializer.Deserialize<AppSettings>(json, Options);
+                    using var document = JsonDocument.Parse(json);
+                    var s = document.RootElement.Deserialize<AppSettings>(Options);
                     if (s != null)
                     {
                         existingProfile = true;
                         s.Home ??= new();
+                        ImportTestLayout(document.RootElement, s.Home);
                         s.Home.Normalize();
                         s.SelectedDeviceIds ??= new System.Collections.Generic.List<string>();
                         s.HiddenDeviceIds ??= new System.Collections.Generic.List<string>();
@@ -58,6 +60,61 @@ namespace MouseDock.Services
             }
             catch { /* 配置损坏时回落到默认值 */ }
             return new AppSettings();
+        }
+
+        // 1.3.4 早期测试配置只有扁平条目。已有 Home 时始终优先，防止撤销或重置后旧条目复活。
+        internal static void ImportTestLayout(JsonElement root, HomeLayout home)
+        {
+            if (root.ValueKind != JsonValueKind.Object || root.TryGetProperty("Home", out _)) return;
+            static string Text(JsonElement obj, string key) =>
+                obj.TryGetProperty(key, out var value) && value.ValueKind == JsonValueKind.String ? value.GetString()?.Trim() ?? "" : "";
+            var face = Text(root, "WidgetBatteryStyle") switch
+            {
+                "ring" => BatteryFace.Ring, "number" => BatteryFace.Number,
+                "segment" or "segments" => BatteryFace.Segments, "cell" => BatteryFace.Battery,
+                _ => BatteryFace.Line
+            };
+            if (root.TryGetProperty("WidgetEntries", out var entries) && entries.ValueKind == JsonValueKind.Array)
+            {
+                foreach (var entry in entries.EnumerateArray())
+                {
+                    if (entry.ValueKind != JsonValueKind.Object) continue;
+                    string key = Text(entry, "Key");
+                    var kind = key.ToLowerInvariant() switch
+                    {
+                        "widget:battery" => HomeKind.Battery, "widget:overview" => HomeKind.Overview,
+                        "widget:low" => HomeKind.Low, "widget:drivers" => HomeKind.Drivers,
+                        "widget:timeline" => HomeKind.Timeline, _ => HomeKind.Device
+                    };
+                    bool hidden = entry.TryGetProperty("Visible", out var visible) && visible.ValueKind == JsonValueKind.False;
+                    if (key.Length == 0 || (kind == HomeKind.Device && key.StartsWith("widget:", StringComparison.OrdinalIgnoreCase)) ||
+                        (hidden && kind != HomeKind.Device)) continue;
+                    string id = kind == HomeKind.Device ? key :
+                        kind is HomeKind.Battery or HomeKind.Timeline ? Text(entry, "Device") : "";
+                    home.Tiles.Add(new(kind, id, Text(entry, "Size") == "large", hidden, face));
+                }
+            }
+            // 只迁移内置目录中能核对的收藏，配置中的 URL 和路径不得成为启动目标。
+            if (root.TryGetProperty("DriverFavorites", out var favorites) && favorites.ValueKind == JsonValueKind.Array)
+                foreach (var item in favorites.EnumerateArray())
+                {
+                    if (item.ValueKind != JsonValueKind.Object) continue;
+                    var id = Text(item, "ClientId") switch
+                    {
+                        "atk_hub" => "atk", "mchose_hub" => "mhub",
+                        _ => Text(item, "Url") switch
+                        {
+                            "https://www.mchose.com.cn/" or "https://cdn.mchose.com.cn/customPage/prod/index.html" => "mhub-web",
+                            "https://hub.atk.pro/" => "atk-web",
+                            "https://drive.vgnlab.com.cn/" => "vgn-web",
+                            "https://hub.rapoo.com/" => "rapoo-web",
+                            "https://launcher.keychron.cn/" => "keychron-web",
+                            "https://synapse.razer.com/" => "razer-web",
+                            var url => Array.Find(DriverLauncher.Catalog, d => d.Web != null && d.Web == url)?.Id
+                        }
+                    };
+                    if (id != null) home.Drivers.Add(id);
+                }
         }
 
         internal static bool RestoreStartupUpdates(AppSettings settings)

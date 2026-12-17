@@ -1,5 +1,12 @@
 # 测试
 
+## WIN60 与主面板（2026-12-17，1.3.4 本地测试版）
+
+- 协议测试使用合成帧检查同编号接收器隔离、集合选择、两轮身份、分块异常、超时、0% 与 100%、充电中非满电以及脱敏回放。原始反馈包的三轮安全模式记录仅用于识别和无读数回归。
+- 运行 MouseDock.Checks 的 Home layout、Dock audio、Card rows 等测试，检查五项目录、旧设置迁移、保存与重载、撤销、取消、恢复默认、耳机操作和驱动确认。总览模拟两台设备，验证 0%、充电中 63%、断充后 64%、过期和移除。WPF 模拟设备和截获的启动请求不能验证硬件或第三方驱动。
+- 驱动测试覆盖六组桌面和网页配对、有无客户端、同品牌专用驱动、展开其他网页、旧版双收藏合并、安装与卸载后的目标变化、取消、删除与重载。使用本机真实安装记录验证迈从 M HUB、VGN VHUB 的主程序路径，模拟连接型号和安装变化，拦截启动请求。
+- 用户在 1.3.3 WIN60 专项包上实测通过正常与充电两种 2.4G 场景。新包复测需分别比对非满电时的百分比和充电标志，拔掉充电线后确认标志恢复。未取得的新包实测数值不得沿用旧包。
+
 ## 迈从 MHUB 4D DPI 与诊断电压（2026-12-15，未发布）
 
 - 基线为 `a709feb` 的 49,741 项离线断言。Release 解决方案 0 警告、0 错误；`dotnet build tests/MouseDock.ProtocolTests/MouseDock.ProtocolTests.csproj -c Release --no-restore` 单独运行可保留既有 12–13 条测试项目警告。鼠标项目本次新增 `DpiFamily.ModernMhub`、`WindowsDpiBackend.ReadModern`、`DpiService.ModernMhub` 与 `ModernMouseDpi.ReadCurrent`，使 DPI 窗口对已确认身份的 MHUB 4D 型号（迈从 V7 Pro/V7/G3 V3/G3 S 及 A5/K7/A7 V3/K5/R7 系列）可实时读取档位表。

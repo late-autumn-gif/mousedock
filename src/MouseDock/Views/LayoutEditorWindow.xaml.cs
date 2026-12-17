@@ -64,7 +64,7 @@ public partial class LayoutEditorWindow : Window
 
     private void FitHeight()
     {
-        Height = Catalog.Visibility == Visibility.Visible ? 482 : 194 + 96 * Math.Clamp(Board.RowDefinitions.Count, 1, 3);
+        Height = Catalog.Visibility == Visibility.Visible ? 139 + Choices.Children.Count * 49 : 194 + 96 * Math.Clamp(Board.RowDefinitions.Count, 1, 3);
         if (Error.Visibility == Visibility.Visible) Height += 30;
     }
 
@@ -249,6 +249,8 @@ public partial class LayoutEditorWindow : Window
     private FrameworkElement Miniature(HomeKind kind, bool wide)
     {
         var panel = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+        var device = kind == HomeKind.Battery ? App.Battery.VisibleDevices.FirstOrDefault() : null;
+        bool fresh = device is { Connected: true, IsStale: false, HasLevel: true, CachedCentivolts: null };
         if (kind == HomeKind.Overview)
         {
             for (int i = 0; i < 3; i++) panel.Children.Add(new Border
@@ -258,16 +260,25 @@ public partial class LayoutEditorWindow : Window
         }
         else
         {
-            panel.Children.Add(new TextBlock
+            var icon = new TextBlock
             {
-                Text = kind switch { HomeKind.Battery => "67%", HomeKind.Low => "\uE945", HomeKind.Drivers => "\uE734",
-                    HomeKind.Mode => "\uE8A7", HomeKind.Timeline => "\uE81C", _ => "\uE767" },
+                Text = kind switch { HomeKind.Battery => fresh ? device.LevelText : "—", HomeKind.Low => "\uE945", HomeKind.Drivers => "\uE734",
+                    HomeKind.Timeline => "\uE81C", _ => "" },
                 FontFamily = new FontFamily(kind == HomeKind.Battery ? "Segoe UI" : "Segoe MDL2 Assets"),
                 FontWeight = FontWeights.SemiBold, FontSize = kind == HomeKind.Battery ? 11 : 14,
                 Foreground = BrushFor("Accent"), HorizontalAlignment = HorizontalAlignment.Center
-            });
-            if (kind == HomeKind.Battery)
-                panel.Children.Add(new Border { Background = BrushFor("Accent"), Height = 2, CornerRadius = new(1), Margin = new(0, 2, 0, 0) });
+            };
+            panel.Children.Add(new Viewbox { Child = icon, StretchDirection = StretchDirection.DownOnly });
+            if (fresh)
+            {
+                double width = wide ? 37 : 24;
+                panel.Children.Add(new Border
+                {
+                    Background = BrushFor("Outline"), Height = 2, Margin = new(0, 2, 0, 0),
+                    Child = new Border { Width = width * device.LevelFraction, HorizontalAlignment = HorizontalAlignment.Left,
+                        Background = BrushFor("Accent"), CornerRadius = new(1) }
+                });
+            }
         }
         return new Border { Width = wide ? 47 : 34, Height = 31, CornerRadius = new(5), Margin = new(0, 0, 5, 0),
             Padding = new(5, 0, 5, 0), Background = BrushFor("Wash"), Child = panel };

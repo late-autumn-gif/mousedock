@@ -178,7 +178,7 @@
             <TranslateTransform x:Name="RootTranslate" />
         </Border.RenderTransform>
         <Border.Effect>
-            <DropShadowEffect x:Name="RootShadow" BlurRadius="26" ShadowDepth="9" Opacity="0.45" Color="#000000" />
+            <DropShadowEffect x:Name="RootShadow" BlurRadius="20" ShadowDepth="6" Opacity="0.26" Color="#000000" />
         </Border.Effect>
 
         <Grid>
@@ -248,8 +248,8 @@
                 </ItemsControl.ItemsPanel>
                 <ItemsControl.ItemTemplate>
                     <DataTemplate>
-                        <StackPanel x:Name="DeviceStack" Margin="0,0,0,6">
-                            <Border x:Name="Row" CornerRadius="10" Padding="8,10,8,10" BorderThickness="1" BorderBrush="{Binding TrackBrush, RelativeSource={RelativeSource AncestorType=Window}}"
+                        <StackPanel x:Name="DeviceStack" Margin="0,0,0,2">
+                            <Border x:Name="Row" CornerRadius="10" Padding="7,10,8,10" BorderThickness="0"
                                     c:DeviceActions.Enabled="True"
                                     Background="Transparent" SnapsToDevicePixels="True"
                                     ToolTip="{Binding DisplayName}"
@@ -261,23 +261,36 @@
                                     </Grid.ColumnDefinitions>
 
                                     <ContentControl x:Name="HomeReading" Grid.ColumnSpan="2" Focusable="False" HorizontalContentAlignment="Stretch" Content="{Binding Tag, RelativeSource={RelativeSource TemplatedParent}}"/>
-                                    <StackPanel x:Name="StandardName" Orientation="Horizontal" VerticalAlignment="Center">
-                                        <c:DeviceGlyph x:Name="Glyph" Kind="{Binding Kind}" Width="20" Height="20"
-                                                       Margin="0,0,10,0" VerticalAlignment="Center"
-                                                       Effect="{Binding Readability.GlyphEdge, RelativeSource={RelativeSource AncestorType=Window}}"
-                                                       GlyphBrush="{Binding GlyphBrush, RelativeSource={RelativeSource AncestorType=Window}}" />
-                                        <StackPanel VerticalAlignment="Center">
-                                            <TextBlock Style="{StaticResource DockReadableText}" Text="{Binding MetaLabel}" FontSize="12" Margin="0,0,0,2" />
-                                            <TextBlock Style="{StaticResource DockReadableText}" Text="{Binding DisplayName}" FontSize="14" FontWeight="Medium"
-                                                       TextTrimming="CharacterEllipsis" MaxWidth="150" />
-                                            <TextBlock Style="{StaticResource DockReadableText}" Text="{Binding StatusText}" FontSize="12" Margin="0,3,0,0"/>
-
+                                    <Grid x:Name="StandardName" VerticalAlignment="Center" Margin="0,0,8,0">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="Auto"/>
+                                            <ColumnDefinition Width="*"/>
+                                        </Grid.ColumnDefinitions>
+                                        <Border Width="38" Height="38" CornerRadius="12" Margin="0,0,10,0"
+                                                Background="{Binding WellBrush, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                BorderBrush="{Binding WellEdgeBrush, RelativeSource={RelativeSource AncestorType=Window}}" BorderThickness="1">
+                                            <c:DeviceGlyph x:Name="Glyph" Kind="{Binding Kind}" Width="20" Height="20"
+                                                Effect="{Binding Readability.GlyphEdge, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                GlyphBrush="{Binding GlyphBrush, RelativeSource={RelativeSource AncestorType=Window}}"/>
+                                        </Border>
+                                        <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                            <TextBlock Style="{StaticResource DockReadableText}" Text="{Binding DisplayName}"
+                                                       FontSize="14" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                                            <TextBlock Style="{StaticResource DockReadableText}" Margin="0,3,0,0" FontSize="11.5"
+                                                       TextWrapping="Wrap">
+                                                <TextBlock.Text>
+                                                    <MultiBinding StringFormat="{}{0} · {1}">
+                                                        <Binding Path="MetaLabel"/>
+                                                        <Binding Path="StatusText"/>
+                                                    </MultiBinding>
+                                                </TextBlock.Text>
+                                            </TextBlock>
                                         </StackPanel>
-                                    </StackPanel>
+                                    </Grid>
 
                                     <StackPanel x:Name="StandardLevel" Grid.Column="1" VerticalAlignment="Center" HorizontalAlignment="Right">
-                                        <TextBlock Style="{StaticResource DockReadableText}" x:Name="Pct" Text="{Binding LevelText}" FontSize="24" FontWeight="SemiBold"
-                                                   Margin="0,0,7,0" VerticalAlignment="Center">
+                                        <TextBlock Style="{StaticResource DockReadableText}" x:Name="Pct" Text="{Binding LevelText}" FontSize="21" FontWeight="Light"
+                                                   HorizontalAlignment="Right" Margin="0,0,0,1">
                                             <TextBlock.Foreground>
                                                 <MultiBinding Converter="{StaticResource PercentageWarning}">
                                                     <Binding Path="Level" />
@@ -289,7 +302,7 @@
                                                 </MultiBinding>
                                             </TextBlock.Foreground>
                                         </TextBlock>
-                                        <c:MeterBar Width="56" Height="4" Value="{Binding LevelFraction}" Charging="{Binding IsChargingActive}" Opacity="{Binding ValueOpacity}"
+                                        <c:MeterBar Width="62" Height="3" HorizontalAlignment="Right" Value="{Binding LevelFraction}" Charging="{Binding IsChargingActive}" Opacity="{Binding ValueOpacity}"
                                                     Accent="{Binding AccentColor, RelativeSource={RelativeSource AncestorType=Window}}"
                                                     Accent2="{Binding Accent2Color, RelativeSource={RelativeSource AncestorType=Window}}"
                                                     TrackBrush="{Binding TrackBrush, RelativeSource={RelativeSource AncestorType=Window}}"
@@ -328,9 +341,12 @@
                                                Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Window}}"/>
                                 </Border>
                             </StackPanel>
+                            <Border x:Name="SeparatorLine" Margin="8,1" Height="1"
+                                    Background="{Binding WellEdgeBrush, RelativeSource={RelativeSource AncestorType=Window}}"/>
                         </StackPanel>
                         <DataTemplate.Triggers>
                             <DataTrigger Binding="{Binding HasContent, ElementName=HomeReading}" Value="True">
+                                <Setter TargetName="SeparatorLine" Property="Visibility" Value="Collapsed"/>
                                 <Setter TargetName="DeviceStack" Property="Margin" Value="0"/>
                                 <Setter TargetName="DpiSettingTitle" Property="Visibility" Value="Collapsed"/>
                                 <Setter TargetName="DpiSettingValue" Property="MaxWidth" Value="76"/>
@@ -381,10 +397,12 @@
             <!-- 底栏 -->
             <Border Grid.Row="2" Margin="0,5,0,0" Padding="6,3">
                 <Grid>
-                    <TextBlock Style="{StaticResource DockReadableText}" x:Name="FooterText" Text="安静常驻，抬眼即见。" FontSize="12"
-                               VerticalAlignment="Center" Margin="0,0,73,0" TextTrimming="CharacterEllipsis"/>
+                    <TextBlock Style="{StaticResource DockReadableText}" x:Name="FooterText" Text="安静常驻，抬眼即见。" FontSize="11.5"
+                               VerticalAlignment="Center" Margin="0,0,105,0" TextTrimming="CharacterEllipsis"/>
 
                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                        <Button x:Name="AddWidget" Style="{StaticResource DockAction}" Content="＋" Click="AddWidgetClick"
+                                AutomationProperties.Name="添加小组件" ToolTip="添加小组件"/>
                         <Button x:Name="EditLayout" Style="{StaticResource DockAction}" Content="编辑布局" Click="EditHome" ToolTip="编辑布局和添加小组件"/>
                         <Border x:Name="SourceChip" Visibility="Collapsed" CornerRadius="8" Padding="7,3" Background="#10FFFFFF" Margin="0,0,6,0">
                             <TextBlock Style="{StaticResource DockReadableText}" x:Name="SourceText" Text="演示数据" FontSize="9.5" />

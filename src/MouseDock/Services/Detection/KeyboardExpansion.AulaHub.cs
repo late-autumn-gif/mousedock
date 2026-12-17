@@ -7,12 +7,20 @@ namespace MouseDock.Services.Detection;
 
 internal static class KeyboardExpansionAulaHub
 {
+    internal const string Win60Model = "狼蛛 WIN60（MINI60HE MAX）";
+    private const string Win60Product = "MINI60HE MAX Dongle";
+    internal static bool IsWin60(ushort vid, ushort pid, string product) =>
+        vid == 0x0C45 && pid == 0xFEFC &&
+        KeyboardExpansionProfiles.Name(product) == KeyboardExpansionProfiles.Name(Win60Product);
+
     private sealed record Board(ushort Receiver, string Product, string Model, ushort[] Ids, ushort BoardVendor = 0x38A6, bool HallEffect = false);
     private static readonly Board[] boards =
     [
         new(0xFEFE,"AULA F75 HE Dongle","狼蛛 F75 HE",[0x2729,0x2742],0x38A6, true),
         new(0xFEFE,"MINI 60 HE PRO Dongle","狼蛛 MINI 60 HE PRO",[0x80A2,0x80B2],0x0C45, true),
         new(0xFEFE,"MINI 68 HE PRO Dongle","狼蛛 MINI 68 HE PRO",[0x2723],0x38A6, true),
+        // WIN60 与 F87 等共用 FEFC。产品串、集合和两轮本体身份都要匹配。
+        new(0xFEFC,Win60Product,Win60Model,[0x80A1],0x0C45,true),
         new(0xFEFE,"MINI60HE MAX Dongle","狼蛛 MINI60HE MAX",[0x80A1],0x0C45, true),
         new(0xFEFE,"MINI68HE MAX Dongle","狼蛛 MINI68 HE MAX",[0x2724],0x38A6, true),
         new(0xFEFC,"AULA F87ProV2C Dongle","AULA F87 Pro V2 C",[0x2712,0x2738,0x2747]),
@@ -61,6 +69,8 @@ internal static class KeyboardExpansionAulaHub
         bool? charging = null;
         ushort boardPid = 0;
         int total = weikav ? 48 : 56;
+        // 设备信息块包含身份字节。WIN60 诊断只保留校验后的电量和状态，不导出整块。
+        bool win60 = !weikav && board.Model == Win60Model;
         for (int round = 0; round < 2; round++)
         {
             var data = new List<byte>(total);
@@ -68,7 +78,7 @@ internal static class KeyboardExpansionAulaHub
             {
                 int at = address, count = Math.Min(wire.Input - 8,total - address);
                 var b = wire.Exchange(Request(wire.Input,address,total),
-                    b => b.Length >= 5 && b[0] == 0x55 && b[1] == 0x10 && U16(b,3) == at,500);
+                    b => b.Length >= 5 && b[0] == 0x55 && b[1] == 0x10 && U16(b,3) == at,500, recordTrace: !win60);
                 data.AddRange(Block(b,wire.Input,address,count));
             }
             var info = data.ToArray();
@@ -85,6 +95,7 @@ internal static class KeyboardExpansionAulaHub
             if (board.HallEffect) charging = info[18] is 1 or 2;
         }
         if (!weikav) wire.Drain();
+        if (win60) wire.Trace?.Add("win60-power", true, raw: [(byte)level, (byte)(charging == true ? 1 : 0)], keep: true);
         // Only the DB219 HE profiles define the charging field.
         return Value(level, charging, model: weikav ? null : board.Model,
             identity: weikav ? null : $"{board.BoardVendor:X4}:{boardPid:X4}");

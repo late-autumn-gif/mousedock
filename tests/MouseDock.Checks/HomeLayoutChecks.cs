@@ -26,6 +26,26 @@ internal static class HomeLayoutChecks
         DeviceInfo[] devices = [d, new() { Level = -1 }, new() { Level = 20 }, new() { Level = 2, IsStale = true },
             new() { Level = 3, Charging = true }, new() { Level = 5, Connected = false }, new() { Level = 21 }];
         Check(HomeLayout.LowDevices(devices, 20).SequenceEqual([d, devices[2]]), "Low queue lost zero or admitted invalid data.");
+        var migrated = new HomeLayout();
+        using var sample = System.Text.Json.JsonDocument.Parse("""
+            { "WidgetEntries":[{"Key":"widget:battery","Size":"large","Device":"demo"},
+                {"Key":"widget:timeline","Visible":false},{"Key":"demo","Visible":false},
+                {"Key":"widget:audio-scenes"},{"Key":"widget:mode"},{"Key":"widget:overview"},
+                {"Key":"widget:unknown"},null],
+              "WidgetBatteryStyle":"segments",
+              "DriverFavorites":[{"Url":"https://hub.aulacn.com/"},{"Url":"https://example.invalid/"}] }
+            """);
+        SettingsStore.ImportTestLayout(sample.RootElement, migrated);
+        Check(migrated.Tiles is [{ Kind: HomeKind.Battery, DeviceId: "demo", Face: BatteryFace.Segments, Large:true },
+            { Kind:HomeKind.Device, Hidden:true }, { Kind:HomeKind.Overview }] &&
+            migrated.Drivers is ["aula-web"], "Old flat widget settings lost binding, style, visibility or trusted favorites.");
+        using var both = System.Text.Json.JsonDocument.Parse("""{"Home":{},"WidgetEntries":[{"Key":"widget:mode"}]}""");
+        SettingsStore.ImportTestLayout(both.RootElement, migrated);
+        Check(migrated.Tiles.Count == 3, "Legacy entries resurrected after reset.");
+        var win60 = new DeviceInfo { Kind = DeviceKind.Keyboard, Name = "WIN60",
+            ConfirmedModel = MouseDock.Services.Detection.KeyboardExpansionAulaHub.Win60Model };
+        Check(DriverLauncher.Discover([win60], new Dictionary<string,string>(), []).Any(c => c.Driver.Id == "aula-hec"),
+            "WIN60 HEC driver missing.");
         var layout = fixture.Settings.Home;
         layout.Observe(devices, DateTimeOffset.Now);
         Check(layout.History.Count == 0, "Timeline collected before opt-in.");
@@ -41,16 +61,10 @@ internal static class HomeLayoutChecks
         Check(layout.History.Count == 4, "Timeline did not filter stale, unknown, offline or repeated data.");
         for (int i = 1; i <= 150; i++) { d.Level = i % 100; layout.Observe([d], DateTimeOffset.Now); }
         Check(layout.History.Count == 120 && layout.History[0].Level == d.LevelText, "History cap/order.");
-        var inventory = new WindowsAudioRouting.AudioInventory(new([new("a", "Out")], "a"), new([new("b", "In")], "b"));
-        bool called = false;
-        AudioActionResult Apply(WindowsAudioRouting.EndpointPair pair)
-        {
-            called = true;
-            return new(pair.Output.Id == "a" && pair.Input.Id == "b", "");
-        }
-        Check(!WindowsAudioRouting.SwitchScene(new("scene", "a", "missing"), inventory, Apply).Success && !called,
-            "Disconnected input allowed partial switch.");
-        Check(WindowsAudioRouting.SwitchScene(new("scene", "a", "b"), inventory, Apply).Success && called, "Pair not applied.");
+        var legacy = new HomeLayout { Tiles = [new((HomeKind)5), new((HomeKind)6), new((HomeKind)7)] };
+        legacy.Normalize();
+        Check(legacy.Tiles is [{ Kind: HomeKind.Timeline }] && Enum.GetValues<HomeKind>().Length == 6,
+            "Old widget IDs must not be reassigned to other tools.");
     }
 
     private static IEnumerable<DependencyObject> Tree(DependencyObject parent)
@@ -125,6 +139,9 @@ internal static class HomeLayoutChecks
         Click((Button)Board().Children[0]);
         Capture(editor, "editor");
         Press("OpenCatalog");
+        Check(((Panel)editor.FindName("Choices")).Children.Count == 5, "Expected five catalog choices.");
+        Check(Tree((Panel)editor.FindName("Choices")).OfType<TextBlock>().Count(t => t.Text == "30%") == 2,
+            "Catalog previews diverge from the device battery.");
         Capture(editor, "catalog");
         Check(!Tree(editor).OfType<Button>().Any(b => Equals(b.Tag, HomeKind.Battery)), "Duplicate catalog button.");
         Press("Back");
@@ -139,6 +156,8 @@ internal static class HomeLayoutChecks
         Press("Done");
         var stored = SettingsStore.Load().Home;
         Check(stored.Tiles.Count == 3 && stored.Tiles[2].Large, "Completed layout did not survive reload.");
+        Check(dock.FindName("EditLayout") is Button { IsVisible: true } &&
+            dock.FindName("AddWidget") is Button { IsVisible: true }, "Home actions missing.");
         Capture(dock, "home");
         var cards = Tree(dock).OfType<HomeCard>().Where(c => c.IsVisible).ToArray();
         Check(cards.Length == 3 && cards[1].Summary.Contains("30%"), "Missing live tile or preview mismatch.");
@@ -182,19 +201,93 @@ internal static class HomeLayoutChecks
         editor.Show();
         Click((Button)Board().Children[0]);
         Press("Remove");
-        foreach (var kind in new[] { HomeKind.Drivers, HomeKind.Overview, HomeKind.Timeline, HomeKind.Mode, HomeKind.Audio })
+        foreach (var kind in new[] { HomeKind.Drivers, HomeKind.Overview, HomeKind.Timeline })
             Add(kind);
         Capture(editor, "dark-editor");
         Press("Done");
         Capture(dock, "dark-home");
-        Check(Tree(dock).OfType<HomeCard>().Count() == 8, "Not all widgets were mounted.");
+        Check(Tree(dock).OfType<HomeCard>().Count() == 6 && SettingsStore.Load().Home.Tiles.Count == 6,
+            "Device and five widgets must be mounted and persisted.");
+        Check(Tree(dock).OfType<HomeCard>().Any(c => c.Summary.Contains("多设备总览") && c.Summary.Contains("0%")),
+            "Overview must follow the same live readings as device cards.");
+        var keyboard = new DeviceInfo { Id = "win60-demo", Name = "狼蛛 WIN60", Kind = DeviceKind.Keyboard,
+            Transport = "2.4G", Level = 63, Charging = true };
+        fixture.Battery.VisibleDevices.Add(keyboard);
+        dock.RefreshDevices();
+        TaskbarEmbeddingChecks.Pump(80);
+        HomeCard Overview() => Tree(dock).OfType<HomeCard>().Single(c => c.Summary.StartsWith("多设备总览"));
+        Check(Overview().Summary.Contains("0%") && Overview().Summary.Contains("63% ↑"),
+            "Overview lost the zero reading or the precise charging percentage.");
+        Click(Tree(dock).OfType<Button>().Single(b => b.Content == Overview()));
+        var fullList = Tree(dock).OfType<Button>().Single(b => b.Content == Overview()).ContextMenu!;
+        Check(fullList.Items.OfType<MenuItem>().Any(m => m.Header.ToString()!.Contains("63%") &&
+            m.Header.ToString()!.Contains("充电中")), "Overview details lack charging status.");
+        fullList.IsOpen = false;
+        Capture(dock, "overview");
+        keyboard.Charging = false;
+        keyboard.Level = 64;
+        dock.RefreshDevices();
+        Check(Overview().Summary.Contains("64%") && !Overview().Summary.Contains("↑"),
+            "Overview retained a stale charging flag.");
+        keyboard.IsStale = true;
+        dock.RefreshDevices();
+        Check(!Overview().Summary.Contains("64%") && Overview().Summary.Contains("已过期"),
+            "Overview treated stale percentage as live.");
+        fixture.Battery.VisibleDevices.Remove(keyboard);
+        dock.RefreshDevices();
+        TaskbarEmbeddingChecks.Pump(100);
+        Check(!Overview().Summary.Contains("WIN60"), "Overview retained a removed keyboard.");
         editor = new LayoutEditorWindow { Owner = dock };
         editor.Show();
+        d.IsStale = true;
         Press("OpenCatalog");
+        Check(Tree((Panel)editor.FindName("Choices")).OfType<TextBlock>().Count(t => t.Text == "—") == 2,
+            "Stale catalog preview must be unknown.");
+        d.IsStale = false;
         Press("Reset");
         Press("Done");
         Check(SettingsStore.Load().Home.Tiles.Count == 0 && Tree(dock).OfType<TextBlock>().Any(t => t.Name == "Pct" && t.IsVisible),
             "Reset did not restore default layout.");
+        Capture(dock, "default-list");
+    }
+
+    internal static void DriverPriority()
+    {
+        var empty = new Dictionary<string, string>();
+        foreach (var (name, kind, key) in new[] {
+            ("MCHOSE V7 Pro", DeviceKind.Mouse, "mhub"), ("迈从 G87 V2", DeviceKind.Keyboard, "mhub"),
+            ("VXE MAD R", DeviceKind.Mouse, "atk"), ("ATK A9 ProMax 2.0 NK", DeviceKind.Mouse, "atk"),
+            ("VGN V98 Pro", DeviceKind.Keyboard, "vgn"), ("雷柏 VT3 MAX", DeviceKind.Mouse, "rapoo"),
+            ("狼蛛 F75", DeviceKind.Keyboard, "aula"), ("瓦尔基里 VK M5 Lite", DeviceKind.Mouse, "vk-driver") })
+        {
+            var client = DriverLauncher.Find(key);
+            string web = client.Fallback;
+            var apps = new Dictionary<string, string> { [key] = Path.Combine(@"D:\Demo", client.Exe) };
+            DeviceInfo[] devices = [new() { Name = name, Kind = kind }];
+            string[] old = [web, key];
+            var desktop = DriverLauncher.Discover(devices, apps, old);
+            Check(desktop.Count == 1 && desktop[0].Driver.Id == key && desktop[0].Favorite && desktop[0].Models.Contains(name) &&
+                !DriverLauncher.OtherWeb(desktop, apps).Any(e => e.Id == web), "Duplicate web driver for " + name);
+            var online = DriverLauncher.Discover(devices, empty, old);
+            Check(online.Count == 1 && online[0].Driver.Id == web && online[0].Favorite && online[0].Models.Contains(name) &&
+                online[0].Driver.Title.EndsWith("驱动网页版"), "Web fallback missing for " + name);
+            Check(DriverLauncher.Favorites(old, apps).Single().Id == key &&
+                DriverLauncher.Favorites(old, empty).Single().Id == web &&
+                DriverLauncher.Resolve(web, apps)?.FileName == apps[key] &&
+                DriverLauncher.Resolve(key, empty)?.FileName == online[0].Driver.Web, "Inconsistent shortcut for " + name);
+            Check(DriverLauncher.Discover(devices, apps, []).Single().Driver.Id == key &&
+                DriverLauncher.Discover(devices, empty, []).Single().Driver.Id == web, "Auto-match failed for " + name);
+        }
+        var mixed = DriverLauncher.Discover([
+            new() { Name = "狼蛛 F75", Kind = DeviceKind.Keyboard },
+            new() { Name = "AULA MINI60HE MAX", Kind = DeviceKind.Keyboard },
+            new() { Name = "AULA F99", Kind = DeviceKind.Keyboard },
+            new() { Name = "ATK A9", Kind = DeviceKind.Mouse, IsStale = true },
+            new() { Name = "接收器", Kind = DeviceKind.Mouse, ReceiverDiscovered = true, ConfirmedModel = "MCHOSE V7" }
+        ], new Dictionary<string, string> { ["aula"] = "present", ["vgn"] = "present" }, []);
+        Check(mixed.Count == 3 && mixed.Single(c => c.Driver.Id == "aula-hec").Models.Contains("MINI60HE") &&
+            mixed.Single(c => c.Driver.Id == "aula").Models == "键盘 · 狼蛛 F75" &&
+            mixed.Single(c => c.Driver.Id == "vgn").Models == "", "Unrelated client suppressed a model-specific web driver.");
     }
 
     internal static void Drivers()
@@ -204,7 +297,7 @@ internal static class HomeLayoutChecks
         var home = fixture.Settings.Home;
         fixture.Battery.VisibleDevices[0].Name = "MCHOSE V7 Pro";
         fixture.Battery.VisibleDevices[0].Dpi = 1600;
-        home.Tiles = [new(HomeKind.Drivers, Large: true)];
+        Check(home.Tiles.Count == 0, "Must start from the default device list.");
         var calls = new List<System.Diagnostics.ProcessStartInfo>();
         var dock = new DockWindow((_, _) => Task.FromResult<WallpaperContent?>(null),
             () => new(new([], null), new([], null))) { StartDriver = calls.Add };
@@ -213,10 +306,13 @@ internal static class HomeLayoutChecks
         dock.ApplyTheme(MouseDock.App.Theme, false);
         TaskbarEmbeddingChecks.Pump(300);
         var installed = DriverLauncher.Installed();
+        var noApps = new Dictionary<string, string>();
         var models = new DeviceInfo[]
         {
             new() { Name = "MCHOSE V7 Pro", Kind = DeviceKind.Mouse, CustomName = "ATK A9 ProMax" },
             new() { Name = "ATK A9 ProMax 2.0 NK", Kind = DeviceKind.Mouse },
+            new() { Name = "狼蛛 WIN60", Kind = DeviceKind.Keyboard },
+            new() { Name = "VGN 蜻蜓 F1 MOBA", Kind = DeviceKind.Mouse },
             new() { Name = "雷柏 VT9 PRO", Kind = DeviceKind.Mouse },
             new() { Name = "雷柏 VT3 MAX", Kind = DeviceKind.Mouse },
             new() { Name = "ROG Delta II", Kind = DeviceKind.Headset },
@@ -238,7 +334,9 @@ internal static class HomeLayoutChecks
             matches.Single(c => c.Driver.Id == "rapoo-web").Models == "鼠标 · 雷柏 VT3 MAX" &&
             matches.Single(c => c.Driver.Id == "aula-f99").Models.Contains("F99") &&
             matches.Single(c => c.Driver.Id == "aula").Models == "" &&
-            !matches.Any(c => c.Driver.Id is "vgn-web" or "keychron-web"), "Device discovery used an alias, a receiver, an offline model or the wrong client.");
+            matches.Single(c => c.Driver.Id == "aula-hec").Models.Contains("WIN60") &&
+            matches.Single(c => c.Driver.Id == "vgn-web").Models == "鼠标 · VGN 蜻蜓 F1 MOBA" &&
+            !matches.Any(c => c.Driver.Id == "keychron-web"), "Device discovery used an alias, a receiver, an offline model or the wrong client.");
         Console.WriteLine("Detected supported clients (not launched): " + string.Join(", ", installed.Keys.Order()));
         foreach (var (id, path) in installed)
         {
@@ -250,7 +348,7 @@ internal static class HomeLayoutChecks
         var web = DriverLauncher.Catalog.Where(e => e.Web != null).ToArray();
         foreach (var entry in web)
         {
-            var cmd = DriverLauncher.Resolve(entry.Id, installed)!;
+            var cmd = DriverLauncher.Resolve(entry.Id, noApps)!;
             Check(cmd.UseShellExecute && cmd.Arguments.Length == 0 &&
                 new Uri(cmd.FileName).Scheme == "https" && cmd.FileName == entry.Web, "Bad web target.");
         }
@@ -261,39 +359,88 @@ internal static class HomeLayoutChecks
             "ATK client missing fallback.");
         Check(DriverLauncher.Resolve("aula-f99", new Dictionary<string, string>()) == null, "Wrong model fallback.");
         Check(!DriverLauncher.Matches(DriverLauncher.Find("vk"), "Valkyrie VK M2", "Valkyrie All, Inc."), "VK and VK M2 confused.");
+        var available = DriverLauncher.Discover(models, installed, []);
+        Check(available.Count(c => c.Driver.Id == "aula-hec") == 1, "WIN60 HEC not available.");
+        string Active(string id) => DriverLauncher.Preferred(DriverLauncher.Find(id), installed).Id;
         void Choose(string id, bool cancel = false)
         {
-            var manage = Tree(dock).OfType<Button>().Single(b => Equals(b.Content, "管理"));
-            Click(manage);
+            if (fixture.Settings.Home.Tiles.Count == 0) dock.ManageDrivers();
+            else Click(Tree(dock).OfType<Button>().Single(b => Equals(b.Content, "管理")));
             var picker = dock.OwnedWindows.OfType<DriverFavoritesWindow>().Single();
             for (int i = 0; i < 60 && !Tree(picker).OfType<Button>().Any(m => Equals(m.Tag, id)); i++)
                 TaskbarEmbeddingChecks.Pump(50);
             var item = Tree(picker).OfType<Button>().Single(m => Equals(m.Tag, id));
             bool wasAdded = fixture.Settings.Home.Drivers.Contains(id);
-            if (cancel) Capture(picker, "discovery");
-            Click(item);
+            var target = DriverLauncher.Find(id);
+            Check(Tree(item).OfType<TextBlock>().Any(t => t.Text == target.Title),
+                "Driver row lost the desktop/web label.");
+            if (cancel)
+            {
+                Capture(picker, "discovery");
+                var more = Tree(picker).OfType<Button>().Single(b => b.Content is string text && text.StartsWith("浏览其他"));
+                Click(more);
+                var options = Tree(picker).OfType<Button>().Where(b => b.Tag is string).Select(b => (string)b.Tag).ToList();
+                Check(available.All(c => options.Contains(c.Driver.Id)) && installed.Keys.Select(DriverLauncher.Find)
+                    .Where(d => d.Fallback != null).All(d => !options.Contains(d.Fallback)), "Browse duplicated an installed driver.");
+            }
+            Click(Tree(picker).OfType<Button>().Single(m => Equals(m.Tag, id)));
             Check(((Border)picker.FindName("Confirmation")).IsVisible && fixture.Settings.Home.Drivers.Contains(id) == wasAdded,
                 "Favorite changed without confirmation.");
+            Check(((TextBlock)picker.FindName("SelectedName")).Text == target.Title &&
+                ((TextBlock)picker.FindName("Location")).Text == (target.Web ?? installed[id]), "Unexpected confirmation target.");
             if (cancel) Capture(picker, "confirm");
             Click((Button)picker.FindName(cancel ? "Cancel" : "Confirm"));
             picker.Close();
             TaskbarEmbeddingChecks.Pump(65);
         }
-        Choose("mhub-web", true);
-        Check(fixture.Settings.Home.Drivers.Count == 0 && calls.Count == 0, "Cancel launched a driver or added a favorite.");
-        foreach (var id in new[] { "mhub-web", "atk-web", "rapoo-web" }.Concat(installed.Keys.Order().Take(3)))
+        Choose(Active("mhub-web"), true);
+        Check(fixture.Settings.Home.Tiles.Count == 0 && fixture.Settings.Home.Drivers.Count == 0 && calls.Count == 0, "Cancel changed the layout or launched a driver.");
+        foreach (var id in new[] { "mhub-web", "aula-hec", "atk-web", "vgn-web", "rapoo-web" }.Select(Active).Concat(installed.Keys.Order().Take(3)).Distinct())
         {
             int before = calls.Count;
             Choose(id);
             Check(SettingsStore.Load().Home.Drivers.Contains(id) && calls.Count == before, "Manage launched a driver or lost the favorite.");
-            Click(Tree(dock).OfType<Button>().Single(b => Equals(b.Tag, id)));
+            var shortcut = Tree(dock).OfType<Button>().Single(b => Equals(b.Tag, id));
+            Check(Tree(shortcut).OfType<TextBlock>().Any(t => t.Text == DriverLauncher.Find(id).Title),
+                $"Favorite lost the driver type for {id}: {string.Join("/", Tree(shortcut).OfType<TextBlock>().Select(t => t.Text))}");
+            Click(shortcut);
             for (int i = 0; i < 60 && calls.Count == before; i++) TaskbarEmbeddingChecks.Pump(50);
             Check(calls.Count == before + 1 && calls.Last().FileName == (DriverLauncher.Find(id).Web ?? installed[id]),
                 "One click did not dispatch exactly one matching driver.");
         }
         Capture(dock, "drivers");
-        Choose("atk-web");
-        Check(!SettingsStore.Load().Home.Drivers.Contains("atk-web"), "Favorite removal failed.");
+        Choose(Active("atk-web"));
+        Check(!SettingsStore.Load().Home.Drivers.Contains(Active("atk-web")), "Favorite removal failed.");
+
+        // 同一收藏在安装和卸载间切换。仅拦截启动参数，不创建或执行外部程序。
+        var demo = new Dictionary<string, string> { ["mhub"] = @"D:\Demo\MCHOSE HUB.exe" };
+        fixture.Settings.Home.Drivers = ["mhub-web", "mhub"];
+        void Rescan(Dictionary<string, string> apps, string expected)
+        {
+            dock.ReadDriverApps = () => apps;
+            var task = dock.ScanDriverApps();
+            for (int i = 0; i < 60 && !task.IsCompleted; i++) TaskbarEmbeddingChecks.Pump(50);
+            Check(task.IsCompletedSuccessfully, "Driver detection did not complete.");
+            TaskbarEmbeddingChecks.Pump(50);
+            Check(Tree(dock).OfType<Button>().Count(b => b.Tag is "mhub" or "mhub-web") == 1 &&
+                Tree(dock).OfType<Button>().Any(b => Equals(b.Tag, expected)), "Favorite did not follow desktop availability.");
+        }
+        Rescan(noApps, "mhub-web");
+        int beforeInstall = calls.Count;
+        dock.ReadDriverApps = () => demo;
+        Click(Tree(dock).OfType<Button>().Single(b => Equals(b.Tag, "mhub-web")));
+        for (int i = 0; i < 60 && calls.Count == beforeInstall; i++) TaskbarEmbeddingChecks.Pump(50);
+        Check(calls.Count == beforeInstall + 1 && calls.Last().FileName == demo["mhub"],
+            "Installing the client did not replace the web favorite on click.");
+        Rescan(demo, "mhub");
+        int beforeChange = calls.Count;
+        dock.ReadDriverApps = () => noApps;
+        Click(Tree(dock).OfType<Button>().Single(b => Equals(b.Tag, "mhub")));
+        for (int i = 0; i < 60 && calls.Count == beforeChange; i++) TaskbarEmbeddingChecks.Pump(50);
+        Check(calls.Count == beforeChange + 1 && calls.Last().FileName == DriverLauncher.Find("mhub-web").Web,
+            "Uninstalled client did not fall back to its web target.");
+        Choose("mhub-web");
+        Check(SettingsStore.Load().Home.Drivers.Count == 0, "Removing the shared favorite left a second entry.");
     }
 
     internal static void Menu()

@@ -4,7 +4,8 @@ using System.Linq;
 
 namespace MouseDock.Models;
 
-public enum HomeKind { Device, Battery, Overview, Low, Drivers, Mode, Timeline, Audio }
+// 已保存的布局使用整数。保留时间线的编号 6，旧的 5 和 7 在 Normalize 中过滤。
+public enum HomeKind { Device = 0, Battery = 1, Overview = 2, Low = 3, Drivers = 4, Timeline = 6 }
 public enum BatteryFace { Line, Ring, Number, Segments, Battery }
 
 public sealed record HomeTile(HomeKind Kind, string DeviceId = "", bool Large = false,
@@ -16,24 +17,21 @@ public sealed record HomeTile(HomeKind Kind, string DeviceId = "", bool Large = 
     {
         HomeKind.Battery => "单设备电量", HomeKind.Overview => "多设备总览",
         HomeKind.Low => "待充电清单", HomeKind.Drivers => "驱动收藏",
-        HomeKind.Mode => "窗口模式切换", HomeKind.Timeline => "电量时间线",
-        HomeKind.Audio => "声音场景", _ => "设备电量"
+        HomeKind.Timeline => "电量时间线", _ => "设备电量"
     };
 }
 
 public sealed record HomeReading(string DeviceId, DateTimeOffset At, string Level, string Status);
-public sealed record SoundScene(string Name, string Output, string Input);
 
 public sealed class HomeLayout
 {
     public List<HomeTile> Tiles { get; set; } = [];
     public List<string> Drivers { get; set; } = [];
-    public List<SoundScene> Scenes { get; set; } = [];
     public List<HomeReading> History { get; set; } = [];
 
     internal HomeLayout Clone() => new()
     {
-        Tiles = [.. Tiles], Drivers = [.. Drivers], Scenes = [.. Scenes], History = [.. History]
+        Tiles = [.. Tiles], Drivers = [.. Drivers], History = [.. History]
     };
 
     internal void Normalize()
@@ -44,8 +42,6 @@ public sealed class HomeLayout
                 Hidden = t.Kind == HomeKind.Device && t.Hidden, DeviceId = t.DeviceId ?? "" })
             .DistinctBy(t => t.Key, StringComparer.OrdinalIgnoreCase).ToList();
         Drivers = (Drivers ?? []).Where(d => !string.IsNullOrWhiteSpace(d)).Distinct().ToList();
-        Scenes = (Scenes ?? []).Where(s => s != null && !string.IsNullOrWhiteSpace(s.Name) &&
-            !string.IsNullOrEmpty(s.Output)).DistinctBy(s => s.Name).Take(12).ToList();
         History = (History ?? []).Where(h => h != null && !string.IsNullOrEmpty(h.DeviceId)).Take(120).ToList();
     }
 

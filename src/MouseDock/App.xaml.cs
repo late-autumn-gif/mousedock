@@ -132,6 +132,8 @@ namespace MouseDock
             }
 
             Settings = SettingsStore.Load(out bool existingProfile);
+            // 便携测试包首次使用直接展示布局入口。以后沿用用户选择的窗口模式。
+            if (!existingProfile && SettingsStore.IsPortableTest) Settings.SurfaceMode = "dock";
             if (Settings.DesktopPetEnabled)
             {
                 Settings.SurfaceMode = "pet";
@@ -897,6 +899,7 @@ namespace MouseDock
                 menu.Items.Add(dock.CreateCardSizeMenu());
                 menu.Items.Add(MenuAction("编辑布局", () => dock.EditHome()));
                 menu.Items.Add(MenuAction("添加小组件", () => dock.EditHome(true)));
+                menu.Items.Add(MenuAction("驱动收藏", dock.ManageDrivers));
             }
             if (owner is MiniWindow)
             {

@@ -19,7 +19,7 @@
                     <TextBlock Text="驱动收藏" FontSize="19" FontWeight="Bold" VerticalAlignment="Center"/>
                 </DockPanel>
                 <TextBlock Grid.Row="1" x:Name="Summary" FontSize="12" Foreground="{DynamicResource Dim}" Margin="0,7,0,5" Text="正在检测已安装的驱动…" TextWrapping="Wrap"/>
-                <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                <ScrollViewer x:Name="BrowserList" Grid.Row="2" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                     <StackPanel x:Name="Rows"/>
                 </ScrollViewer>
             </Grid>

@@ -10,6 +10,7 @@ internal static partial class ExtraDeviceRoutes
         string family = VendorProtocol.ExtraKeyboardFamily(vid, pid, product);
         bool pmoCable = family == KeyboardExpansionPmo.CableFamily;
         route = new(DeviceKind.Keyboard, family, pmoCable ? "USB" :
+            KeyboardExpansionAulaHub.IsWin60(vid, pid, product) ||
             VendorProtocol.IsRog8kReceiver(vid, pid) || family == KeyboardExpansionNotifications.RapooV700Family ? "2.4G" : null,
             SharedReceiver: family == "Logi")
         { Query = VendorProtocol.ReadExtraKeyboard, DynamicModel = pmoCable };

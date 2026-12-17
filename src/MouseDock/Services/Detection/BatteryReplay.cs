@@ -119,6 +119,8 @@ internal static partial class BatteryReplay
             bool HasConfirmedNotCharging(string receiver) => queries.Any(query =>
                 query.Receiver == receiver && query.ObservedPercent.HasValue && (query.Protocol switch
                 {
+                    "ExtraKeyboard:AulaHub" when query.Model == KeyboardExpansionAulaHub.Win60Model =>
+                        Replay(query, includedCollections).Charging == false,
                     ZowieProtocol.Reader or "MchoseModern" or "ExtraHeadset:AlienwareAw920H" or "ExtraHeadset:FifineHt6" or
                         "ExtraHeadset:" + HeadsetExpansionSteelSeries.Family or
                         HyperXPulsefireSagaProProtocol.Reader or IoAuroraProtocol.ReceiverReader or IoAuroraProtocol.WiredReader or
@@ -340,6 +342,22 @@ internal static partial class BatteryReplay
 
     internal static Result Replay(Query query, Collection[] collections)
     {
+        if (query.Protocol == "ExtraKeyboard:AulaHub" && query.Model == KeyboardExpansionAulaHub.Win60Model)
+        {
+            var ports = collections.Where(c => c.Receiver == query.Receiver && !c.Excluded &&
+                KeyboardExpansionAulaHub.IsWin60(c.Vid, c.Pid, c.Product) && c.InterfaceLabel == "MI_02" &&
+                c.Mi02 && c.Page == 0xFF80 && c.Usage == 1 && c.Input == 33 && c.Output == 33 && c.Feature == 0).ToArray();
+            var values = (query.Samples ?? []).Where(s => s.Stage == "win60-power").ToArray();
+            // 仅核对已脱敏的两字节摘要，不能据此宣称回放过原始设备身份。
+            if (ports.Length == 1 && (query.Interface == null || query.Interface == ports[0].Interface) &&
+                values is [{ Ok: true, Length: 2, Hex: { Length: 4 } hex }] &&
+                ushort.TryParse(hex, System.Globalization.NumberStyles.AllowHexSpecifier, null, out var pair) &&
+                (pair >> 8) <= 100 && query.ObservedPercent == (pair >> 8) &&
+                (pair & 255, query.Status) is (0, "Online") or (1, "Charging"))
+                return new(query.Receiver, ports[0].Interface, query.Protocol, query.Status, query.Model,
+                    query.ObservedPercent, (pair & 255) == 1, "validated-summary");
+            return new(query.Receiver, null, query.Protocol, query.Status, query.Model, null, null, "unavailable");
+        }
         if (query.Protocol == ZowieProtocol.Reader) return ReplayZowie(query, collections);
         if (query.Protocol == "MchoseModern") return ReplayModernMouse(query, collections);
         if (query.Protocol == "WindowsGameController") return ReplaySystemController(query);

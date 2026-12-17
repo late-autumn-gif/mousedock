@@ -39,10 +39,20 @@ namespace MouseDock.Views
         public static readonly DependencyProperty LowBatteryThresholdProperty = DependencyProperty.Register(
             nameof(LowBatteryThreshold), typeof(int), typeof(DockWindow), new PropertyMetadata(20));
 
+        public static readonly DependencyProperty WellBrushProperty = DependencyProperty.Register(
+            nameof(WellBrush), typeof(Brush), typeof(DockWindow),
+            new PropertyMetadata(new SolidColorBrush(Color.FromArgb(0x08, 255, 255, 255))));
+
+        public static readonly DependencyProperty WellEdgeBrushProperty = DependencyProperty.Register(
+            nameof(WellEdgeBrush), typeof(Brush), typeof(DockWindow),
+            new PropertyMetadata(new SolidColorBrush(Color.FromArgb(0x0E, 255, 255, 255))));
+
         public Color AccentColor { get => (Color)GetValue(AccentColorProperty); set => SetValue(AccentColorProperty, value); }
         public Color Accent2Color { get => (Color)GetValue(Accent2ColorProperty); set => SetValue(Accent2ColorProperty, value); }
         public Brush GlyphBrush { get => (Brush)GetValue(GlyphBrushProperty); set => SetValue(GlyphBrushProperty, value); }
         public Brush TrackBrush { get => (Brush)GetValue(TrackBrushProperty); set => SetValue(TrackBrushProperty, value); }
+        public Brush WellBrush { get => (Brush)GetValue(WellBrushProperty); set => SetValue(WellBrushProperty, value); }
+        public Brush WellEdgeBrush { get => (Brush)GetValue(WellEdgeBrushProperty); set => SetValue(WellEdgeBrushProperty, value); }
         public int LowBatteryThreshold { get => (int)GetValue(LowBatteryThresholdProperty); set => SetValue(LowBatteryThresholdProperty, value); }
 
         public DockWindow() : this(new WallpaperEngineSource().ReadAsync) { }
@@ -212,6 +222,7 @@ namespace MouseDock.Views
         {
             var slide = new DoubleAnimation(8, 0, TimeSpan.FromMilliseconds(260)) { EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut } };
             RootTranslate.BeginAnimation(TranslateTransform.YProperty, slide);
+            LoadSavedDrivers();
         }
 
         private double _backgroundOpacity = 1;
@@ -246,7 +257,7 @@ namespace MouseDock.Views
                     Root.Padding = new Thickness(9, 7, 9, 6);
                     Root.CornerRadius = new CornerRadius(12);
                     Root.BorderThickness = new Thickness(0);
-                    RootShadow.Opacity = 0.35;
+                    RootShadow.Opacity = 0.22;
                     break;
                 case "bare":
                     Root.Padding = new Thickness(10, 8, 10, 7);
@@ -260,7 +271,7 @@ namespace MouseDock.Views
                     Root.Padding = new Thickness(15, 12, 15, 10);
                     Root.CornerRadius = new CornerRadius(16);
                     Root.BorderThickness = new Thickness(1);
-                    RootShadow.Opacity = 0.45;
+                    RootShadow.Opacity = 0.26;
                     break;
             }
             ApplyBackground(App.Settings.DockBackground);
@@ -293,7 +304,7 @@ namespace MouseDock.Views
             LiveDot.Fill = accentBrush;
 
             RootShadow.Color = theme.IsLight ? Color.FromRgb(0x8B, 0x93, 0xA6) : Colors.Black;
-            RootShadow.Opacity = theme.IsLight ? 0.18 : 0.45;
+            RootShadow.Opacity = theme.IsLight ? 0.12 : 0.26;
 
             var dim = theme.IsLight ? Color.FromArgb(0x14, 0, 0, 0) : Color.FromArgb(0x12, 255, 255, 255);
             SourceChip.Background = new SolidColorBrush(dim);
@@ -371,7 +382,7 @@ namespace MouseDock.Views
             
             int displayed = RefreshHome();
             string label = App.Battery.Source?.Label ?? "自动检测";
-            FooterText.Text = _refreshBusy ? "正在扫描已连接的设备…" : $"{displayed} 台设备 · 右键切换样式";
+            FooterText.Text = _refreshBusy ? "正在扫描已连接的设备…" : $"{displayed} 台设备";
             PinButton.ToolTip = App.Settings.AlwaysOnTop ? "取消始终置顶" : "始终置顶";
             PinButton.Background = App.Settings.AlwaysOnTop ? TrackBrush : Brushes.Transparent;
             SourceText.Text = $"{label} · {displayed} 台显示";

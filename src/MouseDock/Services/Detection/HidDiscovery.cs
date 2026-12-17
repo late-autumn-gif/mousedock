@@ -1776,6 +1776,8 @@ namespace MouseDock.Services.Detection
                 {
                     name = ExtraModel ?? ExtraRoute.LiveSampleName ?? ExtraRoute.MouseIdentityName ?? (ExtraRoute.Family switch
                     {
+                        "AulaHub" when KeyboardExpansionAulaHub.IsWin60(Vid, Pid, Product) =>
+                            KeyboardExpansionAulaHub.Win60Model + " 接收器",
                         ZowieProtocol.Family => "ZOWIE",
                         "RapooVt3Max" when RapooVt3MaxProtocol.IsCandidate(Vid, Pid) => RapooVt3MaxProtocol.Model + " 接收器",
                         SprimePm1Battery.Family => "Sprime PM1 接收器",
