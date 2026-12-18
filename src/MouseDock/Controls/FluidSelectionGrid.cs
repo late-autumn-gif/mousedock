@@ -397,24 +397,32 @@ internal sealed class FluidSelectionGrid : UniformGrid
     {
         bool light = ColorContrast.Ratio(Colors.Black, surface) >= ColorContrast.Ratio(Colors.White, surface);
         double corner = Math.Min(13, bounds.Height / 3);
-        var baseTint = Palette.Mix(surface, accent, (light ? .10 : .15) + single * .45);
-        var face = new LinearGradientBrush(Palette.Mix(baseTint, Colors.White, light ? .46 : .18),
-            Palette.Mix(baseTint, Colors.Black, light ? .025 : .29), new Point(.22, 0), new Point(.76, 1));
+        if (!light)
+        {
+            // 深色轨道保留滑动和图标过渡，去掉越过控件边界的光晕。
+            var tint = Palette.Mix(surface, accent, .12 + mixed * .12);
+            drawing.DrawRoundedRectangle(new SolidColorBrush(tint),
+                new Pen(new SolidColorBrush(Palette.WithAlpha(accent, 90)), 1), bounds, corner, corner);
+            return;
+        }
+        var baseTint = Palette.Mix(surface, accent, .10 + single * .45);
+        var face = new LinearGradientBrush(Palette.Mix(baseTint, Colors.White, .46),
+            Palette.Mix(baseTint, Colors.Black, .025), new Point(.22, 0), new Point(.76, 1));
 
         // 暗边略向下偏移，色晕从细线附近散入轨道。
         var shadow = bounds;
         shadow.Offset(0, 2.5);
-        drawing.DrawRoundedRectangle(new SolidColorBrush(Color.FromArgb(light ? (byte)40 : (byte)106, 0, 0, 0)),
+        drawing.DrawRoundedRectangle(new SolidColorBrush(Color.FromArgb((byte)40, 0, 0, 0)),
             null, shadow, corner + 1, corner + 1);
         var spill = bounds;
         spill.Inflate(17, 16);
         var bloomCenter = new Point((bounds.X + bounds.Width * rim.X - spill.X) / spill.Width,
             (bounds.Y + bounds.Height * rim.Y - spill.Y) / spill.Height);
-        drawing.DrawRectangle(Glow(accent, light ? (byte)138 : (byte)170, bloomCenter, .26, .26), null, spill);
+        drawing.DrawRectangle(Glow(accent, (byte)138, bloomCenter, .26, .26), null, spill);
         drawing.DrawRoundedRectangle(face, null, bounds, corner, corner);
         if (mixed > 0)
         {
-            double tint = light ? .50 : .65;
+            double tint = .50;
             var colors = new LinearGradientBrush
             {
                 StartPoint = new Point(0, .08),
@@ -428,13 +436,13 @@ internal sealed class FluidSelectionGrid : UniformGrid
             };
             drawing.PushOpacity(mixed);
             drawing.DrawRoundedRectangle(colors, null, bounds, corner, corner);
-            drawing.DrawRoundedRectangle(new LinearGradientBrush(Palette.WithAlpha(Colors.White, light ? (byte)65 : (byte)48),
+            drawing.DrawRoundedRectangle(new LinearGradientBrush(Palette.WithAlpha(Colors.White, (byte)65),
                 Palette.WithAlpha(Colors.White, 0), 90), null, bounds, corner, corner);
             drawing.Pop();
         }
         drawing.DrawRoundedRectangle(null, new Pen(new SolidColorBrush(Palette.WithAlpha(Colors.White, light ? (byte)110 : (byte)45)), .85),
             bounds, corner, corner);
-        drawing.DrawRoundedRectangle(Glow(accent, light ? (byte)102 : (byte)140, rim, .65, .65),
+        drawing.DrawRoundedRectangle(Glow(accent, (byte)102, rim, .65, .65),
             null, bounds, corner, corner);
 
         if (daylight + night < 1)

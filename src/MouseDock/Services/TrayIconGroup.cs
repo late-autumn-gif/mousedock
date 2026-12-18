@@ -52,7 +52,8 @@ internal sealed class TrayIconGroup : IDisposable
         this.invoke = invoke ?? throw new ArgumentNullException(nameof(invoke));
     }
 
-    internal void Sync(IEnumerable<DeviceInfo> targets, string appearanceKey)
+    internal void Sync(IEnumerable<DeviceInfo> targets, string appearanceKey,
+        int breathFrame = 0, bool blink = false, int threshold = 0)
     {
         if (disposed) return;
         var wanted = targets.ToDictionary(d => d.Id, StringComparer.OrdinalIgnoreCase);
@@ -108,8 +109,10 @@ internal sealed class TrayIconGroup : IDisposable
                 oldMenu?.Dispose();
             }
             entry.Device = device;
+            int animation = device.IsChargingNumber ? breathFrame :
+                blink && !device.IsFullActive && AppearanceColors.IsLowBattery(device.Level, threshold) ? 1 : 0;
             string signature = $"{device.DisplayName}\n{device.Level}/{device.Connected}/{device.IsStale}/" +
-                $"{device.IsChargingActive}/{device.IsFullActive}/{appearanceKey}";
+                $"{device.IsChargingActive}/{device.IsFullActive}/{appearanceKey}/{animation}/{device.LevelText}/{device.StatusText}";
             if (entry.Signature == signature && entry.Icon.Visible) continue;
             Icon replacement = null;
             try

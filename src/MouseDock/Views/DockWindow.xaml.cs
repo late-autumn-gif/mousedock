@@ -78,7 +78,7 @@ namespace MouseDock.Views
             IsVisibleChanged += (_, _) =>
             {
                 UpdateRefreshSpinner();
-                if (!IsVisible) CloseAudioDeviceMenu();
+                if (!IsVisible) { CloseAudioDeviceMenu(); EndEdit(); }
             };
             RefreshDevices();
             Loaded += OnLoaded;
@@ -230,12 +230,14 @@ namespace MouseDock.Views
         internal void ApplyBackgroundOpacity(double opacity)
         {
             _backgroundOpacity = opacity;
+            if (NeedsGlyphEdge != (Readability.GlyphEdge != null)) ApplyReadability(App.Theme);
             PictureBackground.SetOpacity(Root, opacity);
         }
 
         /// <summary>设置窗口背景图；空路径回到预设外观。</summary>
         public void ApplyBackground(string path)
         {
+            hasPicture = !string.IsNullOrWhiteSpace(path);
             ApplyTheme(App.Theme, false);
             PictureBackground.Apply(Root, path, _themeBackground, App.Settings, App.Theme);
             PictureBackground.SetOpacity(Root, _backgroundOpacity);
@@ -265,6 +267,7 @@ namespace MouseDock.Views
                     Root.BorderThickness = new Thickness(0);
                     RootShadow.Opacity = 0;
                     UpdateWallpaperActivation();
+                    ApplyReadability(App.Theme);
                     ApplyBareBackground();
                     return;
                 default:
@@ -288,6 +291,7 @@ namespace MouseDock.Views
         public void ApplyTheme(ThemePreset theme, bool animate)
         {
             ApplyReadability(theme);
+            EditorView?.ApplyPalette();
             LowBatteryThreshold = App.Settings.LowBatteryWarn;
             AccentColor = theme.Accent;
             if (HomeScroll.Visibility == Visibility.Visible)
@@ -380,14 +384,20 @@ namespace MouseDock.Views
         public void RefreshDevices()
         {
             
+            if (EditorView != null)
+            {
+                App.Settings.Home.Observe(App.Battery.VisibleDevices, DateTimeOffset.Now);
+                EditorView.RefreshReadings();
+                return;
+            }
             int displayed = RefreshHome();
             string label = App.Battery.Source?.Label ?? "自动检测";
             FooterText.Text = _refreshBusy ? "正在扫描已连接的设备…" : $"{displayed} 台设备";
             PinButton.ToolTip = App.Settings.AlwaysOnTop ? "取消始终置顶" : "始终置顶";
             PinButton.Background = App.Settings.AlwaysOnTop ? TrackBrush : Brushes.Transparent;
             SourceText.Text = $"{label} · {displayed} 台显示";
-            var accent = new SolidColorBrush(App.Theme.Accent);
-            LiveDot.Fill = accent;
+            if (LiveDot.Fill is not SolidColorBrush dot || dot.Color != App.Theme.Accent)
+                LiveDot.Fill = new SolidColorBrush(App.Theme.Accent);
         }
 
 
@@ -449,7 +459,7 @@ namespace MouseDock.Views
 
         private void OnCardPointerDown(object sender, MouseButtonEventArgs e)
         {
-            if (e.ChangedButton != MouseButton.Left || !CanDragCardFrom(e.OriginalSource as DependencyObject)) return;
+            if (EditorView != null || e.ChangedButton != MouseButton.Left || !CanDragCardFrom(e.OriginalSource as DependencyObject)) return;
             e.Handled = true;
             Activate();
             var start = new Point(Left, Top);
@@ -565,7 +575,7 @@ namespace MouseDock.Views
         private void OnContextMenu(object sender, MouseButtonEventArgs e)
         {
             e.Handled = true;
-            App.ShowQuickMenu(this);
+            if (EditorView == null) App.ShowQuickMenu(this);
         }
 
     }

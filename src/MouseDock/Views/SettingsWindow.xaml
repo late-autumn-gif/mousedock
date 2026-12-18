@@ -79,7 +79,7 @@
                         <Border x:Name="FocusRim" Margin="1" CornerRadius="9" BorderThickness="1"
                                 BorderBrush="Transparent" Background="Transparent">
                             <Grid x:Name="Glyph" Width="13" Height="13" HorizontalAlignment="Center" VerticalAlignment="Center"
-                                  Opacity="0" RenderTransformOrigin=".5,.5">
+                                  Opacity=".48" RenderTransformOrigin=".5,.5">
                                 <Grid.RenderTransform><ScaleTransform ScaleX=".91" ScaleY=".91"/></Grid.RenderTransform>
                                 <Path x:Name="OutlineGlyph" Data="{DynamicResource AppearanceGlyph}" Stroke="{TemplateBinding Foreground}"
                                       StrokeThickness="1.55" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
@@ -101,6 +101,9 @@
                             <DataTrigger Binding="{Binding Source={x:Static SystemParameters.HighContrast}}" Value="True">
                                 <Setter TargetName="Glyph" Property="Opacity" Value="1"/>
                             </DataTrigger>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="Glyph" Property="Opacity" Value="0"/>
+                            </Trigger>
                             <Trigger Property="Tag" Value="light">
                                 <Setter TargetName="OutlineGlyph" Property="Stroke" Value="{x:Null}"/>
                                 <Setter TargetName="OutlineGlyph" Property="Fill" Value="{Binding Foreground, RelativeSource={RelativeSource TemplatedParent}}"/>
@@ -213,16 +216,17 @@
         <SolidColorBrush x:Key="ButtonHoverBrush" Color="#28FFFFFF" />
         <Style x:Key="Section" TargetType="TextBlock">
             <Setter Property="FontSize" Value="13" />
+            <Setter Property="FontWeight" Value="SemiBold"/>
             <Setter Property="Foreground" Value="{DynamicResource QuietTextBrush}" />
-            <Setter Property="Margin" Value="3,18,0,10" />
+            <Setter Property="Margin" Value="0,16,0,8" />
         </Style>
         <Style x:Key="Card" TargetType="Border">
             <Setter Property="CornerRadius" Value="12" />
-            <Setter Property="Padding" Value="15,13" />
+            <Setter Property="Padding" Value="16,14" />
             <Setter Property="Background" Value="{DynamicResource CardBrush}" />
             <Setter Property="BorderBrush" Value="{DynamicResource ThemeCardBorder}" />
             <Setter Property="BorderThickness" Value="{DynamicResource ThemeCardBorderThickness}" />
-            <Setter Property="Margin" Value="0,0,0,6" />
+            <Setter Property="Margin" Value="0,0,0,8" />
         </Style>
         <Style x:Key="GhostButton" TargetType="Button">
             <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
@@ -426,9 +430,13 @@
                         <c:FluidSelectionGrid x:Name="AppearanceMixChoices" Width="56" Columns="2" DragThumb="True" Focusable="True" KeyboardNavigation.IsTabStop="False" FocusVisualStyle="{x:Null}" GlassHighlight="True" GlassThemeTint="{DynamicResource AppearanceGlassThemeTint}" Fill="{DynamicResource AppearanceGlassFaceBrush}"
                                               AutomationProperties.Name="主题配色方式">
                             <RadioButton x:Name="AppearanceSingle" GroupName="AppearanceMix" Tag="single" AutomationProperties.Name="单色" Style="{StaticResource AppearanceGlassChoice}"
-                                         Checked="OnAppearanceMixChanged" ToolTip="单色 · 日间与夜间使用中性色"/>
+                                         Checked="OnAppearanceMixChanged" ToolTip="单色 · 日间与夜间使用中性色">
+                                <RadioButton.Resources><Geometry x:Key="AppearanceGlyph">M 6,0 A 6,6 0 1 1 5.99,0 Z M 6,0 V12</Geometry></RadioButton.Resources>
+                            </RadioButton>
                             <RadioButton x:Name="AppearanceMixed" GroupName="AppearanceMix" Tag="mixed" AutomationProperties.Name="混合" Style="{StaticResource AppearanceGlassChoice}"
-                                         Checked="OnAppearanceMixChanged" ToolTip="混合 · 昼夜与所选主题同时生效"/>
+                                         Checked="OnAppearanceMixChanged" ToolTip="混合 · 昼夜与所选主题同时生效">
+                                <RadioButton.Resources><Geometry x:Key="AppearanceGlyph">M 4,2 A 4,4 0 1 1 3.99,2 Z M 9,2 A 4,4 0 1 1 8.99,2 Z</Geometry></RadioButton.Resources>
+                            </RadioButton>
                         </c:FluidSelectionGrid>
                     </Border>
                     <Border Style="{StaticResource AppearanceGlassTrack}">
@@ -437,7 +445,9 @@
                             <RadioButton GroupName="ThemeMode" Tag="light" AutomationProperties.Name="日间" ToolTip="日间" Style="{StaticResource AppearanceGlassChoice}" Checked="OnThemeModeChanged">
                                 <RadioButton.Resources><Geometry x:Key="AppearanceGlyph">M6,5 h0.75 v0.75 h-0.75 Z M7,5 h0.75 v0.75 h-0.75 Z M8,5 h0.75 v0.75 h-0.75 Z M5,6 h0.75 v0.75 h-0.75 Z M6,6 h0.75 v0.75 h-0.75 Z M7,6 h0.75 v0.75 h-0.75 Z M8,6 h0.75 v0.75 h-0.75 Z M9,6 h0.75 v0.75 h-0.75 Z M5,7 h0.75 v0.75 h-0.75 Z M6,7 h0.75 v0.75 h-0.75 Z M7,7 h0.75 v0.75 h-0.75 Z M8,7 h0.75 v0.75 h-0.75 Z M9,7 h0.75 v0.75 h-0.75 Z M5,8 h0.75 v0.75 h-0.75 Z M6,8 h0.75 v0.75 h-0.75 Z M7,8 h0.75 v0.75 h-0.75 Z M8,8 h0.75 v0.75 h-0.75 Z M9,8 h0.75 v0.75 h-0.75 Z M6,9 h0.75 v0.75 h-0.75 Z M7,9 h0.75 v0.75 h-0.75 Z M8,9 h0.75 v0.75 h-0.75 Z M7,12 h0.65 v0.65 h-0.65 Z M7,13 h0.65 v0.65 h-0.65 Z M7,14 h0.65 v0.65 h-0.65 Z M12,7 h0.65 v0.65 h-0.65 Z M13,7 h0.65 v0.65 h-0.65 Z M14,7 h0.65 v0.65 h-0.65 Z M2,7 h0.65 v0.65 h-0.65 Z M1,7 h0.65 v0.65 h-0.65 Z M0,7 h0.65 v0.65 h-0.65 Z M7,2 h0.65 v0.65 h-0.65 Z M7,1 h0.65 v0.65 h-0.65 Z M7,0 h0.65 v0.65 h-0.65 Z M11,11 h0.65 v0.65 h-0.65 Z M12,12 h0.65 v0.65 h-0.65 Z M11,3 h0.65 v0.65 h-0.65 Z M12,2 h0.65 v0.65 h-0.65 Z M3,11 h0.65 v0.65 h-0.65 Z M2,12 h0.65 v0.65 h-0.65 Z M3,3 h0.65 v0.65 h-0.65 Z M2,2 h0.65 v0.65 h-0.65 Z</Geometry></RadioButton.Resources>
                             </RadioButton>
-                            <RadioButton GroupName="ThemeMode" Tag="theme" AutomationProperties.Name="默认" Style="{StaticResource AppearanceGlassChoice}" Checked="OnThemeModeChanged" ToolTip="默认 · 跟随主题"/>
+                            <RadioButton GroupName="ThemeMode" Tag="theme" AutomationProperties.Name="默认" Style="{StaticResource AppearanceGlassChoice}" Checked="OnThemeModeChanged" ToolTip="默认 · 跟随主题">
+                                <RadioButton.Resources><Geometry x:Key="AppearanceGlyph">M 6,0 L 12,6 6,12 0,6 Z M 6,3 V9</Geometry></RadioButton.Resources>
+                            </RadioButton>
                             <RadioButton GroupName="ThemeMode" Tag="dark" AutomationProperties.Name="夜间" ToolTip="夜间" Style="{StaticResource AppearanceGlassChoice}" Checked="OnThemeModeChanged">
                                 <RadioButton.Resources><Geometry x:Key="AppearanceGlyph">M4,1 h0.8 v0.8 h-0.8 Z M2,2 h0.8 v0.8 h-0.8 Z M3,2 h0.8 v0.8 h-0.8 Z M1,3 h0.8 v0.8 h-0.8 Z M2,3 h0.8 v0.8 h-0.8 Z M1,4 h0.8 v0.8 h-0.8 Z M2,4 h0.8 v0.8 h-0.8 Z M0,5 h0.8 v0.8 h-0.8 Z M1,5 h0.8 v0.8 h-0.8 Z M2,5 h0.8 v0.8 h-0.8 Z M0,6 h0.8 v0.8 h-0.8 Z M1,6 h0.8 v0.8 h-0.8 Z M2,6 h0.8 v0.8 h-0.8 Z M3,6 h0.8 v0.8 h-0.8 Z M0,7 h0.8 v0.8 h-0.8 Z M1,7 h0.8 v0.8 h-0.8 Z M2,7 h0.8 v0.8 h-0.8 Z M3,7 h0.8 v0.8 h-0.8 Z M1,8 h0.8 v0.8 h-0.8 Z M2,8 h0.8 v0.8 h-0.8 Z M3,8 h0.8 v0.8 h-0.8 Z M4,8 h0.8 v0.8 h-0.8 Z M1,9 h0.8 v0.8 h-0.8 Z M2,9 h0.8 v0.8 h-0.8 Z M3,9 h0.8 v0.8 h-0.8 Z M4,9 h0.8 v0.8 h-0.8 Z M5,9 h0.8 v0.8 h-0.8 Z M6,9 h0.8 v0.8 h-0.8 Z M7,9 h0.8 v0.8 h-0.8 Z M8,9 h0.8 v0.8 h-0.8 Z M9,9 h0.8 v0.8 h-0.8 Z M2,10 h0.8 v0.8 h-0.8 Z M3,10 h0.8 v0.8 h-0.8 Z M4,10 h0.8 v0.8 h-0.8 Z M5,10 h0.8 v0.8 h-0.8 Z M6,10 h0.8 v0.8 h-0.8 Z M7,10 h0.8 v0.8 h-0.8 Z M8,10 h0.8 v0.8 h-0.8 Z M4,11 h0.8 v0.8 h-0.8 Z M5,11 h0.8 v0.8 h-0.8 Z M6,11 h0.8 v0.8 h-0.8 Z M8,2 h0.48 v0.48 h-0.48 Z M10,1 h0.62 v0.62 h-0.62 Z M11,3 h0.46 v0.46 h-0.46 Z M10,5 h0.42 v0.42 h-0.42 Z M8,5 h0.38 v0.38 h-0.38 Z M9,7 h0.48 v0.48 h-0.48 Z</Geometry></RadioButton.Resources>
                             </RadioButton>
@@ -475,7 +485,7 @@
                         </Button>
                     </c:FluidSelectionGrid>
                 </Border>
-<ScrollViewer x:Name="RootScroll" Grid.Column="1" Margin="12,16,0,12" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"><StackPanel Margin="0,0,12,8"><StackPanel x:Name="PageDisplay" Visibility="Visible"><TextBlock Text="显示与样式" FontSize="22" FontWeight="SemiBold"/><TextBlock Text="选择电量陪伴你的方式。" FontSize="13" Foreground="{DynamicResource QuietTextBrush}" Margin="0,6,0,12"/><TextBlock Text="显示方式" Style="{StaticResource Section}"/>
+<ScrollViewer x:Name="RootScroll" Grid.Column="1" Margin="16,18,0,12" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"><StackPanel Margin="0,0,16,8"><StackPanel x:Name="PageDisplay" Visibility="Visible"><TextBlock Text="显示与样式" FontSize="22" FontWeight="SemiBold"/><TextBlock Text="选择电量陪伴你的方式。" FontSize="13" Foreground="{DynamicResource QuietTextBrush}" Margin="0,4,0,8"/><TextBlock Text="显示方式" Style="{StaticResource Section}"/>
                         <Border Background="{DynamicResource ControlFillBrush}" CornerRadius="13" Padding="4"
                                 Margin="0,0,0,10">
                             <c:FluidSelectionGrid x:Name="SurfaceChoices" Columns="6" SixColumnThreshold="492"
@@ -729,7 +739,7 @@
                                 </Grid>
                             </StackPanel>
                         </StackPanel>
-                    </Border></StackPanel><StackPanel x:Name="PageDevices" Visibility="Collapsed"><TextBlock Text="我的设备" FontSize="22" FontWeight="SemiBold"/><TextBlock Text="勾选要常驻显示的设备。" FontSize="13" Foreground="{DynamicResource QuietTextBrush}" Margin="0,6,0,12"/><TextBlock Text="显示设备 · 全部视图同步（最多 6 台）" Style="{StaticResource Section}"/>
+                    </Border></StackPanel><StackPanel x:Name="PageDevices" Visibility="Collapsed"><TextBlock Text="我的设备" FontSize="22" FontWeight="SemiBold"/><TextBlock Text="勾选要常驻显示的设备。" FontSize="13" Foreground="{DynamicResource QuietTextBrush}" Margin="0,4,0,8"/><TextBlock Text="显示设备 · 全部视图同步（最多 6 台）" Style="{StaticResource Section}"/>
 <Border Style="{StaticResource Card}">
                         <StackPanel>
                             <Grid Margin="0,0,0,6">
@@ -866,7 +876,7 @@
                     <CheckBox x:Name="DockWallpaperEngineBox" Content="卡片窗跟随 Wallpaper Engine" Margin="0,4,0,0"
                               Foreground="{DynamicResource TextBrush}"
                               Checked="OnDockWallpaperEngineChanged" Unchecked="OnDockWallpaperEngineChanged"/>
-</StackPanel><StackPanel x:Name="PageBehavior" Visibility="Collapsed"><TextBlock Text="常驻与交互" FontSize="22" FontWeight="SemiBold"/><TextBlock Text="放在合适的位置，保持安静。" FontSize="13" Foreground="{DynamicResource QuietTextBrush}" Margin="0,6,0,12"/><TextBlock Text="窗口行为" Style="{StaticResource Section}"/>
+</StackPanel><StackPanel x:Name="PageBehavior" Visibility="Collapsed"><TextBlock Text="常驻与交互" FontSize="22" FontWeight="SemiBold"/><TextBlock Text="放在合适的位置，保持安静。" FontSize="13" Foreground="{DynamicResource QuietTextBrush}" Margin="0,4,0,8"/><TextBlock Text="窗口行为" Style="{StaticResource Section}"/>
 <Border Style="{StaticResource Card}">
                         <StackPanel>
                             <CheckBox x:Name="TopmostBox" Content="窗口置顶（一直压在其他窗口上面）" FontSize="11" Checked="OnTopmostChanged" Unchecked="OnTopmostChanged"/>
@@ -893,7 +903,7 @@
                             </Grid>
                             <CheckBox x:Name="AutoStartCheck" Content="开机自启" Margin="0,12,0,0" Click="OnAutoStartClick"/>
                         </StackPanel>
-                    </Border></StackPanel><StackPanel x:Name="PageBattery" Visibility="Collapsed"><TextBlock Text="电量与提醒" FontSize="22" FontWeight="SemiBold"/><TextBlock Text="只展示有依据的设备读数。" FontSize="13" Foreground="{DynamicResource QuietTextBrush}" Margin="0,6,0,12"/><TextBlock Text="刷新与提醒" Style="{StaticResource Section}"/>
+                    </Border></StackPanel><StackPanel x:Name="PageBattery" Visibility="Collapsed"><TextBlock Text="电量与提醒" FontSize="22" FontWeight="SemiBold"/><TextBlock Text="只展示有依据的设备读数。" FontSize="13" Foreground="{DynamicResource QuietTextBrush}" Margin="0,4,0,8"/><TextBlock Text="刷新与提醒" Style="{StaticResource Section}"/>
 <Border Style="{StaticResource Card}">
                         <StackPanel>
                             <Grid>
@@ -928,7 +938,7 @@
                                 </StackPanel>
                             </DockPanel>
                         </StackPanel>
-                    </Border></StackPanel><StackPanel x:Name="PageHelp" Visibility="Collapsed"><TextBlock Text="帮助与高级" FontSize="22" FontWeight="SemiBold"/><TextBlock Text="诊断、更新与维护。" FontSize="13" Foreground="{DynamicResource QuietTextBrush}" Margin="0,6,0,12"/><Grid Margin="0,10,0,0">
+                    </Border></StackPanel><StackPanel x:Name="PageHelp" Visibility="Collapsed"><TextBlock Text="帮助与高级" FontSize="22" FontWeight="SemiBold"/><TextBlock Text="诊断、更新与维护。" FontSize="13" Foreground="{DynamicResource QuietTextBrush}" Margin="0,4,0,8"/><Grid Margin="0,10,0,0">
                                 <TextBlock Text="自动检查更新" Style="{StaticResource RowText}"/>
                                 <CheckBox x:Name="AutoUpdateBox" HorizontalAlignment="Right" VerticalAlignment="Center" Click="OnAutoUpdateClick"/>
                             </Grid><TextBlock Text="帮助与反馈" Style="{StaticResource Section}"/>

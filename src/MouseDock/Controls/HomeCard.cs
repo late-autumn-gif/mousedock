@@ -44,7 +44,7 @@ internal sealed class HomeCard : StackPanel
     internal static readonly string[] Styles = ["细条", "圆环", "大数字", "分段", "电池图标"];
     private readonly HomeTile tile;
     private readonly bool editing;
-    private readonly Brush ink, dim, accent, track;
+    private readonly Brush ink, dim, accent, track, warning, charging;
     public Brush Ink => ink;
     private readonly List<string> details = [];
     internal string Summary => string.Join("\n", details);
@@ -59,9 +59,14 @@ internal sealed class HomeCard : StackPanel
         var theme = App.Theme;
         ink = new SolidColorBrush(theme.Text);
         dim = new SolidColorBrush(ColorContrast.Legible(theme.TextDim, [theme.Surface]));
-        accent = new SolidColorBrush(ColorContrast.Legible(theme.Accent, [theme.Surface], 3));
+        accent = new SolidColorBrush(ColorContrast.Legible(theme.Accent, [theme.Surface, Palette.ElevatedSurface(theme)]));
+        Color[] surfaces = [theme.Surface, Palette.ElevatedSurface(theme)];
+        var low = (SolidColorBrush)AppearanceColors.LowBatteryBrush(App.Settings, text: true);
+        var charge = (SolidColorBrush)AppearanceColors.BatteryState(ink, 50, 0, true, text: true);
+        warning = new SolidColorBrush(ColorContrast.Legible(low.Color, surfaces));
+        charging = new SolidColorBrush(ColorContrast.Legible(charge.Color, surfaces));
         track = new SolidColorBrush(Palette.Mix(theme.Surface, theme.Text, .16));
-        VerticalAlignment = VerticalAlignment.Center;
+        VerticalAlignment = VerticalAlignment.Top;
         Refresh();
     }
 
@@ -72,6 +77,44 @@ internal sealed class HomeCard : StackPanel
         VerticalAlignment = VerticalAlignment.Center
     };
 
+    // 相同读数沿用当前视觉树。快照不参与设备匹配，也不向 UI 提供任何缓存电量。
+    private readonly record struct ReadingState(string Id, string Name, DeviceKind Kind, bool Connected, int Level,
+        bool Stale, bool Estimated, bool Charging, bool Full, bool Enabled, int? Voltage, int? Cached, string Band)
+    {
+        internal ReadingState(DeviceInfo d) : this(d.Id, d.DisplayName, d.Kind, d.Connected, d.Level, d.IsStale,
+            d.IsBatteryEstimated, d.Charging, d.ChargeFull, d.RecognitionEnabled, d.Millivolts, d.CachedCentivolts, d.BatteryBand) { }
+    }
+
+    private readonly List<ReadingState> readings = [];
+    private int lastThreshold = int.MinValue;
+    private readonly List<HomeReading> timeline = [];
+
+    private bool Changed(IList<DeviceInfo> devices, DeviceInfo device, HomeLayout home)
+    {
+        bool single = tile.Kind is HomeKind.Device or HomeKind.Battery;
+        int count = single ? (device == null ? 0 : 1) : devices.Count;
+        bool changed = lastThreshold != App.Settings.LowBatteryWarn || readings.Count != count;
+        lastThreshold = App.Settings.LowBatteryWarn;
+        if (readings.Count > count) readings.RemoveRange(count, readings.Count - count);
+        for (int i = 0; i < count; i++)
+        {
+            var current = new ReadingState(single ? device : devices[i]);
+            if (i == readings.Count) readings.Add(current);
+            else if (current != readings[i])
+            {
+                readings[i] = current;
+                changed = true;
+            }
+        }
+        if (tile.Kind == HomeKind.Timeline && !timeline.SequenceEqual(home.History))
+        {
+            timeline.Clear();
+            timeline.AddRange(home.History);
+            changed = true;
+        }
+        return changed;
+    }
+
     internal void Refresh()
     {
         var devices = App.Battery.VisibleDevices;
@@ -80,16 +123,18 @@ internal sealed class HomeCard : StackPanel
         {
             var apps = App.Dock?.DriverApps;
             bool loading = apps == null && home.Drivers.Count > 0;
+            if (Children.Count != 0 && (loading && driverIds == null || home.Drivers.Count == 0 && driverIds is { Length: 0 })) return;
             string[] ids = loading ? null : DriverLauncher.Favorites(home.Drivers, apps).Select(e => e.Id).ToArray();
             if (driverIds == null || loading || !driverIds.SequenceEqual(ids)) BuildDrivers(ids);
             return;
         }
         var device = tile.DeviceId.Length == 0 ? devices.FirstOrDefault() : HomeLayout.Find(devices, tile.DeviceId);
+        if (tile.Kind != HomeKind.Drivers && !Changed(devices, device, home)) return;
         string title = tile.Kind == HomeKind.Device ? device?.DisplayName ?? "设备已断开" : tile.Title;
         Children.Clear();
         details.Clear();
         details.Add(title);
-        var heading = new DockPanel { Margin = new(0, 0, editing ? 17 : 0, 5) };
+        var heading = new DockPanel { Margin = new(0, 0, editing ? 18 : 0, 6) };
         if (tile.Kind == HomeKind.Device && device != null)
             heading.Children.Add(new DeviceGlyph { Kind = device.Kind, GlyphBrush = ink, Width = 14, Height = 14, Margin = new(0, 0, 5, 0) });
         if (!editing && tile.Kind != HomeKind.Device)
@@ -98,7 +143,7 @@ internal sealed class HomeCard : StackPanel
             DockPanel.SetDock(arrow, Dock.Right);
             heading.Children.Add(arrow);
         }
-        heading.Children.Add(Label(title, editing ? 13 : 12, true));
+        heading.Children.Add(Label(title, 13, true));
         Children.Add(heading);
         switch (tile.Kind)
         {
@@ -114,13 +159,13 @@ internal sealed class HomeCard : StackPanel
                 break;
             case HomeKind.Drivers:
                 if (App.Dock?.DriverApps is { } apps)
-                    Rows(DriverLauncher.Favorites(home.Drivers, apps).Select(d => (d.Name, "驱动" + d.Source)), "管理收藏");
+                    Rows(DriverLauncher.Favorites(home.Drivers, apps).Select(d => (d.Name, "驱动" + d.Source, accent)), "管理收藏");
                 else Rows([], home.Drivers.Count == 0 ? "管理收藏" : "正在检测驱动…");
                 break;
             case HomeKind.Timeline:
                 Rows(home.History.Where(h => (tile.DeviceId == "" || tile.DeviceId == h.DeviceId) &&
                         HomeLayout.Find(devices, h.DeviceId) != null)
-                    .Select(h => ($"{h.At:HH:mm}  {HomeLayout.Find(devices, h.DeviceId).DisplayName}", h.Level)),
+                    .Select(h => ($"{h.At:HH:mm}  {HomeLayout.Find(devices, h.DeviceId).DisplayName}", h.Level, accent)),
                     "等待电量记录");
                 break;
         }
@@ -140,7 +185,7 @@ internal sealed class HomeCard : StackPanel
         manage.Click += (_, _) => ManageDrivers?.Invoke(manage);
         DockPanel.SetDock(manage, Dock.Right);
         header.Children.Add(manage);
-        header.Children.Add(Label(tile.Title, 12, true));
+        header.Children.Add(Label(tile.Title, 13, true));
         Children.Add(header);
         if (driverIds == null)
         {
@@ -178,19 +223,26 @@ internal sealed class HomeCard : StackPanel
         }
     }
 
-    private static (string, string) Reading(DeviceInfo d) =>
+    private (string, string, Brush) Reading(DeviceInfo d) =>
         (d.DisplayName, !d.Connected ? "—" : d.CachedCentivolts.HasValue ? "缓存 " + d.LevelText :
-            d.IsStale ? "已过期" : d.LevelText + (d.IsChargingActive ? " ↑" : d.IsFullActive ? " ✓" : ""));
+            d.IsStale ? "已过期" : d.LevelText + (d.IsChargingActive ? " ↑" : d.IsFullActive ? " ✓" : ""), StateBrush(d));
 
-    private void Rows(IEnumerable<(string Name, string Value)> rows, string empty)
+    private Brush StateBrush(DeviceInfo device)
+    {
+        if (device is not { Connected: true, IsStale: false, HasLevel: true, CachedCentivolts: null }) return dim;
+        if (device.IsChargingActive) return charging;
+        return !device.IsFullActive && device.Level <= App.Settings.LowBatteryWarn ? warning : accent;
+    }
+
+    private void Rows(IEnumerable<(string Name, string Value, Brush Color)> rows, string empty)
     {
         int count = 0;
-        foreach (var (name, value) in rows)
+        foreach (var (name, value, color) in rows)
         {
             details.Add(name + "  " + value);
             if (++count > (tile.Large ? 4 : 2)) continue;
             var row = new DockPanel { Margin = new(0, 2, 0, 1) };
-            var right = Label(value, 12, true, accent);
+            var right = Label(value, 12, true, color);
             right.Margin = new(4, 0, 0, 0);
             DockPanel.SetDock(right, Dock.Right);
             row.Children.Add(right);
@@ -210,9 +262,7 @@ internal sealed class HomeCard : StackPanel
         if (device != null && tile.Kind == HomeKind.Battery) details.Add(device.DisplayName);
         details.Add(level + "  " + status);
         int value = active ? device.Level : -1;
-        var warning = App.Theme.Low.A == 0 ? Color.FromRgb(230, 71, 79) : App.Theme.Low;
-        var color = value >= 0 && value <= App.Settings.LowBatteryWarn && !device.IsChargingActive && !device.IsFullActive
-            ? new SolidColorBrush(ColorContrast.Legible(warning, [App.Theme.Surface])) : accent;
+        var color = StateBrush(device);
         var line = new DockPanel();
         if (tile.Face is BatteryFace.Ring or BatteryFace.Battery)
             line.Children.Add(new Gauge(tile.Face, value, color, track)
@@ -222,9 +272,9 @@ internal sealed class HomeCard : StackPanel
         var percent = Label(level, tile.Face == BatteryFace.Number ? 29 : 21, true, color == accent ? ink : color);
         percent.Margin = new(0, 0, 8, 0);
         line.Children.Add(percent);
-        if (editing || tile.Large) line.Children.Add(Label(status, 11, false, dim));
+        if (tile.Large) line.Children.Add(Label(status, 11, false, dim));
         Children.Add(line);
-        if (!editing && !tile.Large) Children.Add(Label(status, 11, false, dim));
+        if (!tile.Large) Children.Add(Label(status, 11, false, dim));
         if (tile.Face is BatteryFace.Line or BatteryFace.Segments)
             Children.Add(new Gauge(tile.Face, value, color, track) { Height = 4, Margin = new(0, 7, 0, 0) });
     }

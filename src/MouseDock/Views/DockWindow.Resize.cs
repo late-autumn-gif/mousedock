@@ -24,7 +24,7 @@ public partial class DockWindow
         // A near-transparent window background gives the rounded cutouts a native hit target.
         PreviewMouseDown += (_, e) =>
         {
-            if (e.ChangedButton == MouseButton.Left && e.ClickCount == 1 && BeginCardResize(e.GetPosition(this))) e.Handled = true;
+            if (EditorView == null && e.ChangedButton == MouseButton.Left && e.ClickCount == 1 && BeginCardResize(e.GetPosition(this))) e.Handled = true;
         };
         PreviewMouseMove += OnCardResizeMove;
         PreviewMouseLeftButtonUp += (_, e) =>
@@ -74,6 +74,7 @@ public partial class DockWindow
 
     private void OnCardResizeMove(object sender, MouseEventArgs e)
     {
+        if (EditorView != null) return;
         if (_cardResizeEdges == 0)
         {
             Cursor = CardEdges(e.GetPosition(this)) switch

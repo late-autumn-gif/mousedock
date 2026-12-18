@@ -486,6 +486,7 @@ namespace MouseDock
         private void BuildTray()
         {
             var menu = CreateTrayMenu();
+            lastTrayFrame = null;
             _tray = new WinForms.NotifyIcon
             {
                 Icon = BuildTrayIcon(),
@@ -563,6 +564,10 @@ namespace MouseDock
         [System.Runtime.InteropServices.DllImport("user32.dll")] private static extern bool DestroyIcon(IntPtr icon);
 
         /// <summary>托盘图标跟着电量走：正常绿、低电量红（还会闪）、充电绿、未知灰。</summary>
+        private readonly record struct TrayFrame(int Level, bool Charging, bool Full, bool Dim, bool Light,
+            int Threshold, string Low, string Charge, string Palette, bool Multi = false);
+        private static TrayFrame? lastTrayFrame;
+
         private static void UpdateTrayIcon()
         {
             if (_tray == null) return;
@@ -570,9 +575,12 @@ namespace MouseDock
             bool deviceTraysCharging = trayTargets.Any(device => device.IsChargingNumber);
             int breathFrame = deviceTraysCharging && SystemParameters.ClientAreaAnimation
                 ? (int)(Environment.TickCount64 % 1800 / 120) : 0;
-            _deviceTrays?.Sync(trayTargets,
-                $"{Theme.Name}/{Theme.Accent}/{Theme.Text}/{Theme.TextDim}/{Settings.LowBatteryWarn}/{AppearanceColors.LowBatteryOverride(Settings)}/" +
-                $"{Settings.ChargingColor}/{_trayBlinkOn}/{breathFrame}/{string.Join(",", (Settings.TrayColors ?? new()).OrderBy(p => p.Key))}");
+            var colors = Settings.TrayColors is { Count: > 0 } custom
+                ? string.Join(",", custom.OrderBy(p => p.Key)) : "";
+            string lowColor = AppearanceColors.LowBatteryOverride(Settings);
+            if (_deviceTrays != null && (Settings.MultiTray || _deviceTrays.Count > 0))
+                _deviceTrays.Sync(trayTargets, $"{Theme.IsLight}/{Settings.LowBatteryWarn}/{lowColor}/{Settings.ChargingColor}/{colors}",
+                    breathFrame, _trayBlinkOn, Settings.LowBatteryWarn);
 
             var dev = Battery.VisibleDevices
                 .OrderByDescending(d => d.IsChargingActive).ThenByDescending(d => d.HasLevel).FirstOrDefault();
@@ -583,12 +591,21 @@ namespace MouseDock
 
             try
             {
-                var replacement = Settings.MultiTray ? BuildTrayIcon() :
-                    RenderTrayIcon(level, charging, (low || charging) && _trayBlinkOn, dev?.IsFullActive == true);
-                var previous = _tray.Icon;
-                try { _tray.Icon = replacement; }
-                catch { replacement.Dispose(); throw; }
-                previous?.Dispose();
+                // 多托盘的主图标是静态的，充电动画只需刷新对应设备。仅保存上次成功渲染的参数。
+                var frame = Settings.MultiTray ? new TrayFrame { Multi = true } :
+                    new TrayFrame(level, charging, dev?.IsFullActive == true, low && _trayBlinkOn, Theme.IsLight,
+                        Settings.LowBatteryWarn, lowColor, Settings.ChargingColor, colors);
+                if (lastTrayFrame != frame || _tray.Icon == null ||
+                    (frame.Charging && level >= 0 && SystemParameters.ClientAreaAnimation))
+                {
+                    var replacement = frame.Multi ? BuildTrayIcon() :
+                        RenderTrayIcon(level, charging, frame.Dim, frame.Full);
+                    var previous = _tray.Icon;
+                    try { _tray.Icon = replacement; }
+                    catch { replacement.Dispose(); throw; }
+                    lastTrayFrame = frame;
+                    previous?.Dispose();
+                }
                 string trayText = level >= 0
                     ? $"MouseDock · {dev.DisplayName} {dev.CompactLevelText}%" + (charging ? "（充电中）" : "")
                     : dev?.CachedCentivolts != null ? $"MouseDock · {dev.DisplayName} · 缓存 {dev.LevelText}"
@@ -628,7 +645,7 @@ namespace MouseDock
         {
             var color = IconComposition.IdentityColor(device.Id);
             return RenderTrayIconCore(device.Level, device.IsChargingActive,
-                (device.IsChargingActive || device.Level >= 0 && device.Level <= Settings.LowBatteryWarn) && _trayBlinkOn,
+                !device.IsFullActive && AppearanceColors.IsLowBattery(device.Level, Settings.LowBatteryWarn) && _trayBlinkOn,
                 device.IsFullActive, color);
         }
 
@@ -974,7 +991,7 @@ namespace MouseDock
             var hover = highContrast ? SystemColors.HighlightColor : Palette.Mix(surface, theme.Text, 0.09);
             var resources = menu.Resources;
             resources["PetMenuSurface"] = new SolidColorBrush(surface);
-            resources["PetMenuBorder"] = new SolidColorBrush(highContrast ? SystemColors.MenuTextColor : theme.IsLight ? Palette.Mix(surface, theme.Text, 0.19) : Palette.NightBorder);
+            resources["PetMenuBorder"] = new SolidColorBrush(highContrast ? SystemColors.MenuTextColor : theme.IsLight ? Palette.Mix(surface, theme.Text, 0.19) : theme.Border);
             resources["PetMenuText"] = new SolidColorBrush(highContrast ? SystemColors.MenuTextColor : ColorContrast.Legible(theme.Text, [surface]));
             resources["PetMenuHover"] = new SolidColorBrush(hover);
             resources["PetMenuHoverText"] = new SolidColorBrush(highContrast ? SystemColors.HighlightTextColor : ColorContrast.Legible(theme.Text, [hover]));
@@ -1085,7 +1102,7 @@ namespace MouseDock
 
         public static void SaveWindowPositions()
         {
-            if (Dock != null && Dock.IsVisible && _trayHover?.Owns(Dock) != true) { Settings.DockX = Dock.Left; Settings.DockY = Dock.Top; }
+            if (Dock != null && Dock.EditorView == null && Dock.IsVisible && _trayHover?.Owns(Dock) != true) { Settings.DockX = Dock.Left; Settings.DockY = Dock.Top; }
             if (Mini != null && Mini.IsVisible && _trayHover?.Owns(Mini) != true) { Settings.MiniX = Mini.Left; Settings.MiniY = Mini.Top; }
             if (Icon != null && Icon.IsVisible && _trayHover?.Owns(Icon) != true) { Settings.IconX = Icon.Left; Settings.IconY = Icon.Top; }
             SaveSettings();

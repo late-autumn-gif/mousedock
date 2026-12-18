@@ -58,12 +58,58 @@ public partial class DockWindow
     private void EditHome(object sender, RoutedEventArgs e) => EditHome();
     private void AddWidgetClick(object sender, RoutedEventArgs e) => EditHome(true);
 
+    internal LayoutEditor EditorView { get; private set; }
+    private Rect beforeEdit;
+    private SizeToContent beforeSizing;
+
     internal void EditHome(bool catalog = false)
     {
-        var editor = new LayoutEditorWindow { Owner = this };
-        if (catalog) editor.ShowCatalog(null, null);
-        KeepEditorOnScreen(editor);
-        editor.ShowDialog();
+        if (EditorView == null)
+        {
+            beforeEdit = new Rect(Left, Top, ActualWidth, ActualHeight);
+            beforeSizing = SizeToContent;
+            var editor = new LayoutEditor(EndEdit);
+            editor.HeightRequested += FitEditor;
+            EditorView = editor;
+            Dashboard.Visibility = Visibility.Collapsed;
+            CardHost.Children.Add(editor);
+            editor.RequestHeight();
+            editor.Focus();
+        }
+        if (catalog) EditorView.ShowCatalog(null, null);
+    }
+
+    private void FitEditor(double desiredHeight)
+    {
+        var work = CardWorkArea(VisualTreeHelper.GetDpi(this));
+        double w = Math.Min(work.Width, Math.Max(316, beforeEdit.Width));
+        double h = Math.Min(work.Height, Math.Max(desiredHeight, beforeSizing == SizeToContent.Manual ? beforeEdit.Height : 0));
+        ApplyCardBounds(new Rect(Math.Clamp(beforeEdit.Left, work.Left, work.Right - w),
+            Math.Clamp(beforeEdit.Top, work.Top, work.Bottom - h), w, h));
+    }
+
+    private void EndEdit()
+    {
+        if (EditorView == null) return;
+        var editor = EditorView;
+        EditorView = null;
+        editor.HeightRequested -= FitEditor;
+        editor.CancelDrag();
+        CardHost.Children.Remove(editor);
+        Dashboard.Visibility = Visibility.Visible;
+        if (beforeSizing == SizeToContent.Manual) ApplyCardBounds(beforeEdit);
+        else
+        {
+            Root.Width = _defaultCardWidth;
+            Width = Height = double.NaN;
+            SizeToContent = beforeSizing;
+        }
+        RefreshDevices();
+        UpdateLayout();
+        var work = CardWorkArea(VisualTreeHelper.GetDpi(this));
+        Left = Math.Clamp(beforeEdit.Left, work.Left, Math.Max(work.Left, work.Right - ActualWidth));
+        Top = Math.Clamp(beforeEdit.Top, work.Top, Math.Max(work.Top, work.Bottom - ActualHeight));
+        if (IsVisible) EditLayout.Focus();
     }
 
     private void KeepEditorOnScreen(Window editor)
@@ -134,7 +180,7 @@ public partial class DockWindow
                 {
                     Style = (Style)FindResource("DockAction"), Background = face.Background,
                     Content = face, Padding = new Thickness(10, 9, 10, 9), MinHeight = 88,
-                    HorizontalContentAlignment = HorizontalAlignment.Stretch
+                    HorizontalContentAlignment = HorizontalAlignment.Stretch, VerticalContentAlignment = VerticalAlignment.Top
                 };
                 AutomationProperties.SetName(button, tile.Title);
                 button.Click += (_, _) => ShowWidgetMenu(button, tile);

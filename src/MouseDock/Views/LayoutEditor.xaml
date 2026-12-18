@@ -1,56 +1,53 @@
-<Window x:Class="MouseDock.Views.LayoutEditorWindow"
+<UserControl x:Class="MouseDock.Views.LayoutEditor"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:c="clr-namespace:MouseDock.Controls"
-        Title="编辑布局" Width="422" Height="370" WindowStartupLocation="CenterOwner"
-        WindowStyle="None" AllowsTransparency="True" Background="Transparent" ResizeMode="NoResize"
-        FontFamily="Segoe UI, Microsoft YaHei UI" ShowInTaskbar="False" UseLayoutRounding="True"
+        Focusable="True" Foreground="{DynamicResource Ink}" UseLayoutRounding="True"
+        AutomationProperties.Name="编辑布局"
         PreviewKeyDown="OnKey">
-    <Window.Resources><ResourceDictionary Source="HomeStyles.xaml"/></Window.Resources>
-    <Border CornerRadius="17" Margin="9" Padding="14,12,14,14" Background="{DynamicResource Page}"
-            BorderBrush="{DynamicResource Outline}" BorderThickness="1">
-        <Border.Effect><DropShadowEffect BlurRadius="14" Opacity=".22" ShadowDepth="3"/></Border.Effect>
+    <UserControl.Resources><ResourceDictionary Source="HomeStyles.xaml"/></UserControl.Resources>
+    <Border Background="{DynamicResource Page}" Margin="-6" Padding="6" CornerRadius="10">
         <Grid>
             <Grid x:Name="Editor">
                 <Grid.RowDefinitions>
                     <RowDefinition Height="36"/><RowDefinition Height="*"/>
                     <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/>
                 </Grid.RowDefinitions>
-                <DockPanel MouseLeftButtonDown="MoveWindow">
-                    <Button DockPanel.Dock="Right" x:Name="Done" Content="完成" MinWidth="66" FontWeight="SemiBold"
+                <DockPanel>
+                    <Button DockPanel.Dock="Right" x:Name="Done" Content="完成" MinWidth="54" FontWeight="SemiBold"
                             Background="{DynamicResource Accent}" Foreground="{DynamicResource OnAccent}" Click="Commit"/>
                     <Button DockPanel.Dock="Right" Content="取消" x:Name="Cancel" Click="CancelEdit" Margin="5,0,8,0"/>
                     <Button DockPanel.Dock="Right" Content="&#xE7A7;" x:Name="Undo" FontFamily="Segoe MDL2 Assets"
                             ToolTip="撤销 (Ctrl+Z)" AutomationProperties.Name="撤销" Click="UndoChange"/>
-                    <TextBlock Text="编辑布局" FontSize="18" FontWeight="Bold" VerticalAlignment="Center"/>
+                    <TextBlock Text="编辑布局" FontSize="16" FontWeight="SemiBold" VerticalAlignment="Center"/>
                 </DockPanel>
                 <Grid Grid.Row="1" Margin="0,12,0,6">
-                    <ScrollViewer x:Name="Scroll" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+                    <ScrollViewer x:Name="Scroll" CanContentScroll="False" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
                         <c:HomeBoard x:Name="Board" VerticalAlignment="Top"/>
                     </ScrollViewer>
-                    <TextBlock x:Name="Empty" Text="添加小组件，或在设置中勾选要显示的设备" FontSize="13"
+                    <TextBlock x:Name="Empty" TextWrapping="Wrap" TextAlignment="Center" Text="添加小组件，或在设置中勾选要显示的设备" FontSize="13"
                                HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="{DynamicResource Dim}"/>
                 </Grid>
-                <Border x:Name="Strip" Grid.Row="2" Padding="4" CornerRadius="22" BorderThickness="1"
+                <Border x:Name="Strip" Grid.Row="2" Padding="4" CornerRadius="12" BorderThickness="1"
                         Background="{DynamicResource Card}" BorderBrush="{DynamicResource Outline}">
                     <Grid>
                         <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*"/><ColumnDefinition Width="114"/><ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="*"/><ColumnDefinition Width="88"/><ColumnDefinition Width="*"/>
                         </Grid.ColumnDefinitions>
-                        <Button x:Name="StyleButton" Click="ChooseStyle" HorizontalAlignment="Left">
+                        <Button x:Name="StyleButton" Padding="5,5" Click="ChooseStyle" HorizontalAlignment="Left">
                             <StackPanel Orientation="Horizontal">
                                 <TextBlock x:Name="StyleGlyph" FontFamily="Segoe MDL2 Assets" VerticalAlignment="Center" FontSize="13"/>
                                 <TextBlock x:Name="StyleText" Margin="6,0" Text="样式"/>
                                 <TextBlock x:Name="StyleArrow" FontFamily="Segoe MDL2 Assets" VerticalAlignment="Center" FontSize="10" Text="&#xE70D;"/>
                             </StackPanel>
                         </Button>
-                        <Border Grid.Column="1" CornerRadius="17" Background="{DynamicResource Wash}" Padding="2">
+                        <Border Grid.Column="1" CornerRadius="9" Background="{DynamicResource Wash}" Padding="2">
                             <UniformGrid Columns="2">
                                 <Button x:Name="Small" Content="▫  小" Padding="2,4" Click="ResizeTile"/>
                                 <Button x:Name="Large" Content="□  大" Padding="2,4" Click="ResizeTile"/>
                             </UniformGrid>
                         </Border>
-                        <Button Grid.Column="2" x:Name="Remove" HorizontalAlignment="Right" Click="ToggleTile">
+                        <Button Grid.Column="2" x:Name="Remove" Padding="5,5" HorizontalAlignment="Right" Click="ToggleTile">
                             <StackPanel Orientation="Horizontal">
                                 <TextBlock x:Name="RemoveGlyph" FontFamily="Segoe MDL2 Assets" VerticalAlignment="Center" FontSize="13" Margin="0,0,5,0"/>
                                 <TextBlock x:Name="RemoveText"/>
@@ -59,17 +56,17 @@
                     </Grid>
                 </Border>
                 <StackPanel Grid.Row="3">
-                    <TextBlock x:Name="Error" Visibility="Collapsed" Margin="0,6" Text="无法保存布局，请检查设置目录权限后重试。"/>
+                    <TextBlock x:Name="Error" TextWrapping="Wrap" Visibility="Collapsed" Margin="0,6" Text="无法保存布局，请检查设置目录权限后重试。"/>
                     <Button x:Name="OpenCatalog" Margin="0,12,0,0" Background="{DynamicResource Tint}" Height="39"
                             Foreground="{DynamicResource Accent}" FontWeight="SemiBold" Content="＋  添加小组件" Click="ShowCatalog"/>
                 </StackPanel>
             </Grid>
             <Grid x:Name="Catalog" Visibility="Collapsed">
                 <Grid.RowDefinitions><RowDefinition Height="36"/><RowDefinition Height="*"/></Grid.RowDefinitions>
-                <DockPanel MouseLeftButtonDown="MoveWindow">
+                <DockPanel>
                     <Button DockPanel.Dock="Right" x:Name="Back" Content="&#xE8BB;" FontFamily="Segoe MDL2 Assets"
                             ToolTip="返回编辑布局" AutomationProperties.Name="返回编辑布局" Click="HideCatalog"/>
-                    <TextBlock Text="添加小组件" VerticalAlignment="Center" FontSize="18" FontWeight="Bold"/>
+                    <TextBlock Text="添加小组件" VerticalAlignment="Center" FontSize="16" FontWeight="SemiBold"/>
                 </DockPanel>
                 <ScrollViewer x:Name="GalleryScroll" Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Margin="0,6,0,0">
                     <StackPanel>
@@ -80,4 +77,4 @@
             </Grid>
         </Grid>
     </Border>
-</Window>
+</UserControl>

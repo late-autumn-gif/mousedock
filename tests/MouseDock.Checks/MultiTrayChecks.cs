@@ -93,7 +93,7 @@ internal static class MultiTrayChecks
         var sync = type.GetMethod("Sync", BindingFlags.Instance | BindingFlags.NonPublic)!;
         Forms.NotifyIcon[] Icons() => (Forms.NotifyIcon[])type.GetProperty("Icons",
             BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(group)!;
-        void Sync(params DeviceInfo[] devices) => sync.Invoke(group, [devices, "theme"]);
+        void Sync(params DeviceInfo[] devices) => sync.Invoke(group, [devices, "theme", 0, false, 20]);
         var first = new DeviceInfo { Id = "a", Name = "First", Level = 67 };
         var second = new DeviceInfo { Id = "b", Name = "Second", Level = 33 };
         Sync(first, second);
@@ -101,6 +101,12 @@ internal static class MultiTrayChecks
         Require(original.Length == 2 && original.All(icon => icon.Visible), "Device icons were not created.");
         Sync(second, first);
         Require(draws == 2 && menus == 2 && Icons().Contains(original[0]), "An unchanged refresh recreated resources.");
+        first.Charging = true;
+        Sync(first, second);
+        int beforeFrame = draws;
+        sync.Invoke(group, [new[] { first, second }, "theme", 3, true, 20]);
+        Require(draws == beforeFrame + 1, "A charging frame redrew a stationary tray icon.");
+        first.Charging = false;
         first.Name = "Renamed";
         Sync(first, second);
         Require(original[0].ContextMenuStrip!.Items[0].Text == "Renamed",

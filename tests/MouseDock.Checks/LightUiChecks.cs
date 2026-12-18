@@ -200,6 +200,12 @@ internal static class LightUiChecks
     private static extern int GetWindowLong(IntPtr handle, int index);
     [System.Runtime.InteropServices.DllImport("user32.dll")]
     private static extern int SetWindowLong(IntPtr handle, int index, int value);
+    internal static void ShowFixtureInTaskbar(Window window)
+    {
+        var handle = new System.Windows.Interop.WindowInteropHelper(window).Handle;
+        SetWindowLong(handle, -20, (GetWindowLong(handle, -20) & ~0x80) | 0x40000);
+    }
+
     internal static int RunDragFixture(bool settings = false)
     {
         using var fixture = new AppearanceFixture();
@@ -215,8 +221,7 @@ internal static class LightUiChecks
         Directory.CreateDirectory(Path.GetDirectoryName(result)!);
         File.WriteAllText(result, $"start {window.Left},{window.Top}\n");
         window.LocationChanged += (_, _) => File.AppendAllText(result, $"move {window.Left},{window.Top}\n");
-        var handle = new System.Windows.Interop.WindowInteropHelper(window).Handle;
-        SetWindowLong(handle, -20, (GetWindowLong(handle, -20) & ~0x80) | 0x40000);
+        ShowFixtureInTaskbar(window);
         window.Closed += (_, _) => System.Windows.Threading.Dispatcher.CurrentDispatcher.BeginInvokeShutdown(System.Windows.Threading.DispatcherPriority.Background);
         System.Windows.Threading.Dispatcher.Run();
         return 0;

@@ -30,10 +30,11 @@ internal static class AppearanceMatrixChecks
         int checkedStyles = 0;
         double minPrimary = double.PositiveInfinity, minQuiet = double.PositiveInfinity, minPreview = double.PositiveInfinity;
         foreach (var preset in ThemePreset.Presets)
-        foreach (string mode in new[] { "light", "dark", "theme" })
+        foreach (string mode in new[] { "light", "dark", "theme", "dark-mixed" })
         {
             fixture.Settings.ThemeId = preset.Id;
-            fixture.Settings.AppearanceMode = mode;
+            fixture.Settings.MixAppearanceWithTheme = mode == "dark-mixed";
+            fixture.Settings.AppearanceMode = mode == "dark-mixed" ? "dark" : mode;
             var theme = Palette.ResolveTheme(fixture.Settings);
             fixture.Set("Theme", theme);
             foreach (bool follow in new[] { false, true })
@@ -80,7 +81,7 @@ internal static class AppearanceMatrixChecks
                 if (output != null && follow) Capture(panel, theme.BgTop, Path.Combine(output, surface, mode, preset.Id + ".png"));
             }
         }
-        Console.WriteLine($"{ThemePreset.Presets.Length} themes × 3 modes; {checkedStyles} style cells. Minimum contrast: labels {minPrimary:0.00}, secondary {minQuiet:0.00}, preview ink {minPreview:0.00}.");
+        Console.WriteLine($"{ThemePreset.Presets.Length} themes × 4 combinations; {checkedStyles} style cells. Minimum contrast: labels {minPrimary:0.00}, secondary {minQuiet:0.00}, preview ink {minPreview:0.00}.");
     }
 
     private static void CheckPalette(SettingsWindow settings, ThemePreset theme, string context, ref double minPrimary, ref double minQuiet)

@@ -22,7 +22,7 @@
             <Setter Property="FocusVisualStyle" Value="{x:Null}"/><Setter Property="Background" Value="Transparent"/><Setter Property="BorderThickness" Value="0"/>
             <Setter Property="Padding" Value="5"/><Setter Property="MinWidth" Value="27"/><Setter Property="MinHeight" Value="27"/>
             <Setter Property="HorizontalContentAlignment" Value="Center"/><Setter Property="FontSize" Value="12"/><Setter Property="Cursor" Value="Hand"/>
-            <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button"><Border x:Name="ActionSurface" Background="{TemplateBinding Background}" CornerRadius="7" BorderThickness="1" BorderBrush="Transparent" Padding="{TemplateBinding Padding}"><ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="Center"/></Border><ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="ActionSurface" Property="Background" Value="{Binding TrackBrush, RelativeSource={RelativeSource AncestorType=Window}}"/></Trigger><Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="ActionSurface" Property="BorderBrush" Value="{Binding TrackBrush, RelativeSource={RelativeSource AncestorType=Window}}"/></Trigger></ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter>
+            <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button"><Border x:Name="ActionSurface" Background="{TemplateBinding Background}" CornerRadius="9" BorderThickness="1" BorderBrush="Transparent" Padding="{TemplateBinding Padding}"><ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="{TemplateBinding VerticalContentAlignment}"/></Border><ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="ActionSurface" Property="Background" Value="{Binding TrackBrush, RelativeSource={RelativeSource AncestorType=Window}}"/></Trigger><Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="ActionSurface" Property="BorderBrush" Value="{Binding TrackBrush, RelativeSource={RelativeSource AncestorType=Window}}"/></Trigger></ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter>
         </Style>
         <Style x:Key="DockAudioAction" TargetType="Button" BasedOn="{StaticResource DockAction}">
             <Setter Property="Foreground" Value="{Binding Readability.AudioInk, RelativeSource={RelativeSource AncestorType=Window}}"/>
@@ -181,7 +181,8 @@
             <DropShadowEffect x:Name="RootShadow" BlurRadius="20" ShadowDepth="6" Opacity="0.26" Color="#000000" />
         </Border.Effect>
 
-        <Grid>
+        <Grid x:Name="CardHost">
+        <Grid x:Name="Dashboard">
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="*" />
@@ -276,7 +277,7 @@
                                         <StackPanel Grid.Column="1" VerticalAlignment="Center">
                                             <TextBlock Style="{StaticResource DockReadableText}" Text="{Binding DisplayName}"
                                                        FontSize="14" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
-                                            <TextBlock Style="{StaticResource DockReadableText}" Margin="0,3,0,0" FontSize="11.5"
+                                            <TextBlock Style="{StaticResource DockReadableText}" Margin="0,3,0,0" FontSize="12" Foreground="{Binding Readability.Secondary, RelativeSource={RelativeSource AncestorType=Window}}"
                                                        TextWrapping="Wrap">
                                                 <TextBlock.Text>
                                                     <MultiBinding StringFormat="{}{0} · {1}">
@@ -289,7 +290,7 @@
                                     </Grid>
 
                                     <StackPanel x:Name="StandardLevel" Grid.Column="1" VerticalAlignment="Center" HorizontalAlignment="Right">
-                                        <TextBlock Style="{StaticResource DockReadableText}" x:Name="Pct" Text="{Binding LevelText}" FontSize="21" FontWeight="Light"
+                                        <TextBlock Style="{StaticResource DockReadableText}" x:Name="Pct" Text="{Binding LevelText}" FontSize="21" FontWeight="SemiBold"
                                                    HorizontalAlignment="Right" Margin="0,0,0,1">
                                             <TextBlock.Foreground>
                                                 <MultiBinding Converter="{StaticResource PercentageWarning}">
@@ -415,6 +416,7 @@
                     </StackPanel>
                 </Grid>
             </Border>
+        </Grid>
         </Grid>
     </Border>
 </Window>

@@ -98,6 +98,234 @@ internal static class HomeLayoutChecks
         TaskbarEmbeddingChecks.Pump(35);
     }
 
+    // 仅供手动对照，固定设备、变化频率和刷新次数，不启动设备轮询或厂商程序。
+    internal static void MeasureRefresh(string marker)
+    {
+        using var fixture = new AppearanceFixture();
+        var devices = fixture.Battery.VisibleDevices;
+        devices.Add(new() { Id = "keyboard", Kind = DeviceKind.Keyboard, Name = "WIN60", Level = 63, Charging = true });
+        devices.Add(new() { Id = "other", Kind = DeviceKind.Mouse, Name = "Mouse 2", Level = 10 });
+        fixture.Settings.Home.Tiles = HomeLayout.IncludeDevices([], devices);
+        foreach (var kind in new[] { HomeKind.Battery, HomeKind.Overview, HomeKind.Low, HomeKind.Drivers, HomeKind.Timeline })
+            fixture.Settings.Home.Tiles.Add(new(kind));
+        var dock = new DockWindow((_, _) => Task.FromResult<WallpaperContent?>(null),
+            () => new(new([], null), new([], null))) { Left = 60, Top = 70 };
+        fixture.Set("Dock", dock);
+        dock.Show();
+        TaskbarEmbeddingChecks.Pump(550);
+        for (int i = 0; i < 20; i++) dock.RefreshDevices();
+        TaskbarEmbeddingChecks.Pump(450);
+        File.WriteAllText(marker, Environment.ProcessId.ToString());
+        TaskbarEmbeddingChecks.Pump(900);
+        var times = new double[240];
+        long start = GC.GetAllocatedBytesForCurrentThread();
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        for (int i = 0; i < times.Length; i++)
+        {
+            if (i % 20 == 0) devices[1].Level++;
+            long tick = System.Diagnostics.Stopwatch.GetTimestamp();
+            dock.RefreshDevices();
+            dock.UpdateLayout();
+            times[i] = System.Diagnostics.Stopwatch.GetElapsedTime(tick).TotalMilliseconds;
+            TaskbarEmbeddingChecks.Pump(Math.Max(1, (int)((i + 1) * 40 - clock.Elapsed.TotalMilliseconds)));
+        }
+        long allocated = GC.GetAllocatedBytesForCurrentThread() - start;
+        Array.Sort(times);
+        Check(devices[1].Level == 75 && fixture.Settings.Home.History[0].Level == "75%", "Lost the final update.");
+        Console.WriteLine($"samples={times.Length} allocated={allocated} median_ms={times[119]:F4} p95_ms={times[227]:F4} elapsed_ms={clock.ElapsedMilliseconds}");
+        TaskbarEmbeddingChecks.Pump(500);
+    }
+
+    internal static void DragFixture()
+    {
+        using var fixture = new AppearanceFixture();
+        fixture.Settings.AppearanceMode = "dark";
+        fixture.Set("Theme", Palette.ResolveTheme(fixture.Settings));
+        var d = fixture.Battery.VisibleDevices.Single();
+        d.Name = "MCHOSE A7";
+        fixture.Settings.Home.Tiles = [new(HomeKind.Battery), new(HomeKind.Overview), new(HomeKind.Device, d.Id, true)];
+        var dock = new DockWindow((_, _) => Task.FromResult<WallpaperContent?>(null),
+            () => new(new([], null), new([], null)))
+            { Title = "MouseDock Inline Layout Test", Left = 160, Top = 120, ShowInTaskbar = true };
+        fixture.Set("Dock", dock);
+        dock.Show();
+        dock.ApplyTheme(MouseDock.App.Theme, false);
+        TaskbarEmbeddingChecks.Pump(310);
+        LightUiChecks.ShowFixtureInTaskbar(dock);
+        dock.EditHome();
+        var board = (HomeBoard)dock.EditorView!.FindName("Board");
+        var first = (Button)board.Children[0];
+        var second = (Button)board.Children[1];
+        int movements = 0;
+        bool reflow = false;
+        first.AddHandler(System.Windows.Input.Mouse.PreviewMouseMoveEvent, new System.Windows.Input.MouseEventHandler((_, _) =>
+        {
+            if (!first.IsMouseCaptured || first.RenderTransform is not TranslateTransform) return;
+            movements++;
+            reflow |= Grid.GetColumn(second) == 0;
+        }), true);
+        var end = DateTime.UtcNow.AddMinutes(3);
+        while (dock.IsVisible && dock.EditorView != null && DateTime.UtcNow < end) TaskbarEmbeddingChecks.Pump(100);
+        Console.WriteLine($"Captured moves={movements}, live reflow={reflow}, saved={fixture.Settings.Home.Tiles[0].Kind}");
+    }
+
+    internal static void InlineDrag()
+    {
+        using var fixture = new AppearanceFixture();
+        var d = fixture.Battery.VisibleDevices.Single();
+        d.Name = "MCHOSE A7";
+        fixture.Settings.AppearanceMode = "dark";
+        fixture.Set("Theme", Palette.ResolveTheme(fixture.Settings));
+        fixture.Settings.Home.Tiles = [new(HomeKind.Battery), new(HomeKind.Overview), new(HomeKind.Device, d.Id, true)];
+        var dock = new DockWindow((_, _) => Task.FromResult<WallpaperContent?>(null),
+            () => new(new([], null), new([], null))) { Left = 60, Top = 70 };
+        fixture.Set("Dock", dock);
+        dock.Show();
+        dock.ApplyTheme(MouseDock.App.Theme, false);
+        TaskbarEmbeddingChecks.Pump(310);
+        var face = Tree(dock).OfType<HomeCard>().First();
+        var heading = face.Children[0];
+        dock.RefreshDevices();
+        Check(heading == face.Children[0], "Unchanged refresh recreated contents.");
+        d.Charging = true;
+        dock.RefreshDevices();
+        Check(face.Summary.Contains("充电中"), "Charging flag was not invalidated.");
+        d.IsStale = true;
+        dock.RefreshDevices();
+        Check(face.Summary.Contains("已过期") && !face.Summary.Contains("76%"), "Stale reading survived.");
+        d.IsStale = false;
+        d.Charging = false;
+        dock.RefreshDevices();
+        TaskbarEmbeddingChecks.Pump(80);
+        var size = dock.RenderSize;
+        Click((Button)dock.FindName("EditLayout"));
+        var editor = dock.EditorView!;
+        Check(dock.OwnedWindows.Count == 0 && Window.GetWindow(editor) == dock, "Extra editor window.");
+        var board = (HomeBoard)editor.FindName("Board");
+        var scroll = (ScrollViewer)editor.FindName("Scroll");
+        Button Card(int index) => (Button)board.Children[index];
+        HomeKind Kind(int index) => ((HomeTile)Card(index).Tag).Kind;
+        void Drag(bool accept)
+        {
+            var first = Card(0);
+            var second = Card(1);
+            var handle = (Border)((Grid)first.Content).Children[1];
+            Check(Tree(handle).OfType<System.Windows.Shapes.Ellipse>().Count() == 6, "Grip missing.");
+            Point Grip() => handle.TranslatePoint(new Point(15, 15), scroll);
+            var start = Grip();
+            var end = second.TranslatePoint(new Point(48, 40), scroll);
+            Check(dock.InputHitTest(scroll.TranslatePoint(start, dock)) == handle, "Grip is not hit-testable.");
+            editor.BeginDrag(first, start);
+            var halfway = start + new Vector(-26, 12);
+            editor.DragTo(halfway);
+            dock.UpdateLayout();
+            Check((Grip() - halfway).Length < 2 && Grid.GetColumn(second) == 2, $"No in-slot pointer tracking. Wanted {halfway}, grip {Grip()}, column {Grid.GetColumn(second)}.");
+            editor.DragTo(end);
+            Check(Grid.GetColumn(second) == 0 && (Grip() - end).Length < 2 &&
+                fixture.Settings.Home.Tiles[0].Kind == HomeKind.Battery, "Missing live reflow or draft leaked.");
+            editor.FinishDrag(accept);
+            TaskbarEmbeddingChecks.Pump(60);
+        }
+        Drag(false);
+        Check(Kind(0) == HomeKind.Battery, "Cancelled drag changed the order.");
+        Drag(true);
+        Check(Kind(0) == HomeKind.Overview, "Drop was not applied.");
+        Click((Button)editor.FindName("Undo"));
+        Check(Kind(0) == HomeKind.Battery && !((Button)editor.FindName("Undo")).IsEnabled, "Undo is not atomic.");
+        Capture(dock, "night-editor");
+        Drag(true);
+        Click((Button)editor.FindName("Done"));
+        Check(dock.EditorView == null && SettingsStore.Load().Home.Tiles[0].Kind == HomeKind.Overview &&
+            Math.Abs(size.Width - dock.ActualWidth) < 2 && Math.Abs(size.Height - dock.ActualHeight) < 2, "Drop or size was not saved/restored.");
+        dock.EditHome(true);
+        dock.Hide();
+        Check(dock.EditorView == null, "Hidden dock kept an editing session.");
+        dock.Show();
+        dock.SizeToContent = SizeToContent.Manual;
+        ((Border)dock.Content).Width = double.NaN;
+        dock.Width = 265;
+        dock.Height = 190;
+        TaskbarEmbeddingChecks.Pump(100);
+        dock.EditHome(true);
+        TaskbarEmbeddingChecks.Pump(90);
+        editor = dock.EditorView!;
+        Check(dock.ActualWidth >= 315 && ((Grid)editor.FindName("Catalog")).IsVisible, "Small dock clipped catalog.");
+        Click((Button)editor.FindName("Back"));
+        Click((Button)editor.FindName("Cancel"));
+        Check(Math.Abs(dock.ActualWidth - 265) < 2 && Math.Abs(dock.ActualHeight - 190) < 2, "Manual bounds not restored.");
+    }
+
+    internal static void DarkThemes()
+    {
+        using var fixture = new AppearanceFixture();
+        fixture.Settings.AppearanceMode = "dark";
+        fixture.Settings.ThemeId = "resident";
+        fixture.Set("Theme", Palette.ResolveTheme(fixture.Settings));
+        var devices = fixture.Battery.VisibleDevices;
+        devices[0].Name = "MCHOSE A7";
+        devices.Add(new() { Id = "kbd", Kind = DeviceKind.Keyboard, Name = "狼蛛 WIN60", Level = 63, Charging = true });
+        devices.Add(new() { Id = "headset", Kind = DeviceKind.Headset, Name = "无线耳机", Level = 12 });
+        var dock = new DockWindow((_, _) => Task.FromResult<WallpaperContent?>(null),
+            () => new(new([], null), new([], null))) { Left = 60, Top = 70 };
+        fixture.Set("Dock", dock);
+        dock.Show();
+        dock.ApplyTheme(MouseDock.App.Theme, false);
+        TaskbarEmbeddingChecks.Pump(330);
+        Capture(dock, "night-card");
+        var previews = new List<(string Name, BitmapSource Card)>();
+        void Preview(string name)
+        {
+            var card = new RenderTargetBitmap((int)dock.ActualWidth, (int)dock.ActualHeight, 96, 96, PixelFormats.Pbgra32);
+            card.Render(dock);
+            previews.Add((name, card));
+        }
+        Preview("夜间 · 高雅黑");
+        var settings = new SettingsWindow { ShowActivated = false, ShowInTaskbar = false };
+        fixture.Set("SettingsView", settings);
+        settings.Show();
+        settings.SelectSection("display");
+        TaskbarEmbeddingChecks.Pump(340);
+        Capture(settings, "night-settings");
+        settings.SelectSection("appearance");
+        TaskbarEmbeddingChecks.Pump(340);
+        Capture(settings, "night-appearance");
+        settings.Hide();
+        fixture.Settings.MixAppearanceWithTheme = true;
+        var backgrounds = new HashSet<Color>();
+        foreach (var preset in ThemePreset.Presets)
+        {
+            fixture.Settings.ThemeId = preset.Id;
+            var theme = Palette.ResolveTheme(fixture.Settings);
+            Check(!theme.IsLight && theme.BgTop != Palette.NightBackground && backgrounds.Add(theme.BgTop),
+                "Dark variants must keep distinct backgrounds: " + preset.Id);
+            fixture.Set("Theme", theme);
+            dock.ApplyTheme(theme, false);
+            Capture(dock, "dark-" + preset.Id);
+            Preview(theme.Name);
+        }
+        var comparison = new DrawingVisual();
+        double width = previews.Max(p => p.Card.Width) + 16, height = previews.Max(p => p.Card.Height) + 52;
+        using (var dc = comparison.RenderOpen())
+        {
+            dc.DrawRectangle(new SolidColorBrush(ThemePreset.C("#242426")), null, new Rect(0, 0, 4 * width, 3 * height));
+            for (int i = 0; i < previews.Count; i++)
+            {
+                var (name, card) = previews[i];
+                var title = new FormattedText(name, System.Globalization.CultureInfo.CurrentUICulture,
+                    FlowDirection.LeftToRight, new Typeface("Microsoft YaHei UI"), 15, Brushes.White, 1);
+                int col = i % 4, row = i / 4;
+                dc.DrawText(title, new Point(col * width + 14, row * height + 11));
+                dc.DrawImage(card, new Rect(col * width + 8, row * height + 40, card.Width, card.Height));
+            }
+        }
+        var sheet = new RenderTargetBitmap((int)(4 * width), (int)(3 * height), 96, 96, PixelFormats.Pbgra32);
+        sheet.Render(comparison);
+        var png = new PngBitmapEncoder();
+        png.Frames.Add(BitmapFrame.Create(sheet));
+        using var output = File.Create($"{Output}/dark-comparison.png");
+        png.Save(output);
+    }
+
     internal static void Editor()
     {
         using var fixture = new AppearanceFixture();
@@ -112,8 +340,14 @@ internal static class HomeLayoutChecks
         dock.ApplyTheme(MouseDock.App.Theme, false);
         TaskbarEmbeddingChecks.Pump(310);
         Check(Tree(dock).OfType<TextBlock>().Any(t => t.Name == "Pct" && t.IsVisible), "Default device card changed.");
-        var editor = new LayoutEditorWindow { Owner = dock };
-        editor.Show();
+        LayoutEditor Open()
+        {
+            Click((Button)dock.FindName("EditLayout"));
+            Check(dock.OwnedWindows.Count == 0 && dock.EditorView is { IsVisible: true } &&
+                Window.GetWindow(dock.EditorView) == dock, "Editor must use the card window.");
+            return dock.EditorView!;
+        }
+        var editor = Open();
         void Press(string name) => Click((Button)editor.FindName(name));
         HomeBoard Board() => (HomeBoard)editor.FindName("Board");
         void Add(HomeKind kind)
@@ -137,19 +371,18 @@ internal static class HomeLayoutChecks
         Check(((HomeTile)((Button)Board().Children[1]).Tag).Face == BatteryFace.Segments, "Style not applied.");
         Press("Undo");
         Click((Button)Board().Children[0]);
-        Capture(editor, "editor");
+        Capture(dock, "editor");
         Press("OpenCatalog");
         Check(((Panel)editor.FindName("Choices")).Children.Count == 5, "Expected five catalog choices.");
-        Check(Tree((Panel)editor.FindName("Choices")).OfType<TextBlock>().Count(t => t.Text == "30%") == 2,
+        Check(Tree((Panel)editor.FindName("Choices")).OfType<TextBlock>().Count(t => t.Text == "30%") == 1,
             "Catalog previews diverge from the device battery.");
-        Capture(editor, "catalog");
+        Capture(dock, "catalog");
         Check(!Tree(editor).OfType<Button>().Any(b => Equals(b.Tag, HomeKind.Battery)), "Duplicate catalog button.");
         Press("Back");
         Press("Remove");
         Press("Cancel");
         Check(fixture.Settings.Home.Tiles.Count == 0 && !d.Hidden, "Cancel wrote settings.");
-        editor = new LayoutEditorWindow { Owner = dock };
-        editor.Show();
+        editor = Open();
         Add(HomeKind.Battery);
         Add(HomeKind.Low);
         Press("Large");
@@ -189,21 +422,20 @@ internal static class HomeLayoutChecks
         d.Level = 0;
         dock.RefreshDevices();
         Check(cards[2].Summary.Contains("0%"), "Low card did not follow updates.");
-        fixture.Set("Theme", ThemePreset.ById("dusk"));
+        fixture.Settings.AppearanceMode = "dark";
+        fixture.Set("Theme", Palette.ResolveTheme(fixture.Settings));
         dock.ApplyTheme(MouseDock.App.Theme, false);
-        editor = new LayoutEditorWindow { Owner = dock };
-        editor.Show();
+        editor = Open();
         Press("Remove");
         Press("Done");
         Check(fixture.Battery.VisibleDevices.Contains(d) && !d.Hidden && fixture.Settings.Home.Tiles[0].Hidden,
             "Home hide changed the shared selection.");
-        editor = new LayoutEditorWindow { Owner = dock };
-        editor.Show();
+        editor = Open();
         Click((Button)Board().Children[0]);
         Press("Remove");
         foreach (var kind in new[] { HomeKind.Drivers, HomeKind.Overview, HomeKind.Timeline })
             Add(kind);
-        Capture(editor, "dark-editor");
+        Capture(dock, "dark-editor");
         Press("Done");
         Capture(dock, "dark-home");
         Check(Tree(dock).OfType<HomeCard>().Count() == 6 && SettingsStore.Load().Home.Tiles.Count == 6,
@@ -237,11 +469,10 @@ internal static class HomeLayoutChecks
         dock.RefreshDevices();
         TaskbarEmbeddingChecks.Pump(100);
         Check(!Overview().Summary.Contains("WIN60"), "Overview retained a removed keyboard.");
-        editor = new LayoutEditorWindow { Owner = dock };
-        editor.Show();
+        editor = Open();
         d.IsStale = true;
         Press("OpenCatalog");
-        Check(Tree((Panel)editor.FindName("Choices")).OfType<TextBlock>().Count(t => t.Text == "—") == 2,
+        Check(Tree((Panel)editor.FindName("Choices")).OfType<TextBlock>().Count(t => t.Text == "—") == 1,
             "Stale catalog preview must be unknown.");
         d.IsStale = false;
         Press("Reset");

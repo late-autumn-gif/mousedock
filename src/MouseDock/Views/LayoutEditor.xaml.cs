@@ -13,21 +13,21 @@ using MouseDock.Services;
 
 namespace MouseDock.Views;
 
-public partial class LayoutEditorWindow : Window
+public partial class LayoutEditor : UserControl
 {
     private readonly Stack<(List<HomeTile> Tiles, HomeTile Selected, bool Restore)> history = new();
     private bool restoreDefaults;
     private List<HomeTile> draft;
     private HomeTile selected;
-    private Button pressed, target;
-    private Point origin;
-    private bool dragging;
+    private readonly Action close;
     private Brush BrushFor(string key) => (Brush)Resources[key];
 
-    internal LayoutEditorWindow()
+    internal LayoutEditor(Action close)
     {
+        this.close = close;
         InitializeComponent();
         HomePalette.Apply(this);
+        Unloaded += (_, _) => CancelDrag();
         draft = HomeLayout.IncludeDevices(App.Settings.Home.Tiles, App.Battery.VisibleDevices);
         selected = Present().FirstOrDefault(t => !t.Hidden) ?? Present().FirstOrDefault();
         Draw();
@@ -36,9 +36,31 @@ public partial class LayoutEditorWindow : Window
     private IEnumerable<HomeTile> Present() => draft.Where(t =>
         t.Kind != HomeKind.Device || HomeLayout.Find(App.Battery.VisibleDevices, t.DeviceId) != null);
 
-    private void MoveWindow(object sender, MouseButtonEventArgs e)
+    internal void ApplyPalette()
     {
-        if (e.LeftButton == MouseButtonState.Pressed) DragMove();
+        CancelDrag();
+        HomePalette.Apply(this);
+        Draw();
+        if (Catalog.Visibility == Visibility.Visible) ShowCatalog(null, null);
+    }
+
+    internal void RefreshReadings()
+    {
+        if (pressed != null) return;
+        var devices = App.Battery.VisibleDevices;
+        var tiles = HomeLayout.IncludeDevices(draft, devices);
+        if (tiles.Count != draft.Count) draft = tiles;
+        if (!Present().SequenceEqual(Board.Children.Cast<Button>().Select(b => (HomeTile)b.Tag)))
+            Draw();
+        else
+            foreach (Button card in Board.Children)
+            {
+                var face = (HomeCard)((Grid)card.Content).Children[0];
+                face.Refresh();
+                card.ToolTip = face.Summary + (((HomeTile)card.Tag).Hidden ? "\n已在首页隐藏" : "");
+                AutomationProperties.SetName(card, face.Summary);
+            }
+        if (Catalog.Visibility == Visibility.Visible) UpdateBatteryPreviews();
     }
 
     private void Remember()
@@ -53,19 +75,18 @@ public partial class LayoutEditorWindow : Window
         restoreDefaults = false;
     }
 
+    internal event Action<double> HeightRequested;
+
+    internal void RequestHeight() => HeightRequested?.Invoke(Catalog.Visibility == Visibility.Visible
+        ? 370 : 182 + Math.Clamp(Board.RowDefinitions.Count, 1, 3) * 106);
+
     private void Draw(bool reveal = false)
     {
         Board.ArrangeCards(Present().Select(tile => ((FrameworkElement)Preview(tile), tile.Large)).ToList());
-        FitHeight();
         Empty.Visibility = Board.Children.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         if (!Present().Contains(selected)) selected = Present().FirstOrDefault();
+        RequestHeight();
         UpdateSelection(reveal);
-    }
-
-    private void FitHeight()
-    {
-        Height = Catalog.Visibility == Visibility.Visible ? 139 + Choices.Children.Count * 49 : 194 + 96 * Math.Clamp(Board.RowDefinitions.Count, 1, 3);
-        if (Error.Visibility == Visibility.Visible) Height += 30;
     }
 
     private Button Preview(HomeTile tile)
@@ -73,64 +94,49 @@ public partial class LayoutEditorWindow : Window
         var content = new Grid();
         var face = new HomeCard(tile, true);
         content.Children.Add(face);
-        content.Children.Add(new TextBlock
+        // 透明命中区比六个圆点大，卡片其余位置只负责选中。
+        var dots = new UniformGrid { Rows = 3, Columns = 2, Width = 12, Height = 18, IsHitTestVisible = false };
+        for (int i = 0; i < 6; i++)
+            dots.Children.Add(new System.Windows.Shapes.Ellipse { Width = 3.2, Height = 3.2, Fill = BrushFor("Dim") });
+        var handle = new Border
         {
-            Text = "⠿", FontFamily = new FontFamily("Segoe UI Symbol"), FontSize = 16,
-            Foreground = BrushFor("Dim"), HorizontalAlignment = HorizontalAlignment.Right,
-            VerticalAlignment = VerticalAlignment.Top, Cursor = Cursors.SizeAll, ToolTip = "拖动排序 · Ctrl + 方向键"
-        });
+            Child = dots, Background = Brushes.Transparent, Width = 30, Height = 30, Margin = new(0, -6, -6, 0),
+            HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top,
+            Cursor = Cursors.SizeAll, ToolTip = "按住拖动排序 · Ctrl + 方向键"
+        };
+        AutomationProperties.SetName(handle, "拖动排序");
+        content.Children.Add(handle);
         var button = new Button
         {
-            Tag = tile, Content = content, Padding = new Thickness(10, 8, 10, 9),
+            Tag = tile, Content = content, Padding = new Thickness(8, 9, 8, 9),
             Background = BrushFor("Card"), HorizontalContentAlignment = HorizontalAlignment.Stretch,
-            MinHeight = 88, Opacity = tile.Hidden ? .53 : 1, ToolTip = face.Summary + (tile.Hidden ? "\n已在首页隐藏" : "")
+            VerticalContentAlignment = VerticalAlignment.Stretch, MinHeight = 94,
+            Opacity = tile.Hidden ? .53 : 1, ToolTip = face.Summary + (tile.Hidden ? "\n已在首页隐藏" : "")
         };
         AutomationProperties.SetName(button, face.Summary);
         button.Click += (_, _) => { button.Focus(); selected = tile; UpdateSelection(); };
         button.GotKeyboardFocus += (_, _) => { selected = tile; UpdateSelection(); };
-        button.PreviewMouseLeftButtonDown += (_, e) =>
+        handle.PreviewMouseLeftButtonDown += (_, e) =>
         {
-            selected = tile;
-            UpdateSelection();
-            pressed = button;
-            origin = e.GetPosition(Scroll);
-            button.Focus();
-            button.CaptureMouse();
+            if (pressed != null || !button.CaptureMouse()) return;
+            BeginDrag(button, e.GetPosition(Scroll));
             e.Handled = true;
         };
-        button.PreviewMouseMove += OnCardMove;
+        button.PreviewMouseMove += (_, e) =>
+        {
+            if (pressed != button) return;
+            if (e.LeftButton == MouseButtonState.Pressed) DragTo(e.GetPosition(Scroll));
+            else CancelDrag();
+            e.Handled = true;
+        };
         button.PreviewMouseLeftButtonUp += (_, e) =>
         {
             if (pressed != button) return;
-            var destination = target?.Tag as HomeTile;
-            button.ReleaseMouseCapture();
-            if (destination != null) MoveTo(destination);
+            FinishDrag(true);
             e.Handled = true;
         };
-        button.LostMouseCapture += (_, _) =>
-        {
-            pressed = target = null;
-            dragging = false;
-            button.Cursor = Cursors.Hand;
-            UpdateSelection();
-        };
+        button.LostMouseCapture += (_, _) => { if (pressed == button) CancelDrag(); };
         return button;
-    }
-
-    private void OnCardMove(object sender, MouseEventArgs e)
-    {
-        if (pressed != sender || e.LeftButton != MouseButtonState.Pressed) return;
-        var point = e.GetPosition(Scroll);
-        if (!dragging && !DockWindow.CardDragMoved(point - origin)) return;
-        dragging = true;
-        pressed.Cursor = Cursors.SizeAll;
-        if (point.Y < 15) Scroll.LineUp();
-        if (point.Y > Scroll.ActualHeight - 15) Scroll.LineDown();
-        var next = Board.Children.OfType<Button>().FirstOrDefault(b => b != pressed &&
-            new Rect(b.RenderSize).Contains(e.GetPosition(b)));
-        if (next == target) return;
-        target = next;
-        UpdateSelection();
     }
 
     internal void MoveTo(HomeTile destination)
@@ -148,16 +154,17 @@ public partial class LayoutEditorWindow : Window
         foreach (Button b in Board.Children)
         {
             bool active = (HomeTile)b.Tag == selected;
-            b.BorderBrush = BrushFor(active || b == target ? "Accent" : "Outline");
+            b.BorderBrush = BrushFor(active ? "Accent" : "Outline");
             b.BorderThickness = new Thickness(active ? 2 : 1);
-            b.Background = BrushFor(b == target ? "Tint" : "Card");
+            b.Padding = active ? new Thickness(8, 9, 8, 9) : new Thickness(9, 10, 9, 10);
+            b.Background = BrushFor("Card");
             if (active && reveal) { b.Focus(); b.BringIntoView(); }
         }
         Strip.Visibility = selected == null ? Visibility.Collapsed : Visibility.Visible;
         Undo.IsEnabled = history.Count != 0;
         if (selected == null) return;
         StyleButton.IsEnabled = selected.CanStyle;
-        StyleText.Text = selected.CanStyle ? "样式" : "固定样式";
+        StyleText.Text = selected.CanStyle ? "样式" : "固定";
         StyleGlyph.Text = selected.CanStyle ? selected.Face switch
         {
             BatteryFace.Line => "\uE921", BatteryFace.Ring => "\uEA3A", BatteryFace.Number => "\uE8D2",
@@ -169,7 +176,7 @@ public partial class LayoutEditorWindow : Window
         Large.Background = selected.Large ? BrushFor("Tint") : Brushes.Transparent;
         Small.FontWeight = selected.Large ? FontWeights.Normal : FontWeights.Bold;
         Large.FontWeight = selected.Large ? FontWeights.Bold : FontWeights.Normal;
-        RemoveText.Text = selected.Kind != HomeKind.Device ? "移除" : selected.Hidden ? "在首页显示" : "在首页隐藏";
+        RemoveText.Text = selected.Kind != HomeKind.Device ? "移除" : selected.Hidden ? "显示" : "隐藏";
         RemoveGlyph.Text = selected.Kind != HomeKind.Device ? "\uE74D" : selected.Hidden ? "\uE7B3" : "\uED1A";
         AutomationProperties.SetName(Remove, RemoveText.Text);
     }
@@ -231,11 +238,12 @@ public partial class LayoutEditorWindow : Window
     {
         if (e.Key == Key.Escape)
         {
-            if (Catalog.IsVisible) HideCatalog(sender, e);
-            else Close();
+            if (pressed != null) CancelDrag();
+            else if (Catalog.IsVisible) HideCatalog(sender, e);
+            else close();
             e.Handled = true;
         }
-        if (!Editor.IsVisible || Keyboard.Modifiers != ModifierKeys.Control) return;
+        if (pressed != null || !Editor.IsVisible || Keyboard.Modifiers != ModifierKeys.Control) return;
         if (e.Key == Key.Z) { UndoChange(sender, e); e.Handled = true; }
         if (selected != null && e.Key is Key.Up or Key.Left or Key.Down or Key.Right)
         {
@@ -246,7 +254,13 @@ public partial class LayoutEditorWindow : Window
         }
     }
 
-    private FrameworkElement Miniature(HomeKind kind, bool wide)
+    private void UpdateBatteryPreviews()
+    {
+        if (Choices.Children.Count == 0 || Choices.Children[0] is not DockPanel row) return;
+        row.Children[0] = Miniature(HomeKind.Battery);
+    }
+
+    private FrameworkElement Miniature(HomeKind kind)
     {
         var panel = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
         var device = kind == HomeKind.Battery ? App.Battery.VisibleDevices.FirstOrDefault() : null;
@@ -271,7 +285,7 @@ public partial class LayoutEditorWindow : Window
             panel.Children.Add(new Viewbox { Child = icon, StretchDirection = StretchDirection.DownOnly });
             if (fresh)
             {
-                double width = wide ? 37 : 24;
+                const double width = 30;
                 panel.Children.Add(new Border
                 {
                     Background = BrushFor("Outline"), Height = 2, Margin = new(0, 2, 0, 0),
@@ -280,21 +294,21 @@ public partial class LayoutEditorWindow : Window
                 });
             }
         }
-        return new Border { Width = wide ? 47 : 34, Height = 31, CornerRadius = new(5), Margin = new(0, 0, 5, 0),
+        return new Border { Width = 40, Height = 34, CornerRadius = new(8), Margin = new(0, 0, 8, 0),
             Padding = new(5, 0, 5, 0), Background = BrushFor("Wash"), Child = panel };
     }
 
     internal void ShowCatalog(object sender, RoutedEventArgs e)
     {
+        CancelDrag();
         Choices.Children.Clear();
         foreach (var kind in Enum.GetValues<HomeKind>().Where(k => k != HomeKind.Device))
         {
             var tile = new HomeTile(kind);
             bool added = draft.Any(t => t.Kind == kind);
             var row = new DockPanel { Height = 49 };
-            row.Children.Add(Miniature(kind, false));
-            row.Children.Add(Miniature(kind, true));
-            var label = new DockPanel { Margin = new(10, 0, 6, 0) };
+            row.Children.Add(Miniature(kind));
+            var label = new DockPanel { Margin = new(3, 0, 2, 0) };
             if (added)
             {
                 var check = new TextBlock { Text = "✓  已添加", VerticalAlignment = VerticalAlignment.Center,
@@ -305,7 +319,7 @@ public partial class LayoutEditorWindow : Window
             else
             {
                 var add = new Button { Content = "＋ 添加", Tag = kind, VerticalAlignment = VerticalAlignment.Center,
-                    Foreground = BrushFor("Accent"), Background = BrushFor("Tint"), Padding = new(11, 5, 11, 5) };
+                    Foreground = BrushFor("Accent"), Background = BrushFor("Tint"), Padding = new(6, 5, 6, 5) };
                 AutomationProperties.SetName(add, "添加" + tile.Title);
                 add.Click += (_, _) =>
                 {
@@ -318,29 +332,30 @@ public partial class LayoutEditorWindow : Window
                 DockPanel.SetDock(add, Dock.Right);
                 label.Children.Add(add);
             }
-            label.Children.Add(new TextBlock { Text = tile.Title, FontSize = 14, VerticalAlignment = VerticalAlignment.Center });
+            label.Children.Add(new TextBlock { Text = tile.Title, FontSize = 13, VerticalAlignment = VerticalAlignment.Center });
             row.Children.Add(new Border { BorderThickness = new(0, 0, 0, 1), BorderBrush = BrushFor("Outline"), Child = label });
             Choices.Children.Add(row);
         }
         Editor.Visibility = Visibility.Collapsed;
         Catalog.Visibility = Visibility.Visible;
-        FitHeight();
+        RequestHeight();
         Back.Focus();
     }
 
     private void HideCatalog(object sender, RoutedEventArgs e)
     {
         Catalog.Visibility = Visibility.Collapsed;
+        RequestHeight();
+        Choices.Children.Clear();
         Editor.Visibility = Visibility.Visible;
-        FitHeight();
         OpenCatalog.Focus();
     }
 
-    private void CancelEdit(object sender, RoutedEventArgs e) => Close();
+    private void CancelEdit(object sender, RoutedEventArgs e) => close();
 
     private void Commit(object sender, RoutedEventArgs e)
     {
-        if (history.Count == 0) { Close(); return; }
+        if (history.Count == 0) { close(); return; }
         var home = App.Settings.Home.Clone();
         home.Tiles = restoreDefaults ? [] : [.. draft];
         if (!home.Tiles.Any(t => t.Kind == HomeKind.Timeline)) home.History.Clear();
@@ -351,29 +366,31 @@ public partial class LayoutEditorWindow : Window
         {
             App.Settings.Home = previous;
             Error.Visibility = Visibility.Visible;
-            FitHeight();
             return;
         }
-        App.Dock?.RefreshDevices();
-        Close();
+        close();
     }
 }
 
 internal static class HomePalette
 {
-    internal static void Apply(Window window)
+    internal static void Apply(Control window)
     {
         var theme = App.Theme;
         var page = theme.BgTop;
-        var accent = ColorContrast.Legible(theme.Accent, [page, theme.Surface], 4.5);
+        var basis = Palette.InterfaceAccent(theme, App.Settings);
+        var tint = Palette.Mix(theme.Surface, basis, .10);
+        var wash = Palette.Mix(tint, basis, .09);
+        var accent = ColorContrast.Legible(basis, [page, theme.Surface, tint, wash]);
         window.Resources["Accent"] = new SolidColorBrush(accent);
         window.Resources["OnAccent"] = new SolidColorBrush(ColorContrast.Ratio(Colors.White, accent) >= 4.5 ? Colors.White : Colors.Black);
         window.Resources["Ink"] = window.Foreground = new SolidColorBrush(theme.Text);
         window.Resources["Dim"] = new SolidColorBrush(ColorContrast.Legible(theme.TextDim, [page]));
         window.Resources["Page"] = new SolidColorBrush(page);
+        window.Resources["Raised"] = new SolidColorBrush(theme.IsLight ? Palette.Mix(theme.Surface, accent, .10) : Palette.ElevatedSurface(theme));
         window.Resources["Card"] = new SolidColorBrush(theme.Surface);
         window.Resources["Outline"] = new SolidColorBrush(theme.Border.A > 0 ? theme.Border : Palette.Mix(theme.Surface, theme.Text, .19));
-        window.Resources["Tint"] = new SolidColorBrush(Palette.Mix(theme.Surface, accent, .16));
+        window.Resources["Tint"] = new SolidColorBrush(tint);
         window.Resources["Wash"] = new SolidColorBrush(Color.FromArgb(23, accent.R, accent.G, accent.B));
     }
 }

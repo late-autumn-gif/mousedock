@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using MouseDock.Models;
@@ -52,31 +53,62 @@ namespace MouseDock.Services
 
         internal static string NormalizeThemeMode(string mode) => mode is "light" or "dark" ? mode : "theme";
 
-        internal static readonly Color NightBackground = ThemePreset.C("#121418");
-        internal static readonly Color NightSurface = ThemePreset.C("#1B1E24");
-        internal static readonly Color NightRaised = ThemePreset.C("#252931");
-        internal static readonly Color NightBorder = ThemePreset.C("#363C46");
-        internal static readonly Color NightText = ThemePreset.C("#E6E8EC");
-        internal static readonly Color NightSecondary = ThemePreset.C("#A9B2BF");
+        internal static readonly Color NightBackground = ThemePreset.C("#101010");
+        internal static readonly Color NightSurface = ThemePreset.C("#1B1B1B");
+        internal static readonly Color NightRaised = ThemePreset.C("#292929");
+        internal static readonly Color NightBorder = ThemePreset.C("#383838");
+        internal static readonly Color NightText = ThemePreset.C("#F3F3F3");
+        internal static readonly Color NightSecondary = ThemePreset.C("#B1B1B1");
 
         internal static ThemePreset ResolvePreset(string id, string mode)
         {
             var preset = ResolveVariant(id, mode);
             if (preset.IsLight) return preset;
             var theme = preset.Clone();
-            ApplyNightSurfaces(theme, preset.BgTop);
-            theme.Accent = ColorContrast.Legible(Mix(preset.Accent, NightText, .27), [theme.Surface, theme.Hover]);
-            theme.Accent2 = ColorContrast.Legible(Mix(preset.Accent2, NightText, .27), [theme.Surface, theme.Hover]);
+            // 主题和混色模式分别保留自己的色相。旧预设缺失悬停色，且部分卡片比窗口更暗。
+            var (top, bottom, card, raised, border) = preset.Id switch
+            {
+                "mint"  => ("#0D1C19", "#0A1614", "#182C27", "#244139", "#355249"),
+                "cloud" => ("#181C29", "#151925", "#242A3A", "#30384F", "#424B67"),
+                "dusk"  => ("#1C1830", "#161225", "#29233F", "#3A3053", "#51466C"),
+                "frost" => ("#151F2D", "#101925", "#202E40", "#2D4056", "#41566F"),
+                _ => (null, null, null, null, null)
+            };
+            if (top != null)
+            {
+                theme.BgTop = ThemePreset.C(top);
+                theme.BgBottom = ThemePreset.C(bottom);
+                theme.Surface = ThemePreset.C(card);
+                theme.Hover = ThemePreset.C(raised);
+                theme.Border = ThemePreset.C(border);
+                if (preset.Id == "cloud")
+                {
+                    theme.Accent = ThemePreset.C("#ADBDFF");
+                    theme.Accent2 = ThemePreset.C("#CAD3FF");
+                    theme.Text = ThemePreset.C("#EFF2FF");
+                    theme.TextDim = ThemePreset.C("#AFB9D5");
+                }
+            }
+            else
+            {
+                // 柔化有色描边与悬停底，拉开正文与辅助文字的明度。
+                theme.Border = Mix(preset.Border, preset.Surface, .30);
+                theme.Hover = Mix(preset.Hover, preset.Surface, .21);
+                theme.TextDim = Mix(preset.TextDim, preset.Surface, .14);
+            }
+            Color[] surfaces = [theme.BgTop, theme.BgBottom, theme.Surface, theme.Hover];
+            theme.TextDim = ColorContrast.Legible(theme.TextDim, surfaces);
+            theme.Accent = ColorContrast.Legible(theme.Accent, surfaces);
+            theme.Accent2 = ColorContrast.Legible(theme.Accent2, surfaces);
+            theme.Low = ColorContrast.Legible(theme.Low.A == 0 ? ThemePreset.C("#FF8390") : theme.Low, surfaces);
             return theme;
         }
 
-        private static void ApplyNightSurfaces(ThemePreset theme, Color tint)
+        private static void ApplyNightSurfaces(ThemePreset theme)
         {
-            // 混合模式保留少量预设色相，窗口、卡片和浮层使用独立明度。
-            theme.BgTop = theme.BgBottom = Mix(NightBackground, tint, .10);
-            double strength = tint == NightBackground ? 0 : .10;
-            theme.Surface = Mix(NightSurface, tint, strength);
-            theme.Hover = Mix(NightRaised, tint, strength);
+            theme.BgTop = theme.BgBottom = NightBackground;
+            theme.Surface = NightSurface;
+            theme.Hover = NightRaised;
             theme.Border = NightBorder;
             theme.Text = NightText;
             theme.TextDim = NightSecondary;
@@ -111,7 +143,7 @@ namespace MouseDock.Services
             var theme = AppearanceColors.Apply(ResolvePreset(settings.ThemeId, mode), settings.ThemeColors);
             if (!UsesThemeColors(settings))
             {
-                if (mode == "dark") ApplyNightSurfaces(theme, NightBackground);
+                if (mode == "dark") ApplyNightSurfaces(theme);
                 else
                 {
                     theme.BgTop = theme.BgBottom = Colors.White;
@@ -122,12 +154,21 @@ namespace MouseDock.Services
                     theme.TextDim = ThemePreset.C("#555555");
                 }
             }
+            else if (AppearanceColors.TryColor(settings.ThemeColors?.GetValueOrDefault("surface"), out _))
+            {
+                // 自定义卡片可能和预设明暗相反。悬停色从实际卡片生成，避免一套文字跨越黑、白两端。
+                var target = ColorContrast.Ratio(theme.Text, Colors.Black) > ColorContrast.Ratio(theme.Text, Colors.White)
+                    ? Colors.Black : Colors.White;
+                theme.Hover = Mix(theme.Surface, target, .12);
+                theme.Border = Mix(theme.Surface, theme.Text, .19);
+            }
             Color[] backgrounds = [theme.BgTop, theme.BgBottom, theme.Surface];
             if (!theme.IsLight)
             {
+                // 保留达到图形对比要求的用户强调色。文字样式另按实际背景校正。
+                if (AppearanceColors.TryColor(settings.ThemeColors?.GetValueOrDefault("accent"), out _))
+                    theme.Accent = theme.Accent2 = ColorContrast.Legible(theme.Accent, backgrounds, 3);
                 backgrounds = [.. backgrounds, ElevatedSurface(theme)];
-                theme.Accent = ColorContrast.Legible(theme.Accent, backgrounds);
-                theme.Accent2 = ColorContrast.Legible(theme.Accent2, backgrounds);
             }
             theme.Text = ColorContrast.Legible(theme.Text, backgrounds);
             theme.TextDim = ColorContrast.Legible(theme.TextDim, backgrounds);

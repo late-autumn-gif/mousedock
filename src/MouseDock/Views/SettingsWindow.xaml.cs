@@ -489,7 +489,8 @@ namespace MouseDock.Views
                 var mode = Palette.NormalizeThemeMode(s.AppearanceMode);
                 foreach (var choice in ThemeModeChoices.Children.OfType<RadioButton>())
                     choice.IsChecked = Equals(choice.Tag, mode);
-                var rows = ThemePreset.Presets.Select(p => MakeRow(Palette.ResolvePreset(p.Id, "theme"))).ToList();
+                var previewMode = s.MixAppearanceWithTheme ? mode : "theme";
+                var rows = ThemePreset.Presets.Select(p => MakeRow(Palette.ResolvePreset(p.Id, previewMode))).ToList();
                 var current = rows.FirstOrDefault(row => string.Equals(row.Id, s.ThemeId, StringComparison.OrdinalIgnoreCase)) ?? rows[2];
                 current.IsSelected = true;
                 ThemeList.ItemsSource = rows;
