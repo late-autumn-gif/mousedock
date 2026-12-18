@@ -1,5 +1,13 @@
 # 测试
 
+## 小形态 DPI 纯数字竖列（2026-12-18，未发布）
+
+- 修订提交 `763cef710ae8ffb2cd3e59fc0677b789f84e7179`：紧凑档位列表改为纵向排列的纯数字，移除 `ListBoxItem` 默认选中边框、外层卡片背景与圆角；当前值和状态文字不重复显示。
+- Release 解决方案构建 0 警告、0 错误；离线协议与集成断言 49,836 项通过，无硬件 I/O。DPI 相关桌面检查 12/12 通过，新增断言检查数字处于同一竖列、按 400/800/1600/3200/6400/42000 顺序向下，且展开区没有可见边框或背景块。
+- 完整桌面检查 227/229：两项失败均不来自本轮改动。「Appearance and audio sliders follow held pointer and commit on release」在未改动的 `f04ebaf` 基线工作树上也以指针时序错误失败；「Night mode should retain the existing wallpaper depth」是 `5c4de4e` 前已有的基线失败。其余托盘和窗口时序项在单独复跑时通过。
+- 截图复核 `artifacts/home-layout/compact-dpi.png`：当前 DPI 徽标下方是一列纯数字，选中值只用强调色文字，未出现方框、椭圆胶囊、底色、重复当前值或状态文字；未发送 DPI 写入命令。
+- 新包 `MouseDock-v1.3.4-dpi-column-763cef7-win-x64.zip` 仅含 EXE、许可证和第三方声明；ZIP SHA-256 `1AC0B5E694AEFE42B89A2E322D2FD13E5872712CF9E950956CD440DE1D4692FB`，EXE SHA-256 `8AA09FD23B1378A0E45450380057F50416D6A131B5A409F6E753287F229CA7FE`，文件版本 1.3.4.0，产品版本 `1.3.4+763cef710ae8ffb2cd3e59fc0677b789f84e7179`。隔离目录解压后以独立 `MOUSEDOCK_DATA_DIR` 执行 `--shot`，首次返回 1、随即复跑退出码 0，未改动常驻实例设置。
+
 ## 小形态 DPI 徽标与数值列表（2026-12-18，未发布）
 
 - Release 解决方案构建 0 警告、0 错误；离线协议与集成断言 49,836 项通过，无硬件 I/O。
