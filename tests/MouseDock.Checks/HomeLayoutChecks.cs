@@ -7,6 +7,7 @@ using System.Windows.Media.Imaging;
 using MouseDock.Controls;
 using MouseDock.Models;
 using MouseDock.Services;
+using MouseDock.Services.Detection;
 using MouseDock.Views;
 using Forms = System.Windows.Forms;
 
@@ -16,6 +17,120 @@ internal static class HomeLayoutChecks
     private static void Check(bool ok, string message)
     {
         if (!ok) throw new InvalidOperationException(message);
+    }
+
+    internal static void CompactDpi()
+    {
+        using var fixture = new AppearanceFixture();
+        fixture.Battery.VisibleDevices.Single().Selected = false;
+        var device = new DeviceInfo
+        {
+            Id = "instance-compact-dpi", Name = "MCHOSE A7 V3 Pro", Selected = true,
+            Kind = DeviceKind.Mouse, Level = 76, Detail = "3837:1018",
+            ConfirmedModel = "MCHOSE A7 V3 Pro", PeripheralConfirmed = true,
+            Connected = true, RecognitionEnabled = true
+        };
+        fixture.Battery.VisibleDevices.Add(device);
+        device.DpiSettings = new MouseDpiState(2, 2, 6, false,
+            [400, 800, 1600, 3200, 6400, 42000], Identity: "MCHOSE A7 V3 Pro");
+        device.Dpi = 1600;
+        device.DpiCapturedAt = DateTimeOffset.UtcNow;
+        fixture.Settings.Home.Tiles = [new(HomeKind.Device, device.Id)];
+        var dpiField = typeof(MouseDock.App).GetField("_dpiService", BindingFlags.Static | BindingFlags.NonPublic)!;
+        object? previousDpi = dpiField.GetValue(null);
+        var dpiPreferences = new DevicePreferences(fixture.Settings);
+        dpiField.SetValue(null, new DpiService(new CompactDpiBackend(device), () => false,
+            () => dpiPreferences, 2000));
+        var dock = new DockWindow((_, _) => Task.FromResult<WallpaperContent?>(null),
+            () => new(new([], null), new([], null)))
+        { Left = 60, Top = 70, ShowActivated = false };
+        fixture.Set("Dock", dock);
+        try
+        {
+            dock.Show();
+            TaskbarEmbeddingChecks.Pump(320);
+            var badge = Tree(dock).OfType<Button>()
+                .FirstOrDefault(b => b.Name == "DeviceDpiButton" && b.IsVisible && ReferenceEquals(b.DataContext, device))!;
+            Check(badge != null, "Compact home tile did not realize a visible DPI badge.");
+            Check(MouseDock.App.SupportsDpi(device), "Compact DPI fixture is not a supported DPI device.");
+            Check(ToolTipService.GetInitialShowDelay(badge) == 500, "Compact DPI badge must show its full name after half a second.");
+            string tooltip = badge!.ToolTip as string ?? "";
+            Check(tooltip.Contains(device.DisplayName) && tooltip.Contains("1600 DPI"),
+                "DPI badge tooltip lost the full device identity or current value.");
+            var title = Tree(badge).OfType<TextBlock>().FirstOrDefault(t => t.Name == "DpiSettingTitle")!;
+            var value = Tree(badge).OfType<TextBlock>().FirstOrDefault(t => t.Name == "DpiSettingValue")!;
+            Check(title != null && value != null, "Compact DPI badge lost its identity blocks.");
+            Check(title!.Text == "DPI" && title.Visibility == Visibility.Visible && value!.Visibility == Visibility.Collapsed &&
+                badge.ActualWidth <= 84 && badge.ActualHeight <= 30,
+                "Small home tile did not collapse to one compact DPI identity badge.");
+
+            Click(badge);
+            TaskbarEmbeddingChecks.Pump(240);
+            var editor = Tree(dock).OfType<DpiEditor>().FirstOrDefault()!;
+            Check(editor != null, "Clicking the compact DPI badge did not open an inline editor.");
+            editor!.UpdateLayout();
+            Check(editor.CurrentText.FontSize <= 20 && Tree(editor).OfType<TextBlock>().All(t => t.FontSize <= 20),
+                "Inline DPI still renders an oversized current value in a small tile.");
+            Check(editor.ActualWidth <= 140 && editor.StageSelector.ActualWidth <= editor.ActualWidth,
+                $"Inline DPI overflowed the small tile: editor={editor.ActualWidth:F1}, stages={editor.StageSelector.ActualWidth:F1}.");
+            Check(editor.StageSelector.Items.Count == 6,
+                $"Available DPI stages were not listed: current={editor.CurrentText.Text}, status={editor.StatusText.Text}, count={editor.StageSelector.Items.Count}.");
+            var chipLabels = new List<string>();
+            foreach (var item in editor.StageSelector.ItemsSource!.Cast<object>())
+            {
+                var container = (ListBoxItem)editor.StageSelector.ItemContainerGenerator.ContainerFromItem(item)!;
+                Check(container is { ActualHeight: <= 28 }, "DPI stage chips grew into large blocks.");
+                chipLabels.Add(Tree(container).OfType<TextBlock>()
+                    .Select(t => t.Text).FirstOrDefault(t => !string.IsNullOrEmpty(t)) ?? "");
+            }
+            Check(chipLabels.SequenceEqual(new[] { "400", "800", "1600", "3200", "6400", "42000" }),
+                "Compact DPI list must show supported DPI values, not stage numbers: " + string.Join(", ", chipLabels));
+            Check(ToolTipService.GetInitialShowDelay(editor.RefreshButton) == 500,
+                "The compact refresh identity did not keep the delayed tooltip.");
+
+            editor.StageSelector.SelectedIndex = 1;
+            TaskbarEmbeddingChecks.Pump(200);
+            Check(editor.ValueEditor.Text == "800" && Tree(editor).OfType<TextBlock>().All(t => t.FontSize <= 20),
+                "Selecting another DPI stage lost the compact list or previewed an invalid value.");
+            editor.RefreshButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            TaskbarEmbeddingChecks.Pump(220);
+            Check(editor.CurrentText.FontSize <= 20 && editor.ActualWidth <= 140,
+                "Rereading DPI restored the oversized compact layout.");
+            Capture(dock, "compact-dpi");
+        }
+        finally
+        {
+            dock.Close();
+            dpiField.SetValue(null, previousDpi);
+        }
+    }
+
+    private sealed class CompactDpiBackend(DeviceInfo device) : IDpiBackend
+    {
+        private DpiSnapshot State() => new DpiSnapshot(
+            new DpiProfile(0x3837, 0x1018, 0x4D, 1, device.ConfirmedModel, DpiFamily.ModernMhub,
+                Wired: false, WriteApproved: true),
+            2, new[] { 400, 800, 1600, 3200, 6400, 42000 }.Select(v => new DpiStage(v, v)),
+            "mhub4d|3|6", 200, 42000, 1, true, "MHUB 4D 档位表")
+            .Bind(device.Id, "compact-dpi");
+
+        public DpiSnapshot Read(string instance, ushort vid, ushort pid, Action guard)
+        {
+            guard();
+            return State();
+        }
+
+        public DpiSnapshot ReadModern(string instance, string product, ushort vid, ushort pid, Action guard)
+        {
+            guard();
+            return State();
+        }
+
+        public DpiSnapshot Apply(DpiSnapshot before, int stage, int? value, Action guard)
+        {
+            guard();
+            return before.Target(stage, value).Bind(device.Id, "compact-dpi");
+        }
     }
 
     internal static void Data()

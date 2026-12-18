@@ -42,6 +42,7 @@ public sealed class HomeBoard : Grid
 internal sealed class HomeCard : StackPanel
 {
     internal static readonly string[] Styles = ["细条", "圆环", "大数字", "分段", "电池图标"];
+    public bool Compact => !tile.Large;
     private readonly HomeTile tile;
     private readonly bool editing;
     private readonly Brush ink, dim, accent, track, warning, charging;

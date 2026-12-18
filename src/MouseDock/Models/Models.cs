@@ -39,7 +39,7 @@ namespace MouseDock.Models
         private string _customName = "";
         private DeviceKind _kind = DeviceKind.Mouse;
         private string _transport = "";
-        public string Name { get => _name; set { if (_name == value) return; _name = value; Raise(nameof(Name)); Raise(nameof(DisplayName)); } }
+        public string Name { get => _name; set { if (_name == value) return; _name = value; Raise(nameof(Name)); Raise(nameof(DisplayName)); Raise(nameof(DpiTooltip)); } }
         internal string CustomName
         {
             get => _customName;
@@ -49,6 +49,7 @@ namespace MouseDock.Models
                 if (_customName == value) return;
                 _customName = value;
                 Raise(nameof(DisplayName));
+                Raise(nameof(DpiTooltip));
             }
         }
         public string DisplayName => _customName.Length > 0 ? _customName : _name;
@@ -63,13 +64,14 @@ namespace MouseDock.Models
         public int Dpi
         {
             get => _dpi;
-            set { if (_dpi == value) return; _dpi = value; Raise(nameof(Dpi)); Raise(nameof(DpiLabel)); }
+            set { if (_dpi == value) return; _dpi = value; Raise(nameof(Dpi)); Raise(nameof(DpiLabel)); Raise(nameof(DpiTooltip)); }
         }
         public string DpiLabel => _dpi <= 0 ? (_dpiSettings?.HardwareStages != null
                 ? $"DPI — · 档位 {_dpiSettings.StageNumber(_dpiSettings.Index)}" : "DPI —") :
             _dpiSettings?.SeparateAxes == true
                 ? _dpiSettings.CurrentY is int y ? $"X {_dpi} / Y {y} DPI" : $"X {_dpi} DPI"
                 : $"{_dpi} DPI";
+        public string DpiTooltip => $"{DisplayName} · {DpiLabel}";
 
         private MouseDpiState _dpiSettings;
         internal MouseDpiState DpiSettings
@@ -79,6 +81,7 @@ namespace MouseDock.Models
             {
                 _dpiSettings = value;
                 Raise(nameof(DpiLabel));
+                Raise(nameof(DpiTooltip));
                 Raise(nameof(CanChangeDpi));
             }
         }
