@@ -162,62 +162,22 @@ internal sealed class DpiEditor : UserControl
 
     private void BuildCompact(StackPanel body)
     {
-        // One small identity chip replaces the wrapped device name. The full name
-        // appears only in a delayed tooltip after the pointer settles.
-        var top = new Grid { Margin = new Thickness(0, 0, 0, 4) };
-        top.ColumnDefinitions.Add(new());
-        top.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
-        var identity = new Border
-        {
-            Background = hover,
-            CornerRadius = new CornerRadius(6),
-            Padding = new Thickness(6, 2, 6, 2),
-            VerticalAlignment = VerticalAlignment.Center,
-            ToolTip = $"{device.DisplayName} · DPI 设置"
-        };
-        ToolTipService.SetInitialShowDelay(identity, 500);
-        identity.Child = new TextBlock
-        {
-            Text = "DPI",
-            FontSize = 10,
-            FontWeight = FontWeights.SemiBold,
-            Foreground = accent
-        };
-        top.Children.Add(identity);
-
+        // The compact view is deliberately bare: the badge above already shows
+        // the current DPI, so expansion contains only the selectable DPI numbers.
         refresh = Command("\uE72C", "重新读取 DPI", iconOnly: true);
-        refresh.HorizontalAlignment = HorizontalAlignment.Right;
-        Grid.SetColumn(refresh, 1);
-        top.Children.Add(refresh);
-        body.Children.Add(top);
-
         CurrentText.FontSize = 18;
-        CurrentText.Margin = new Thickness(0, 1, 0, 0);
-        var current = new StackPanel();
-        current.Children.Add(CurrentText);
         subtitle = Label("", 10);
-        subtitle.Margin = new Thickness(0, 1, 0, 0);
-        current.Children.Add(subtitle);
-        body.Children.Add(current);
-
-        var stageHeader = new Grid { Margin = new Thickness(0, 5, 0, 3) };
-        stageHeader.ColumnDefinitions.Add(new());
-        stageHeader.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
         stageTitle = Label("档位", 10, true);
-        stageTitle.VerticalAlignment = VerticalAlignment.Center;
-        stageHeader.Children.Add(stageTitle);
         customToggle = Link("自定义 ▾");
-        customToggle.Margin = new Thickness(4, 0, 0, 0);
-        customToggle.VerticalAlignment = VerticalAlignment.Center;
         customToggle.Click += (_, _) => SetCustomOpen(customPanel.Visibility != Visibility.Visible);
-        Grid.SetColumn(customToggle, 1);
-        stageHeader.Children.Add(customToggle);
-        body.Children.Add(stageHeader);
 
         ConfigureStages();
         StageSelector.Margin = new Thickness(0);
+        StageSelector.HorizontalAlignment = HorizontalAlignment.Center;
         body.Children.Add(StageSelector);
 
+        // Kept for devices that report only a current value and have no stage list.
+        // For normal stage tables it stays collapsed and adds no visible element.
         customPanel = new Border
         {
             Visibility = Visibility.Collapsed,
@@ -239,13 +199,8 @@ internal sealed class DpiEditor : UserControl
         body.Children.Add(customPanel);
 
         note = Label("", 10);
-        note.Margin = new Thickness(0, 3, 0, 0);
-        body.Children.Add(note);
-
         StatusText.FontSize = 10;
-        StatusText.Margin = new Thickness(0, 3, 0, 0);
         StatusText.Foreground = dim;
-        body.Children.Add(StatusText);
     }
 
     private Grid CreateInputRow()
@@ -322,46 +277,53 @@ internal sealed class DpiEditor : UserControl
 
         if (compact)
         {
-            StageSelector.ItemsPanel = new ItemsPanelTemplate(new FrameworkElementFactory(typeof(WrapPanel)));
-            var chip = new FrameworkElementFactory(typeof(Border));
-            chip.SetValue(Border.CornerRadiusProperty, new CornerRadius(7));
-            chip.SetValue(Border.BorderThicknessProperty, new Thickness(1));
-            chip.SetBinding(Border.BackgroundProperty, new Binding(nameof(Control.Background))
+            var column = new FrameworkElementFactory(typeof(StackPanel));
+            column.SetValue(StackPanel.OrientationProperty, Orientation.Vertical);
+            StageSelector.ItemsPanel = new ItemsPanelTemplate(column);
+            var number = new FrameworkElementFactory(typeof(TextBlock));
+            number.SetBinding(TextBlock.TextProperty, new Binding(nameof(StageChoice.ShortLabel)));
+            number.SetBinding(AutomationProperties.NameProperty, new Binding(nameof(StageChoice.Label)));
+            number.SetBinding(TextBlock.ForegroundProperty, new Binding(nameof(Control.Foreground))
             {
                 RelativeSource = new RelativeSource(RelativeSourceMode.FindAncestor, typeof(ListBoxItem), 1)
             });
-            chip.SetBinding(Border.BorderBrushProperty, new Binding(nameof(Control.BorderBrush))
+            number.SetBinding(TextBlock.FontWeightProperty, new Binding(nameof(Control.FontWeight))
             {
                 RelativeSource = new RelativeSource(RelativeSourceMode.FindAncestor, typeof(ListBoxItem), 1)
             });
-            chip.SetValue(Border.PaddingProperty, new Thickness(2));
-            var text = new FrameworkElementFactory(typeof(TextBlock));
-            text.SetBinding(TextBlock.TextProperty, new Binding(nameof(StageChoice.ShortLabel)));
-            text.SetBinding(AutomationProperties.NameProperty, new Binding(nameof(StageChoice.Label)));
-            text.SetValue(TextBlock.FontSizeProperty, 10d);
-            text.SetValue(TextBlock.FontWeightProperty, FontWeights.SemiBold);
-            text.SetValue(TextBlock.TextAlignmentProperty, TextAlignment.Center);
-            text.SetValue(TextBlock.VerticalAlignmentProperty, VerticalAlignment.Center);
-            text.SetValue(TextBlock.ForegroundProperty, new DynamicResourceExtension("DpiInk"));
-            chip.AppendChild(text);
-            StageSelector.ItemTemplate = new DataTemplate { VisualTree = chip };
+            number.SetValue(TextBlock.FontSizeProperty, 12d);
+            number.SetValue(TextBlock.TextAlignmentProperty, TextAlignment.Center);
+            number.SetValue(TextBlock.VerticalAlignmentProperty, VerticalAlignment.Center);
+            StageSelector.ItemTemplate = new DataTemplate { VisualTree = number };
 
             var itemStyle = new Style(typeof(ListBoxItem));
-            itemStyle.Setters.Add(new Setter(Control.BackgroundProperty, new DynamicResourceExtension("DpiChip")));
+            // The stock ListBoxItem template paints a highlighted Border around the selected
+            // item. A content-only template keeps the compact list as plain numbers.
+            var content = new FrameworkElementFactory(typeof(ContentPresenter));
+            var parent = new RelativeSource(RelativeSourceMode.TemplatedParent);
+            content.SetBinding(ContentPresenter.ContentProperty, new Binding("Content") { RelativeSource = parent });
+            content.SetBinding(ContentPresenter.ContentTemplateProperty, new Binding("ContentTemplate") { RelativeSource = parent });
+            content.SetBinding(ContentPresenter.ContentStringFormatProperty, new Binding("ContentStringFormat") { RelativeSource = parent });
+            content.SetValue(ContentPresenter.HorizontalAlignmentProperty, HorizontalAlignment.Center);
+            content.SetValue(ContentPresenter.VerticalAlignmentProperty, VerticalAlignment.Center);
+            var itemTemplate = new ControlTemplate(typeof(ListBoxItem)) { VisualTree = content };
+            itemStyle.Setters.Add(new Setter(Control.TemplateProperty, itemTemplate));
+            itemStyle.Setters.Add(new Setter(Control.BackgroundProperty, Brushes.Transparent));
+            itemStyle.Setters.Add(new Setter(Control.BorderBrushProperty, Brushes.Transparent));
+            itemStyle.Setters.Add(new Setter(Control.BorderThicknessProperty, new Thickness(0)));
+            itemStyle.Setters.Add(new Setter(Control.PaddingProperty, new Thickness(0)));
             itemStyle.Setters.Add(new Setter(Control.ForegroundProperty, new DynamicResourceExtension("DpiInk")));
-            itemStyle.Setters.Add(new Setter(Control.BorderBrushProperty, new DynamicResourceExtension("DpiBorder")));
-            itemStyle.Setters.Add(new Setter(Control.BorderThicknessProperty, new Thickness(1)));
-            itemStyle.Setters.Add(new Setter(FrameworkElement.WidthProperty, 48d));
-            itemStyle.Setters.Add(new Setter(FrameworkElement.HeightProperty, 26d));
-            itemStyle.Setters.Add(new Setter(FrameworkElement.MarginProperty, new Thickness(0, 0, 3, 3)));
-            itemStyle.Setters.Add(new Setter(Control.HorizontalContentAlignmentProperty, HorizontalAlignment.Stretch));
+            itemStyle.Setters.Add(new Setter(Control.FontWeightProperty, FontWeights.Normal));
+            itemStyle.Setters.Add(new Setter(FrameworkElement.MarginProperty, new Thickness(0, 0, 0, 2)));
+            itemStyle.Setters.Add(new Setter(FrameworkElement.HorizontalAlignmentProperty, HorizontalAlignment.Left));
+            itemStyle.Setters.Add(new Setter(Control.HorizontalContentAlignmentProperty, HorizontalAlignment.Left));
             itemStyle.Setters.Add(new Setter(Control.VerticalContentAlignmentProperty, VerticalAlignment.Center));
             var hoverTrigger = new Trigger { Property = UIElement.IsMouseOverProperty, Value = true };
-            hoverTrigger.Setters.Add(new Setter(Control.BackgroundProperty, new DynamicResourceExtension("DpiHover")));
+            hoverTrigger.Setters.Add(new Setter(Control.ForegroundProperty, new DynamicResourceExtension("DpiAccent")));
             itemStyle.Triggers.Add(hoverTrigger);
             var selectedTrigger = new Trigger { Property = ListBoxItem.IsSelectedProperty, Value = true };
-            selectedTrigger.Setters.Add(new Setter(Control.BackgroundProperty, new DynamicResourceExtension("DpiSelected")));
-            selectedTrigger.Setters.Add(new Setter(Control.BorderBrushProperty, new DynamicResourceExtension("DpiAccent")));
+            selectedTrigger.Setters.Add(new Setter(Control.ForegroundProperty, new DynamicResourceExtension("DpiAccent")));
+            selectedTrigger.Setters.Add(new Setter(Control.FontWeightProperty, FontWeights.SemiBold));
             itemStyle.Triggers.Add(selectedTrigger);
             StageSelector.ItemContainerStyle = itemStyle;
             return;

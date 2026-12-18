@@ -5,8 +5,8 @@
 - Release 解决方案构建 0 警告、0 错误；离线协议与集成断言 49,836 项通过，无硬件 I/O。
 - 桌面检查 228/229 通过：新增「Compact home DPI badge stays small and expands a selectable stage list」通过，DPI 12/12、主面板布局 8/8、快捷菜单 1/1。唯一失败仍是既有的「Night mode should retain the existing wallpaper depth」，此前已在未改动的 `5c4de4e` 基线工作树复现，不作为本轮回归。
 - 「Appearance and audio sliders follow held pointer and commit on release」曾在中间一轮失败；在未改动的 `75c0aa2` 基线工作树同样失败，最终完整回归通过，判定为环境/指针时序抖动，不是本轮 DPI 改动引入。
-- 新增 WPF 检查使用 A7 V3 Pro 合成档位表（400、800、1600、3200、6400、42000）验证：半宽卡只显示 `DPI` 小徽标、提示延迟 500 ms 且含完整设备名与当前值、展开后列出真实 DPI 数值而非档号、点击数值切换并回读、重新读取后文字和宽度不放大、无滚动条。
-- 截图复核 `artifacts/home-layout/compact-dpi.png`：小徽标、当前值、数值胶囊、轻量自定义链接、状态和底栏层级一致；选中值使用主题强调色，未使用独立弹窗。本机未发送 DPI 写入命令，硬件写入仍只由已验证的回读流程在真实客户端执行。
+- 新增 WPF 检查使用 A7 V3 Pro 合成档位表（400、800、1600、3200、6400、42000）验证：半宽卡只显示当前值徽标、提示延迟 500 ms 且含完整设备名与当前值、展开后只列出真实 DPI 数值而非档号、数字处于同一竖列并按顺序向下、点击数值切换并回读、重新读取后文字和宽度不放大、无滚动条。
+- 截图复核 `artifacts/home-layout/compact-dpi.png`：小徽标下方是纯数字竖列，没有外框、胶囊、底色、重复当前值或状态文字；选中值仅用主题强调色文字，未使用独立弹窗。本机未发送 DPI 写入命令，硬件写入仍只由已验证的回读流程在真实客户端执行。
 - 新包 `MouseDock-v1.3.4-compact-dpi-e00426a-win-x64.zip` 仅含 EXE、许可证和第三方声明；ZIP SHA-256 `ed211dd1ba9174bc87e72ddc5d0b9b75a56d8fdbbd60325a93fd76dafa2ecca7`，EXE SHA-256 `4df769526a7eb084a7d29af84fb5741a16677e7eff1a4bf7abbfbcc87c7d027e`，文件版本 1.3.4.0，产品版本 `1.3.4+e00426a`。隔离目录解压后以独立 `MOUSEDOCK_DATA_DIR` 执行 `--shot`，退出码 0。
 
 ## 卡片窗界面与 DPI 内联编辑（2026-12-18，未发布）

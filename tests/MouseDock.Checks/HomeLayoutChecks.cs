@@ -60,41 +60,63 @@ internal static class HomeLayoutChecks
             var title = Tree(badge).OfType<TextBlock>().FirstOrDefault(t => t.Name == "DpiSettingTitle")!;
             var value = Tree(badge).OfType<TextBlock>().FirstOrDefault(t => t.Name == "DpiSettingValue")!;
             Check(title != null && value != null, "Compact DPI badge lost its identity blocks.");
-            Check(title!.Text == "DPI" && title.Visibility == Visibility.Visible && value!.Visibility == Visibility.Collapsed &&
-                badge.ActualWidth <= 84 && badge.ActualHeight <= 30,
-                "Small home tile did not collapse to one compact DPI identity badge.");
+            Check(value!.Text == "1600 DPI" && value.Visibility == Visibility.Visible && title!.Visibility == Visibility.Collapsed &&
+                badge.ActualWidth <= 104 && badge.ActualHeight <= 30,
+                "Small home tile must show the current DPI value as its single compact badge.");
 
             Click(badge);
             TaskbarEmbeddingChecks.Pump(240);
             var editor = Tree(dock).OfType<DpiEditor>().FirstOrDefault()!;
             Check(editor != null, "Clicking the compact DPI badge did not open an inline editor.");
             editor!.UpdateLayout();
-            Check(editor.CurrentText.FontSize <= 20 && Tree(editor).OfType<TextBlock>().All(t => t.FontSize <= 20),
-                "Inline DPI still renders an oversized current value in a small tile.");
             Check(editor.ActualWidth <= 140 && editor.StageSelector.ActualWidth <= editor.ActualWidth,
                 $"Inline DPI overflowed the small tile: editor={editor.ActualWidth:F1}, stages={editor.StageSelector.ActualWidth:F1}.");
+            Check(!editor.CurrentText.IsVisible && !editor.StatusText.IsVisible,
+                "Expanded compact DPI repeated the current value or added status text.");
             Check(editor.StageSelector.Items.Count == 6,
-                $"Available DPI stages were not listed: current={editor.CurrentText.Text}, status={editor.StatusText.Text}, count={editor.StageSelector.Items.Count}.");
+                $"Available DPI stages were not listed: count={editor.StageSelector.Items.Count}.");
             var chipLabels = new List<string>();
+            var columnLefts = new List<double>();
+            var columnTops = new List<double>();
             foreach (var item in editor.StageSelector.ItemsSource!.Cast<object>())
             {
                 var container = (ListBoxItem)editor.StageSelector.ItemContainerGenerator.ContainerFromItem(item)!;
-                Check(container is { ActualHeight: <= 28 }, "DPI stage chips grew into large blocks.");
+                Check(container.Background == Brushes.Transparent && container.BorderThickness == new Thickness(0),
+                    "DPI value rows must not draw boxes or borders.");
                 chipLabels.Add(Tree(container).OfType<TextBlock>()
                     .Select(t => t.Text).FirstOrDefault(t => !string.IsNullOrEmpty(t)) ?? "");
+                var origin = container.TransformToVisual(editor.StageSelector).Transform(new Point(0, 0));
+                columnLefts.Add(origin.X);
+                columnTops.Add(origin.Y);
             }
-            Check(chipLabels.SequenceEqual(new[] { "400", "800", "1600", "3200", "6400", "42000" }),
+            Check(columnLefts.Max() - columnLefts.Min() < 1 &&
+                  columnTops.Zip(columnTops.Skip(1)).All(pair => pair.Second > pair.First),
+                "DPI values must be listed downward in one vertical column.");
+            string[] expected = ["400", "800", "1600", "3200", "6400", "42000"];
+            Check(chipLabels.SequenceEqual(expected),
                 "Compact DPI list must show supported DPI values, not stage numbers: " + string.Join(", ", chipLabels));
-            Check(ToolTipService.GetInitialShowDelay(editor.RefreshButton) == 500,
-                "The compact refresh identity did not keep the delayed tooltip.");
+            string[] visibleTexts = Tree(editor).OfType<TextBlock>().Where(t => t.IsVisible).Select(t => t.Text).ToArray();
+            Check(visibleTexts.SequenceEqual(expected),
+                "Expanded compact DPI must contain only DPI numbers: " + string.Join(", ", visibleTexts));
+            var decorative = Tree(editor).OfType<Border>().Where(b => b.IsVisible)
+                .Where(b => b.Background is not null && b.Background != Brushes.Transparent ||
+                            b.BorderThickness != new Thickness(0))
+                .Select(b => $"{b.Name ?? "<unnamed>"} bg={b.Background} thickness={b.BorderThickness} parent={b.TemplatedParent?.GetType().Name ?? "none"}")
+                .ToArray();
+            Check(decorative.Length == 0,
+                "Expanded compact DPI still draws decorative borders or backgrounds: " + string.Join(" | ", decorative));
+            var host = Tree(dock).OfType<Border>().FirstOrDefault(b => b.Name == "DpiInlineHost")!;
+            Check(host != null && host.Background == Brushes.Transparent && host.BorderThickness == new Thickness(0),
+                "Expanded compact DPI must not sit inside a framed host.");
 
             editor.StageSelector.SelectedIndex = 1;
             TaskbarEmbeddingChecks.Pump(200);
-            Check(editor.ValueEditor.Text == "800" && Tree(editor).OfType<TextBlock>().All(t => t.FontSize <= 20),
-                "Selecting another DPI stage lost the compact list or previewed an invalid value.");
+            Check(editor.ValueEditor.Text == "800" &&
+                  Tree(editor).OfType<TextBlock>().Where(t => t.IsVisible).Select(t => t.Text).SequenceEqual(expected),
+                "Selecting another DPI stage added elements or previewed an invalid value.");
             editor.RefreshButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             TaskbarEmbeddingChecks.Pump(220);
-            Check(editor.CurrentText.FontSize <= 20 && editor.ActualWidth <= 140,
+            Check(editor.ActualWidth <= 140 && editor.StageSelector.Items.Count == 6,
                 "Rereading DPI restored the oversized compact layout.");
             Capture(dock, "compact-dpi");
         }
