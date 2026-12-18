@@ -122,6 +122,7 @@ internal static class Program
             ("DPI stages fit compact windows and retain theme changes", DpiWindowChecks.Layout),
             ("DPI workflow separates numeric edits from stage switching", DpiWindowChecks.Workflow),
             ("DPI busy readonly and disconnected states disable writes", DpiWindowChecks.ReadOnlyAndBusy),
+            ("Inline DPI stages expose a writable value slider", DpiWindowChecks.InlineSlider),
             ("DPI scan values update and expire when a device is removed", DpiLifecycleChecks.MirroredReadings),
             ("DPI editors close when their physical device is removed", DpiLifecycleChecks.RemovedEditor),
             ("Dock DPI shows the selector only for a verified mouse", UiRegressionChecks.DockDpi),

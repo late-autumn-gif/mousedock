@@ -11,6 +11,24 @@
         TextOptions.TextFormattingMode="Ideal">
 
     <Window.Resources>
+        <SolidColorBrush x:Key="DockTooltipBackground" Color="#20202A"/>
+        <SolidColorBrush x:Key="DockTooltipBorder" Color="#22FFFFFF"/>
+        <SolidColorBrush x:Key="DockTooltipText" Color="#F2F2F5"/>
+        <Style TargetType="ToolTip">
+            <Setter Property="OverridesDefaultStyle" Value="True"/>
+            <Setter Property="Foreground" Value="{DynamicResource DockTooltipText}"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ToolTip">
+                        <Border Background="{DynamicResource DockTooltipBackground}"
+                                BorderBrush="{DynamicResource DockTooltipBorder}" BorderThickness="1"
+                                CornerRadius="7" Padding="7,5">
+                            <ContentPresenter TextElement.Foreground="{DynamicResource DockTooltipText}"/>
+                        </Border>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
         <Style x:Key="DockReadableText" TargetType="TextBlock">
             <Setter Property="Effect" Value="{Binding Readability.GlyphEdge, RelativeSource={RelativeSource AncestorType=Window}}"/>
         </Style>
@@ -23,6 +41,21 @@
             <Setter Property="Padding" Value="5"/><Setter Property="MinWidth" Value="27"/><Setter Property="MinHeight" Value="27"/>
             <Setter Property="HorizontalContentAlignment" Value="Center"/><Setter Property="FontSize" Value="12"/><Setter Property="Cursor" Value="Hand"/>
             <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button"><Border x:Name="ActionSurface" Background="{TemplateBinding Background}" CornerRadius="9" BorderThickness="1" BorderBrush="Transparent" Padding="{TemplateBinding Padding}"><ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="{TemplateBinding VerticalContentAlignment}"/></Border><ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="ActionSurface" Property="Background" Value="{Binding TrackBrush, RelativeSource={RelativeSource AncestorType=Window}}"/></Trigger><Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="ActionSurface" Property="BorderBrush" Value="{Binding TrackBrush, RelativeSource={RelativeSource AncestorType=Window}}"/></Trigger></ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter>
+        </Style>
+        <!-- Timeline widgets are already visually distinct content; a hover fill or
+             outline makes them look like a separate floating layer, so keep them quiet. -->
+        <Style x:Key="DockQuietCard" TargetType="Button" BasedOn="{StaticResource DockAction}">
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border Background="{TemplateBinding Background}" CornerRadius="9"
+                                BorderThickness="0" Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                              VerticalAlignment="{TemplateBinding VerticalContentAlignment}"/>
+                        </Border>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
         </Style>
         <Style x:Key="DockAudioAction" TargetType="Button" BasedOn="{StaticResource DockAction}">
             <Setter Property="Foreground" Value="{Binding Readability.AudioInk, RelativeSource={RelativeSource AncestorType=Window}}"/>
@@ -255,7 +288,7 @@
                                     Background="Transparent" SnapsToDevicePixels="True"
                                     ToolTip="{Binding DisplayName}"
                                     AutomationProperties.Name="{Binding DisplayName}">
-                                <Grid><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                                <Grid><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="*" />
                                         <ColumnDefinition Width="Auto" />
@@ -313,6 +346,9 @@
      <Button.Style><Style TargetType="Button" BasedOn="{StaticResource DockAction}"><Setter Property="Visibility" Value="Collapsed"/><Style.Triggers><DataTrigger Binding="{Binding Kind}" Value="Mouse"><Setter Property="Visibility" Value="Visible"/></DataTrigger></Style.Triggers></Style></Button.Style>
      <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions><TextBlock x:Name="DpiSettingTitle" Style="{StaticResource DockReadableText}" Text="DPI 设置" FontSize="12"/><StackPanel Grid.Column="1" Orientation="Horizontal"><TextBlock x:Name="DpiSettingValue" Style="{StaticResource DockReadableText}" Text="{Binding DpiLabel}" FontSize="12" TextTrimming="CharacterEllipsis"/><TextBlock Style="{StaticResource DockReadableText}" Text=" ›" Margin="8,0,0,0"/></StackPanel></Grid>
     </Button>
+    <Border x:Name="DpiInlineHost" Grid.Row="2" Visibility="Collapsed" Margin="0,6,0,0"
+            Background="{Binding TrackBrush, RelativeSource={RelativeSource AncestorType=Window}}"
+            CornerRadius="10" Padding="8"/>
                                 </Grid>
                             </Border>
                             <StackPanel x:Name="HeadsetAudioButtons" Margin="0,5,0,1" Visibility="Collapsed"

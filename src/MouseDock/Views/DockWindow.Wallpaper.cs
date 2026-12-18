@@ -315,5 +315,6 @@ public partial class DockWindow
         var image = _wallpaperContent?.Animation is { } animation
             ? animation.Frames[_wallpaperFrame] : _wallpaperContent?.Image;
         PictureBackground.SetWallpaper(Root, image, (Drawing)_wallpaperVideo ?? _wallpaperSceneDrawing);
+        UpdateHomeCardSurfaces();
     }
 }

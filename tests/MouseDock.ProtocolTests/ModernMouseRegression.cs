@@ -288,9 +288,37 @@ internal static class ModernMouseRegression
             ModernMouseDpi.CommandOf(new byte[64]) == 0, "MHUB 命令字解析");
     }
 
+    private static void VerifyA7V3ProFallback(Action<bool, string> check)
+    {
+        var backend = new ModernBackend { Link = () => new Link() };
+        var service = new DpiService(backend, () => false, () => null, 2000);
+        var device = new DeviceInfo
+        {
+            Id = "instance-a7v3pro", Detail = "3837:1018", Kind = DeviceKind.Mouse,
+            Name = "MCHOSE A7 V3 Pro", ConfirmedModel = "MCHOSE A7 V3 Pro",
+            PeripheralConfirmed = true, Connected = true, RecognitionEnabled = true,
+            Dpi = 1600, DpiCapturedAt = DateTimeOffset.UtcNow,
+            DpiSettings = new(0, 2, 6, false, [800, 800, 1600, 3200, 6400, 42000], Identity: "MCHOSE A7 V3 Pro")
+        };
+        check(service.Supports(device), "A7 V3 Pro keeps a DPI entry when the live stage table is unavailable");
+        var snapshot = service.ReadAsync(device).GetAwaiter().GetResult();
+        check(snapshot.Family == DpiFamily.MchoseReadOnly && snapshot.CurrentOnly && !snapshot.Writable &&
+            snapshot.Current.X == 1600 && snapshot.Note.Contains("最近一次扫描") && backend.Reads == 1,
+            "A7 V3 Pro falls back to a disclosed fresh scan reading instead of an empty DPI editor");
+        var stale = new DeviceInfo
+        {
+            Id = "instance-a7v3pro", Detail = "3837:1018", Kind = DeviceKind.Mouse,
+            Name = "MCHOSE A7 V3 Pro", ConfirmedModel = "MCHOSE A7 V3 Pro",
+            Connected = true, RecognitionEnabled = true, Dpi = 1600,
+            DpiCapturedAt = DateTimeOffset.UtcNow.AddMinutes(-3)
+        };
+        check(!service.Supports(stale), "Expired A7 V3 Pro scan readings do not open the DPI editor");
+    }
+
     internal static int Run()
     {
         int count=0;void Check(bool ok,string why){count++;if(!ok)throw new Exception(why);}
+        VerifyA7V3ProFallback(Check);
         foreach(var (name,p) in VendorProtocol.ModernMouseProfiles)
         {
             Check(DeviceRoutes.IsKnown(0x3837,p.Wired,name),"Wired exact model admitted");

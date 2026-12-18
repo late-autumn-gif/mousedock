@@ -155,21 +155,48 @@ public sealed class DpiService
         product = device.ConfirmedModel.Trim();
         return true;
     }
+    // A current scan reading is usable evidence even when the live MHUB stage table
+    // is temporarily unavailable (for example after a firmware/driver update).
+    private static bool MchoseModernScan(DeviceInfo device, ushort vid, ushort pid) =>
+        vid == 0x3837 && !device.IsStale && device.Dpi >= 200 && FreshScan(device.DpiCapturedAt) &&
+        VendorProtocol.ModernMouseProfiles.TryGetValue((device.ConfirmedModel ?? "").Trim(), out var profile) &&
+        (pid == profile.Wired || profile.Receivers.Contains(pid)) && device.Dpi <= profile.MaxDpi;
+
     public bool Supports(DeviceInfo device) => Identity(device,out _,out ushort vid,out ushort pid)&&
-        (DpiProfiles.Native(vid,pid)!=null||ReadOnlyScan(device,vid,pid)||ReadOnlyRapoo(device)||ModernMhub(device,vid,pid,out _));
+        (DpiProfiles.Native(vid,pid)!=null||ReadOnlyScan(device,vid,pid)||ReadOnlyRapoo(device)||
+         ModernMhub(device,vid,pid,out _)||MchoseModernScan(device,vid,pid));
     public void Invalidate(string instanceId)
     {
         instanceId??="";
         lock(latest){latest.Remove(instanceId);generations[instanceId]=generations.GetValueOrDefault(instanceId)+1;}
     }
 
+    private static DpiSnapshot ScanFallback(DeviceInfo device, ushort vid, ushort pid, string note)
+    {
+        var profile = new DpiProfile(vid, pid, 0, 0, (device.ConfirmedModel ?? device.Name ?? "").Trim(),
+            DpiFamily.MchoseReadOnly, WriteApproved: false);
+        return new DpiSnapshot(profile, 0, new[] { new DpiStage(device.Dpi, device.Dpi) }, "scan-fallback",
+            50, 50000, 1, false, note, instanceId: device.Id, connectionKey: "scan-fallback",
+            capturedAt: device.DpiCapturedAt);
+    }
+
     public Task<DpiSnapshot> ReadAsync(DeviceInfo device,CancellationToken cancellationToken=default)
     {
         if(!Identity(device,out string instance,out ushort vid,out ushort pid)||
-            DpiProfiles.Native(vid,pid)==null&&!ReadOnlyScan(device,vid,pid)&&!ReadOnlyRapoo(device)&&!ModernMhub(device,vid,pid,out _))
+            DpiProfiles.Native(vid,pid)==null&&!ReadOnlyScan(device,vid,pid)&&!ReadOnlyRapoo(device)&&
+            !ModernMhub(device,vid,pid,out _)&&!MchoseModernScan(device,vid,pid))
             throw new InvalidOperationException("此设备或连接方式尚未适配 DPI");
         if(DpiProfiles.Native(vid,pid)==null&&ModernMhub(device,vid,pid,out string modernProduct))return Run(device,instance,vid,pid,guard=>
-            backend.ReadModern(instance,modernProduct,vid,pid,guard),cancellationToken);
+        {
+            try { return backend.ReadModern(instance,modernProduct,vid,pid,guard); }
+            catch (Exception error) when (error is IOException or InvalidDataException or TimeoutException or
+                                              InvalidOperationException or NotSupportedException or ArgumentException)
+            {
+                if (MchoseModernScan(device,vid,pid) && device.Connected && device.RecognitionEnabled && !safeMode())
+                    return ScanFallback(device,vid,pid,"实时 DPI 档位读取失败，显示最近一次扫描读数；未更改设备设置");
+                throw;
+            }
+        },cancellationToken);
         if(DpiProfiles.Native(vid,pid)==null)return Run(device,instance,vid,pid,guard=>
         {
             guard();

@@ -1,3 +1,4 @@
+using System;
 using System.Reflection;
 using System.IO;
 using System.Windows;
@@ -15,14 +16,20 @@ internal static class UiRegressionChecks
     {
         using var battery = Fixtures(start: false);
         var mouse = battery.Devices.Single(d => d.Id == "mouse");
-        mouse.DpiSettings = new MouseDpiState(0, 1, 2, false, [800, 1600, 0, 0, 0, 0]);
+        mouse.Id = "instance-dock-dpi";
+        mouse.Detail = "3837:101D";
+        mouse.ConfirmedModel = "MCHOSE V7 Pro";
+        mouse.PeripheralConfirmed = true;
+        mouse.Connected = true;
+        mouse.RecognitionEnabled = true;
+        mouse.DpiSettings = new MouseDpiState(2, 2, 6, false, [400, 800, 1600, 3200, 6400, 42000],
+            Identity: "MCHOSE V7 Pro");
         mouse.Dpi = 1600;
+        mouse.DpiCapturedAt = DateTimeOffset.UtcNow;
         battery.SaveSelection();
-        var window = new DockWindow(new WallpaperEngineSource().ReadAsync, readLegacyDpi: (_, id) => new DetectedDevice
-        {
-            Id = id, Dpi = 1600,
-            DpiSettings = new MouseDpiState(2, 2, 6, false, [800, 800, 1600, 3200, 6400, 42000])
-        }) { Left = -2000, ShowActivated = false };
+        var window = new DockWindow((_, _) => Task.FromResult<WallpaperContent?>(null),
+            () => new(new([], null), new([], null)), (_, _) => new AudioActionResult(true, ""), null)
+        { Left = -2000, ShowActivated = false };
         try
         {
             window.Show();
@@ -31,33 +38,29 @@ internal static class UiRegressionChecks
             var buttons = Descendants<Button>(list).Where(b => b.IsVisible).ToArray();
             Require(buttons.Length == 1 && System.Windows.Automation.AutomationProperties.GetName(buttons[0]) == "DPI 设置",
                 "Mouse must have one dedicated DPI settings area.");
-            Require(Descendants<TextBlock>(buttons[0]).Any(t => t.Text == "1600 DPI"), "Dedicated DPI area lost the current reading.");
+            Require(Descendants<TextBlock>(buttons[0]).Any(t => t.Text == "1600 DPI"),
+                "Dedicated DPI area lost the current reading.");
+
             buttons[0].RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-            var popupField = typeof(DockWindow).GetField("_legacyDpiWindow", BindingFlags.Instance | BindingFlags.NonPublic)!;
-            var popup = (Window)popupField.GetValue(window)!;
-            Require(popup.IsVisible && popup.Title.Contains("DPI"), "DPI area did not open a settings window.");
             TaskbarEmbeddingChecks.Pump(150);
-            popup.UpdateLayout();
-            Require(Descendants<TextBlock>(popup).Any(t => t.Text.StartsWith("配置 3 · 6 档")),
-                "MHUB must identify the live profile and its stage count.");
-            var actions = Descendants<Button>(popup).ToArray();
-            Require(actions.Length == 7 && actions.All(action =>
-                action.Template.FindName("ActionSurface", action) is Border { Background: System.Windows.Media.SolidColorBrush fill }
-                && fill.Color.A == 0), "DPI stages and close action must blend into the background at rest.");
-            Require(System.Windows.Automation.AutomationProperties.GetItemStatus(actions[2]) == "当前 DPI 档位"
-                && actions[2].FontWeight == FontWeights.SemiBold, "The confirmed DPI stage must remain identifiable.");
-            popup.Close();
-            mouse.DpiSettings = new MouseDpiState(0, 0, 1, false, [1600], MouseDpiProtocol.Hidpp, "Logitech G603", Writable: false);
+            var host = Descendants<Border>(window).First(b => b.Name == "DpiInlineHost");
+            Require(host.IsVisible && host.Child is DpiEditor editor &&
+                    editor.CurrentText.Text.Contains("1600"),
+                "DPI adjustment must open inline under the current value.");
+            Require(typeof(DockWindow).GetField("_legacyDpiWindow",
+                    System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic) == null,
+                "DPI adjustment must not retain a separate popup window.");
+
+            mouse.Dpi = -1;
+            mouse.DpiSettings = null;
+            mouse.DpiCapturedAt = default;
             window.UpdateLayout();
-            Require(buttons[0].IsVisible && Descendants<TextBlock>(buttons[0]).Count(t => t.Text == "1600 DPI") == 1,
-                "Read-only DPI should retain its clearly labeled settings area.");
-            mouse.Dpi = -1; mouse.DpiSettings = null;
-            window.UpdateLayout();
-            Require(Descendants<TextBlock>(buttons[0]).Count(t => t.Text == "DPI —") == 1, "Unknown DPI must remain unknown.");
+            Require(Descendants<TextBlock>(buttons[0]).Count(t => t.Text == "DPI —") == 1,
+                "Unknown DPI must remain unknown.");
             buttons[0].RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-            popup = (Window)popupField.GetValue(window)!;
-            Require(!Descendants<Button>(popup).Any(b => b.IsEnabled && b.Content is string text && text.Contains("档")), "Unknown DPI exposed a write command.");
-            popup.Close();
+            TaskbarEmbeddingChecks.Pump(60);
+            Require(!host.IsVisible && host.Child == null,
+                "Unknown DPI must not open an inline editor.");
         }
         finally { window.Close(); }
     }

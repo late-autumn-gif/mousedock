@@ -62,6 +62,29 @@ internal static class DpiWindowChecks
         finally{window.Close();}
     }
 
+    internal static void InlineSlider()
+    {
+        var backend = new Backend();
+        var prefs = new DevicePreferences(new AppSettings());
+        var service = new DpiService(backend, () => false, () => prefs, 2000);
+        var device = Device();
+        var editor = new DpiEditor(service, device, ReferenceThemes.Resolve("reference-mint", "dark"), true);
+        try
+        {
+            editor.RenderSnapshot(backend.State(device.Id));
+            Require(editor.StageSelector.Items.Count == 8 && editor.ValueSlider.IsEnabled &&
+                    editor.ValueSlider.Minimum == 10 && editor.ValueSlider.Maximum == 42000,
+                    "Inline DPI editor did not list stages below the value and expose a value slider.");
+            editor.StageSelector.SelectedIndex = 1;
+            Require(editor.ValueEditor.Text == "1600" && editor.ValueSlider.Value == 1600,
+                "Selecting a DPI stage did not move the inline slider.");
+            editor.ValueSlider.Value = 1210;
+            Require(editor.ValueEditor.Text == "1210" && backend.Applies == 0,
+                "Dragging the inline slider edited the value without a hardware write.");
+        }
+        finally { editor.Dispose(); }
+    }
+
     internal static void Workflow()
     {
         var backend=new Backend();var prefs=new DevicePreferences(new AppSettings());

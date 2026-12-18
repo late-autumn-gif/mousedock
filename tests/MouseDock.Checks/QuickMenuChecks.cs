@@ -4,6 +4,8 @@ using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using MouseDock.Models;
+using MouseDock.Services;
+using MouseDock.Views;
 
 internal static class QuickMenuChecks
 {
@@ -58,6 +60,16 @@ internal static class QuickMenuChecks
                     finally { menu.IsOpen = false; }
                 }
             }
+            var dock = new DockWindow((_, _) => Task.FromResult<WallpaperContent?>(null),
+                () => new(new([], null), new([], null)), (_, _) => new AudioActionResult(true, ""), null);
+            try
+            {
+                var menu = MouseDock.App.CreateQuickMenu(dock);
+                string[] removed = ["编辑布局", "添加小组件", "驱动收藏"];
+                if (menu.Items.OfType<MenuItem>().Any(item => removed.Contains((string)item.Header)))
+                    throw new InvalidOperationException("Dock quick menu still exposes layout, widget or driver actions.");
+            }
+            finally { dock.Close(); }
         }
         finally { owner.Close(); }
     }

@@ -14,24 +14,15 @@ public partial class App
     private static readonly Dictionary<string, DpiWindow> _dpiWindows = new(StringComparer.OrdinalIgnoreCase);
     private static DpiService Dpi => _dpiService ??= new DpiService(
         () => Settings.SafeMode, () => Battery?.Preferences);
+    internal static DpiService DpiInstance => Dpi;
 
     public static bool SupportsDpi(DeviceInfo device) => device != null && Dpi.Supports(device);
 
     public static void ShowDpi(DeviceInfo device)
     {
         if (!SupportsDpi(device) || Battery?.Devices.Contains(device) != true) return;
-        if (!_dpiWindows.TryGetValue(device.Id, out var window))
-        {
-            string id = device.Id;
-            window = new DpiWindow(Dpi, device, Theme);
-            _dpiWindows[id] = window;
-            window.Closed += (_, _) => _dpiWindows.Remove(id);
-            ApplyIcon(window);
-        }
-        window.Show();
-        if (window.WindowState == System.Windows.WindowState.Minimized)
-            window.WindowState = System.Windows.WindowState.Normal;
-        window.Activate();
+        if (Dock == null) SetSurface("dock");
+        Dock?.ShowInlineDpi(device);
     }
 
     private static void WatchDpiDevices()
@@ -44,6 +35,7 @@ public partial class App
                 Dpi.Invalidate(pair.Key);
                 pair.Value.Close();
             }
+            Dock?.PruneInlineDpi();
         };
     }
 

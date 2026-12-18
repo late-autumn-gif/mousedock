@@ -65,7 +65,7 @@ namespace MouseDock.Views
             _watchAudioEndpoints = readAudioInventory == null;
             _readAudioInventory = readAudioInventory ?? ReadAudioInventory;
             _applyAudioEndpoint = applyAudioEndpoint ?? WindowsAudioRouting.SwitchEndpoint;
-            _readLegacyDpi = readLegacyDpi ?? ((preferences, id) => HidDiscovery.ReadOrChangeMouseDpi(preferences, id));
+            _ = readLegacyDpi; // Kept in the test constructor signature; inline editing uses DpiService.
             InitializeComponent();
             _themeBackground = Root.Background;
             ApplyReadability(App.Theme);
@@ -78,7 +78,7 @@ namespace MouseDock.Views
             IsVisibleChanged += (_, _) =>
             {
                 UpdateRefreshSpinner();
-                if (!IsVisible) { CloseAudioDeviceMenu(); EndEdit(); }
+                if (!IsVisible) { CloseAudioDeviceMenu(); CloseInlineDpi(); EndEdit(); }
             };
             RefreshDevices();
             Loaded += OnLoaded;
@@ -97,125 +97,70 @@ namespace MouseDock.Views
             UpdateLayout();
         }
 
-        private Window _legacyDpiWindow;
-        private readonly Func<DevicePreferences, string, DetectedDevice> _readLegacyDpi;
-        private async void OnDpiClick(object sender, RoutedEventArgs e)
+        private DpiEditor _inlineDpi;
+        private DeviceInfo _inlineDpiDevice;
+
+        private static T FindVisualParent<T>(DependencyObject child) where T : DependencyObject
+        {
+            while (child != null)
+            {
+                if (child is T match) return match;
+                child = VisualTreeHelper.GetParent(child);
+            }
+            return null;
+        }
+
+        private void OnDpiClick(object sender, RoutedEventArgs e)
         {
             e.Handled = true;
             if (sender is not Button { DataContext: DeviceInfo device }) return;
-            if (App.SupportsDpi(device)) { App.ShowDpi(device); return; }
-            _legacyDpiWindow?.Close();
-            var theme = App.Theme;
-            var actionStyle = (Style)FindResource("DpiAction");
-            var hoverBrush = new SolidColorBrush(Palette.Mix(theme.Surface, theme.Text, .12));
-            var activeBrush = new SolidColorBrush(ColorContrast.Ratio(theme.Accent, theme.Surface) >= 4.5 ? theme.Accent : theme.Text);
-            var body = new StackPanel { Margin = new Thickness(22) };
-            var status = new TextBlock { Text = device.DpiLabel, FontSize = 24, Margin = new Thickness(0,12,0,16) };
-            body.Children.Add(new TextBlock { Text = device.DisplayName + " · DPI 设置", FontSize = 16, TextWrapping = TextWrapping.Wrap });
-            body.Children.Add(status);
-            var hint = new TextBlock { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0,0,0,12) };
-            body.Children.Add(hint);
-            var choices = new System.Windows.Controls.Primitives.UniformGrid { Columns = 3 };
-            body.Children.Add(choices);
-            var state = device.DpiSettings;
+            ShowInlineDpi(device);
+        }
 
-            void ShowDpiStages(MouseDpiState snapshot)
-            {
-                choices.Children.Clear();
-                bool writable = !App.Settings.SafeMode && device.CanChangeDpi && snapshot != null;
-                string profile = snapshot?.Protocol == MouseDpiProtocol.Mhub ? $"配置 {snapshot.Profile + 1} · {snapshot.Count} 档 · " : "";
-                hint.Text = profile + (writable ? "选择设备已有的 DPI 档位" : "当前档位不可更改");
-                if (snapshot == null) return;
-                for (int index = 0; index < snapshot.Count; index++)
-                {
-                    int target = index;
-                    var choice = new Button
-                    {
-                        Content = snapshot.OptionLabel(index), IsEnabled = writable, Style = actionStyle,
-                        BorderBrush = hoverBrush, Margin = new Thickness(4), Padding = new Thickness(5, 8, 5, 8)
-                    };
-                    SetActiveStage(choice, index == snapshot.Index);
-                    choice.Click += async (_, _) =>
-                    {
-                        if (App.Settings.SafeMode || !device.CanChangeDpi ||
-                            (snapshot.Protocol != MouseDpiProtocol.Mhub && !ReferenceEquals(device.DpiSettings, snapshot)) ||
-                            !App.Battery.Devices.Contains(device))
-                        { status.Text = "设备状态已变化，请重新打开设置"; return; }
-                        if (target == snapshot.Index) return;
-                        choices.IsEnabled = false;
-                        status.Text = "正在确认 DPI…";
-                        try
-                        {
-                            var preferences = App.Battery.Preferences;
-                            var result = await Task.Run(() => HidDiscovery.ReadOrChangeMouseDpi(preferences, device.Id, new(snapshot, target)));
-                            if (result != null)
-                            {
-                                device.Dpi = result.Dpi;
-                                device.DpiSettings = result.DpiSettings;
-                                ShowDpiStages(result.DpiSettings);
-                            }
-                            status.Text = result == null ? "未能确认更改，请刷新后重试" : device.DpiLabel;
-                        }
-                        catch (Exception) { status.Text = "未能确认更改，请刷新后重试"; }
-                        finally { choices.IsEnabled = true; App.Battery.Poll(); }
-                    };
-                    choices.Children.Add(choice);
-                }
-            }
-            var close = new Button
-            {
-                Content = "关闭", Style = actionStyle, BorderBrush = hoverBrush,
-                Padding = new Thickness(12, 7, 12, 7), Margin = new Thickness(0, 16, 0, 0),
-                HorizontalAlignment = HorizontalAlignment.Right
-            };
-            body.Children.Add(close);
-            _legacyDpiWindow = new Window { Title = device.DisplayName + " · DPI 设置", Owner = this, Width = 430, SizeToContent = SizeToContent.Height, MaxHeight = Math.Max(300, SystemParameters.WorkArea.Height - 40), WindowStartupLocation = WindowStartupLocation.CenterOwner, Background = new SolidColorBrush(theme.Surface), Foreground = new SolidColorBrush(theme.Text), Content = new ScrollViewer { Content = body, VerticalScrollBarVisibility = ScrollBarVisibility.Auto }, FontFamily = FontFamily };
-            var popup = _legacyDpiWindow;
-            close.Click += (_, _) => popup.Close();
-            popup.Closed += (_, _) => { if (ReferenceEquals(_legacyDpiWindow, popup)) _legacyDpiWindow = null; };
-            bool refreshMhub = state?.Protocol == MouseDpiProtocol.Mhub && device.Connected &&
-                device.RecognitionEnabled && !App.Settings.SafeMode;
-            if (refreshMhub) hint.Text = "正在读取鼠标当前配置…";
-            else ShowDpiStages(state);
-            popup.Show();
+        internal void ShowInlineDpi(DeviceInfo device)
+        {
+            if (device == null) return;
+            CloseInlineDpi();
+            if (!App.SupportsDpi(device)) return;
+            var host = FindVisualElement<Border>(this, "DpiInlineHost", device);
+            if (host == null) return;
 
-            if (refreshMhub)
-            {
-                DetectedDevice result = null;
-                try
-                {
-                    var preferences = App.Battery.Preferences;
-                    string instanceId = device.Id;
-                    result = await Task.Run(() => _readLegacyDpi(preferences, instanceId));
-                }
-                catch (Exception) { }
-                await Dispatcher.InvokeAsync(() =>
-                {
-                    if (!ReferenceEquals(_legacyDpiWindow, popup)) return;
-                    if (result?.DpiSettings is { Protocol: MouseDpiProtocol.Mhub } fresh &&
-                        device.Connected && device.RecognitionEnabled && !App.Settings.SafeMode &&
-                        App.Battery.Devices.Contains(device))
-                    {
-                        device.Dpi = result.Dpi;
-                        device.DpiSettings = fresh;
-                        status.Text = device.DpiLabel;
-                        ShowDpiStages(fresh);
-                    }
-                    else
-                    {
-                        status.Text = "DPI —";
-                        hint.Text = "未能读取当前配置，请唤醒鼠标后重新打开";
-                    }
-                });
-            }
+            _inlineDpiDevice = device;
+            _inlineDpi = new DpiEditor(App.DpiInstance, device, App.Theme, compact: true);
+            host.Child = _inlineDpi;
+            host.Visibility = Visibility.Visible;
+            _ = _inlineDpi.RefreshAsync();
+            UpdateLayout();
+        }
 
-            void SetActiveStage(Button button, bool active)
+        private static T FindVisualElement<T>(DependencyObject root, string name, object dataContext = null) where T : FrameworkElement
+        {
+            if (root is T match && match.Name == name && (dataContext == null || Equals(match.DataContext, dataContext))) return match;
+            int count = VisualTreeHelper.GetChildrenCount(root);
+            for (int i = 0; i < count; i++)
             {
-                if (active) button.Foreground = activeBrush;
-                else button.ClearValue(ForegroundProperty);
-                button.FontWeight = active ? FontWeights.SemiBold : FontWeights.Normal;
-                System.Windows.Automation.AutomationProperties.SetItemStatus(button, active ? "当前 DPI 档位" : "");
+                var child = VisualTreeHelper.GetChild(root, i);
+                var found = FindVisualElement<T>(child, name, dataContext);
+                if (found != null) return found;
             }
+            return null;
+        }
+
+        internal void CloseInlineDpi()
+        {
+            if (_inlineDpi == null) return;
+            var host = FindVisualParent<Border>(_inlineDpi);
+            if (host != null) { host.Child = null; host.Visibility = Visibility.Collapsed; }
+            _inlineDpi.Dispose();
+            _inlineDpi = null;
+            _inlineDpiDevice = null;
+        }
+
+        internal void PruneInlineDpi()
+        {
+            if (_inlineDpiDevice == null) return;
+            if (App.Battery.Devices.Any(device => device.Id == _inlineDpiDevice.Id)) return;
+            CloseInlineDpi();
         }
 
         private void OnLoaded(object sender, RoutedEventArgs e)
@@ -291,6 +236,7 @@ namespace MouseDock.Views
         public void ApplyTheme(ThemePreset theme, bool animate)
         {
             ApplyReadability(theme);
+            _inlineDpi?.ApplyTheme(theme);
             EditorView?.ApplyPalette();
             LowBatteryThreshold = App.Settings.LowBatteryWarn;
             AccentColor = theme.Accent;
@@ -300,6 +246,10 @@ namespace MouseDock.Views
                 RefreshDevices();
             }
             Accent2Color = theme.Accent2;
+            var tooltipSurface = Palette.WithAlpha(Palette.ElevatedSurface(theme), 0xE6);
+            Resources["DockTooltipBackground"] = new SolidColorBrush(tooltipSurface);
+            Resources["DockTooltipBorder"] = new SolidColorBrush(Palette.WithAlpha(theme.Border, 0x66));
+            Resources["DockTooltipText"] = new SolidColorBrush(ColorContrast.Legible(theme.Text, [tooltipSurface]));
             Root.BorderBrush = new SolidColorBrush(theme.Border.A == 0 ? Palette.Mix(theme.Surface, theme.Text, .15) : theme.Border);
             ThemeNameText.Text = theme.Name;
 

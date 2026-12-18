@@ -125,6 +125,17 @@ public partial class DockWindow
         editor.SizeChanged += (_, _) => { if (editor.IsLoaded) KeepOnScreen(); };
     }
 
+    private Color HomeCardColor() => WallpaperEnabled
+        ? Palette.WithAlpha(App.Theme.BgTop, (byte)(App.Theme.IsLight ? 0x20 : 0x66))
+        : App.Theme.Surface;
+
+    private void UpdateHomeCardSurfaces()
+    {
+        var color = HomeCardColor();
+        foreach (var entry in _homeCards)
+            if (entry.Card.Background is SolidColorBrush brush) brush.Color = color;
+    }
+
     private int RefreshHome()
     {
         var devices = App.Battery.VisibleDevices;
@@ -160,7 +171,7 @@ public partial class DockWindow
             var cards = new List<(FrameworkElement, bool)>();
             foreach (var (tile, device) in entries)
             {
-                var face = new HomeCard(tile) { Background = new SolidColorBrush(App.Theme.Surface) };
+                var face = new HomeCard(tile) { Background = new SolidColorBrush(HomeCardColor()) };
                 _homeCards.Add((tile, device, face));
                 if (tile.Kind == HomeKind.Drivers)
                 {
@@ -178,7 +189,8 @@ public partial class DockWindow
                 }
                 var button = new Button
                 {
-                    Style = (Style)FindResource("DockAction"), Background = face.Background,
+                    Style = (Style)FindResource(tile.Kind == HomeKind.Timeline ? "DockQuietCard" : "DockAction"),
+                    Background = face.Background,
                     Content = face, Padding = new Thickness(10, 9, 10, 9), MinHeight = 88,
                     HorizontalContentAlignment = HorizontalAlignment.Stretch, VerticalContentAlignment = VerticalAlignment.Top
                 };
