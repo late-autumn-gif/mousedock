@@ -305,6 +305,12 @@ internal static class ModernMouseRegression
         check(snapshot.Family == DpiFamily.MchoseReadOnly && snapshot.CurrentOnly && !snapshot.Writable &&
             snapshot.Current.X == 1600 && snapshot.Note.Contains("最近一次扫描") && backend.Reads == 1,
             "A7 V3 Pro falls back to a disclosed fresh scan reading instead of an empty DPI editor");
+        device.DpiSettings = null;
+        device.Dpi = -1;
+        device.PeripheralConfirmed = false;
+        check(service.Supports(device), "A7 with a confirmed model can retry when the scan missed its table");
+        device.ConfirmedModel = "";
+        check(!service.Supports(device), "An editable label alone cannot enable A7");
         var stale = new DeviceInfo
         {
             Id = "instance-a7v3pro", Detail = "3837:1018", Kind = DeviceKind.Mouse,
@@ -455,6 +461,33 @@ internal static class ModernMouseRegression
             !VendorProtocol.AllowsModernReport(new HashSet<byte> { 0 }, 1, true),
             "K5 Ultra accepts 4D alongside another ID but never guesses 4D");
         const string a7V3Pro = "MCHOSE A7 V3 Pro";
+        {
+            var collection = new DpiChannel("instance-a7", @"\\?\hid#vid_3837&pid_1018&mi_02&col02#test",
+                0x3837, 0x1018, 2, new(0xFF01, 1, 64, 64, 64,
+                    new HashSet<byte> { 0x11, 0x13, 0x4D }, new HashSet<byte> { 0x13, 0x4D },
+                    new HashSet<byte>(), new Dictionary<byte, int>()));
+            var connection = WindowsDpiBackend.ModernConnection(collection, a7V3Pro);
+            Check(connection.Main == connection.Output && connection.Output == collection && connection.Profile.WriteApproved,
+                "A7 V3 Pro uses the same verified channel for 4D input and output");
+            var a7Link = DpiLink(0x4026);
+            var a7Table = WindowsDpiBackend.ExchangeModern(connection.Profile, a7Link, null!, -1);
+            Check(a7Table.Index == 2 && a7Table.Values[2] == 1600 && a7Link.Writes == 4, "4026 wireless live table");
+            var a7Next = WindowsDpiBackend.ExchangeModern(connection.Profile, a7Link, a7Table, 3);
+            Check(a7Next.Index == 3 && a7Next.Values[3] == 3200 && a7Link.Writes == 11, "A7 selects and verifies a stage");
+            bool a7Rejected = false;
+            try { WindowsDpiBackend.ExchangeModern(connection.Profile, a7Link, a7Table, 1); }
+            catch (IOException) { a7Rejected = true; }
+            Check(a7Rejected && a7Link.Writes == 15, "A stale active stage cancels before 0103");
+            var a7Drop = DpiLink(0x4026, ignoreSelection: true);
+            a7Rejected = false;
+            try { WindowsDpiBackend.ExchangeModern(connection.Profile, a7Drop, a7Table, 3); }
+            catch (IOException) { a7Rejected = true; }
+            Check(a7Rejected, "Unconfirmed stage cannot be shown as applied");
+            var wiredRoute = WindowsDpiBackend.ModernConnection(collection with { Pid = 0x4031,
+                Path = collection.Path.Replace("1018", "4031") }, a7V3Pro);
+            Check(!wiredRoute.Profile.WriteApproved, "A7 direct USB stays read-only");
+        }
+
         HashSet<byte> proInput = [0x11, 0x13, 0x4D];
         HashSet<byte> proOutput = [0x13, 0x4D];
         Check(VendorProtocol.AllowsA7V3ProReports(0x3837, 0x1018, a7V3Pro,
@@ -468,7 +501,7 @@ internal static class ModernMouseRegression
         Check(!VendorProtocol.AllowsA7V3ProReports(0x3837, 0x1018, a7V3Pro,
             "MI_02/COL_01", proInput, proOutput), "A7 V3 Pro receiver rule rejects the auxiliary collection");
         Check(!VendorProtocol.AllowsA7V3ProReports(0x3837, 0x1018, a7V3Pro,
-            "MI_02/COL_02", proInput, [0x13]), "A7 V3 Pro receiver rule still requires 4D in both directions");
+            "MI_02/COL_02", proInput, new HashSet<byte> { 0x13 }), "A7 V3 Pro receiver rule still requires 4D in both directions");
         var proWireless = Frame(0x4026, 83, 0);
         proWireless[18] = 2;
         CheckSum(proWireless);

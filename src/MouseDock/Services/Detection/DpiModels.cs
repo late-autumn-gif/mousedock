@@ -15,6 +15,8 @@ public readonly record struct DpiStage(int X, int Y)
 public sealed class DpiSnapshot
 {
     internal DpiProfile Profile { get; }
+    // MHUB 保留未启用槽位供切档前比对，VK 保留当前 X/Y 供卡片显示。
+    internal MouseDpiState CardState { get; init; }
     internal string Context { get; }
     internal string ConnectionKey { get; }
     public string InstanceId { get; }
@@ -47,11 +49,13 @@ public sealed class DpiSnapshot
     }
 
     internal DpiSnapshot Bind(string instanceId, string connectionKey) =>
-        new(Profile, Active, Stages, Context, Minimum, Maximum, Step, Writable, Note, instanceId, connectionKey);
+        new(Profile, Active, Stages, Context, Minimum, Maximum, Step, Writable, Note, instanceId, connectionKey) { CardState = CardState };
 
     internal DpiSnapshot Target(int stage, int? value)
     {
         if (!Writable) throw new InvalidOperationException(Note.Length > 0 ? Note : "此连接方式只支持 DPI 读取");
+        if (Family == DpiFamily.ModernMhub && value.HasValue)
+            throw new InvalidOperationException("仅支持切换已有 DPI 档位");
         if (CurrentOnly && !value.HasValue) throw new InvalidOperationException("此设备只支持修改当前 DPI");
         if (stage < 0 || stage >= Stages.Count) throw new ArgumentOutOfRangeException(nameof(stage), "请选择有效档位");
         var rows = Stages.ToArray();

@@ -166,24 +166,6 @@ internal sealed class DpiNativeLink : IDpiLink,IDisposable
     private readonly Action guard;
     private readonly Dictionary<string,(IntPtr Handle,IntPtr Event)> handles=new(StringComparer.OrdinalIgnoreCase);
     private const uint ReadAccess=0x80000000,WriteAccess=0x40000000,Overlapped=0x40000000;
-    // MHUB 4D 只打开一个已核对的精确集合；不经过 DpiConnection 的 CompX 选择逻辑。
-    internal DpiNativeLink(DpiProfile profile,DpiChannel channel,Action guard=null)
-    {
-        connection=new DpiConnection(profile,channel.InstanceId,channel,null,null);this.guard=guard??(()=>{});
-        IntPtr h=CreateFile(channel.Path,ReadAccess|WriteAccess,3,IntPtr.Zero,3,Overlapped,IntPtr.Zero);
-        if(h==IntPtr.Zero||h==new IntPtr(-1))throw new IOException("DPI 接口打开失败 Win32="+Marshal.GetLastWin32Error());
-        IntPtr signal=IntPtr.Zero;
-        try
-        {
-            var a=new Attributes{Size=Marshal.SizeOf<Attributes>()};
-            if(!HidD_GetAttributes(h,ref a)||a.Vid!=channel.Vid||a.Pid!=channel.Pid||
-                ReadSignature(h,a.Vid,a.Pid).Key!=channel.Signature.Key)throw new IOException("打开后的 DPI 接口身份或报告能力变化");
-            signal=CreateEvent(IntPtr.Zero,true,false,IntPtr.Zero);
-            if(signal==IntPtr.Zero)throw new IOException("无法创建 DPI 通信事件");
-            handles.Add(channel.Path,(h,signal));
-        }
-        catch {if(signal!=IntPtr.Zero)CloseHandle(signal);CloseHandle(h);throw;}
-    }
     internal DpiNativeLink(DpiConnection connection,Action guard=null)
     {
         if(connection.Profile.Family==DpiFamily.Sora)
@@ -209,6 +191,9 @@ internal sealed class DpiNativeLink : IDpiLink,IDisposable
                     var a=new Attributes{Size=Marshal.SizeOf<Attributes>()};
                     if(!HidD_GetAttributes(h,ref a)||a.Vid!=channel.Vid||a.Pid!=channel.Pid||
                         ReadSignature(h,a.Vid,a.Pid).Key!=channel.Signature.Key)throw new IOException("打开后的 DPI 接口身份或报告能力变化");
+                    if (connection.Profile.Family == DpiFamily.ModernMhub &&
+                        !string.Equals(HidDiscovery.ReadHidProduct(h, channel.Path)?.Trim(), connection.Profile.Model, StringComparison.OrdinalIgnoreCase))
+                        throw new IOException("MHUB 打开后产品型号已变更");
                     if(!featureOnly)
                     {
                         signal=CreateEvent(IntPtr.Zero,true,false,IntPtr.Zero);

@@ -12,6 +12,7 @@ internal static class ValkyrieRongyuanProtocol
     internal const string Family = "ValkyrieRongyuan";
     internal const string Reader = "ExtraMouse:" + Family;
     internal const int FeatureLength = 65;
+    internal const ushort SuperUsb = 0xA336, SuperRadio = 0xA337;
     internal const byte ReportId = 0;
     internal const byte IdentityCommand = 0x8F;
     internal const byte ProfileCommand = 0x9F;
@@ -44,7 +45,7 @@ internal static class ValkyrieRongyuanProtocol
         new("VK M5",       0xA321, 0xA322, 2914, 26000),
         new("VK M5 PRO",   0xA328, 0xA329, 3395, 42000, AlternateDeviceId: 3572),
         new("VK M5 EVO",   0xA333, 0xA334, 3855, 42000),
-        new("VK M5 Super", 0xA336, 0xA337, 3857, 42000),
+        new("VK M5 Super", SuperUsb, SuperRadio, 3857, 42000),
         new("VK M5 MAX",   0xA339, 0xA340, 4099, 65000, Step: 1),
         new("VK M4",       0xA345, 0xA346, 4155, 42000),
         new("VK M5 Ultra", 0xA351, 0xA352, 4118, 65000),
@@ -74,19 +75,21 @@ internal static class ValkyrieRongyuanProtocol
         if (candidates.Length != 1)
             return ReferenceBatteryProtocol.Reading.Failed("VK HUB missing or ambiguous USB collection");
 
+        bool scanDpi = BatteryReplay.Current == null && profile.Model.Usb == SuperUsb;
         return ReferenceQueryGate.Run(instance + ":" + Family, () =>
         {
             using var link = new VendorProtocol.ExpansionHidLink(new(Family, MatchesCollection,
                 (_, metadata) => Require(metadata.FeatureIds.SetEquals([ReportId]), "VK HUB unnumbered Feature descriptor unavailable"),
                 FeatureOnly: true), candidates[0], trace);
-            return ReadBattery(profile, link, trace);
+            return ReadBattery(profile, link, trace, scanDpi);
         }, 3400);
     }
 
     internal static ReferenceBatteryProtocol.Reading ReadBattery(Profile profile, ReferenceBatteryProtocol.ILink link,
-        BatteryReplay.Trace trace = null)
+        BatteryReplay.Trace trace = null, bool scanDpi = false)
     {
-        uint first = Confirm(profile, link);
+        long started = link.Now;
+        uint first = Confirm(profile, link, retryWake: true);
         Trace(trace, FirstIdentityStage, IdentityBytes(first));
         // 官网有线连接的 100% 来自界面初始值。F7 的电量只属于在线接收器后的鼠标。
         int level = -1;
@@ -99,10 +102,21 @@ internal static class ValkyrieRongyuanProtocol
             if (final != first) throw new InvalidDataException("VK HUB mouse identity changed");
             Trace(trace, LastIdentityStage, IdentityBytes(final));
         }
-        return Value(level, diagnostic: level >= 0
+        var result = Value(level, diagnostic: level >= 0
             ? "VK HUB F7 device-reported battery; charging unavailable"
             : "VK HUB mouse confirmed; battery unavailable")
             with { Model = profile.Model.Name, MouseTypeConfirmed = true };
+        // 只在常规扫描的剩余预算内读档位。保留已确认的电量，设置操作仍需重新读表。
+        if (!scanDpi || profile.Model.Usb != SuperUsb || link.Now - started > 1500) return result;
+        try
+        {
+            var dpi = ValkyrieRongyuanDpi.ReadConfirmed(profile, link, first, started + 2800);
+            return result with { DpiValue = dpi.Current.X, Dpi = dpi.CardState };
+        }
+        catch (Exception error) when (error is InvalidDataException or IOException or TimeoutException)
+        {
+            return result with { Diagnostic = result.Diagnostic + " · DPI unavailable" };
+        }
     }
 
     private static void Trace(BatteryReplay.Trace trace, string stage, byte[] evidence) =>
@@ -138,42 +152,56 @@ internal static class ValkyrieRongyuanProtocol
         return status;
     }
 
-    private static void AwaitStatus(ReferenceBatteryProtocol.ILink link, int flag)
+    private static void AwaitStatus(ReferenceBatteryProtocol.ILink link, int flag, long deadline)
     {
         for (int attempt = 0; attempt < 5; attempt++)
         {
+            if (link.Now >= deadline) throw new TimeoutException("VK HUB scan deadline");
             if (Status(link)[flag] == 1) return;
             link.Delay(70);
         }
         throw new TimeoutException("VK HUB receiver response timed out");
     }
 
-    private static void SelectMouse(ReferenceBatteryProtocol.ILink link)
+    private static void SelectMouse(ReferenceBatteryProtocol.ILink link, long deadline = long.MaxValue)
     {
-        AwaitStatus(link, 5);
+        AwaitStatus(link, 5, deadline);
         Send(link, Frame(SelectCommand, 5));
         link.Delay(15);
     }
 
-    internal static uint Confirm(Profile profile, ReferenceBatteryProtocol.ILink link)
+    internal static uint Confirm(Profile profile, ReferenceBatteryProtocol.ILink link, bool retryWake = false)
     {
-        byte[] response = Query(profile, link, IdentityCommand);
+        // 原厂 ___whoAmI 在接收器刚唤醒、没有匹配回复时重新发起身份请求。
+        // 只在首轮预算充足时补查一次，明确离线、错误型号和异常报文不重试。
+        long start = link.Now;
+        byte[] response;
+        try { response = Query(profile, link, IdentityCommand); }
+        catch (TimeoutException) when (retryWake && !profile.Wired && profile.Model.Receiver == SuperRadio && link.Now - start < 600)
+        {
+            link.Delay(500);
+            response = Query(profile, link, IdentityCommand);
+        }
         uint id = DecodeIdentity(response) ?? 0;
         if (!profile.Model.Accepts(id)) throw new InvalidDataException("VK HUB mouse model does not match this USB product");
         return id;
     }
 
-    internal static byte[] Query(Profile profile, ReferenceBatteryProtocol.ILink link, byte command, byte argument = 0)
+    internal static byte[] Query(Profile profile, ReferenceBatteryProtocol.ILink link, byte command, byte argument = 0,
+        long deadline = long.MaxValue)
     {
-        if (!profile.Wired) SelectMouse(link);
+        if (link.Now >= deadline) throw new TimeoutException("VK HUB scan deadline");
+        if (!profile.Wired) SelectMouse(link, deadline);
         byte[] request = Frame(command, argument);
         Send(link, request);
         for (int attempt = 0; attempt < 3; attempt++)
         {
+            if (link.Now >= deadline) throw new TimeoutException("VK HUB scan deadline");
             link.Delay(profile.Wired ? 30 : 80);
             if (!profile.Wired)
             {
-                AwaitStatus(link, 0);
+                if (link.Now >= deadline) throw new TimeoutException("VK HUB scan deadline");
+                AwaitStatus(link, 0, deadline);
                 Send(link, Frame(ResponseCommand));
                 link.Delay(20);
             }

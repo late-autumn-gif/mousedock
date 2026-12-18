@@ -629,9 +629,10 @@ namespace MouseDock.Services.Detection
                             LastDiagnostics.Add($"{vid:X4}:{pid:X4} 能力读取失败 NTSTATUS=0x{status:X8} 路径={path}");
                             return false;
                         }
-                        if (StandardTopLevel(caps.UsagePage, caps.Usage) &&
+                        if ((StandardTopLevel(caps.UsagePage, caps.Usage) ||
+                             IsSuperUsb(vid, pid) && caps.UsagePage == BatterySystemPage) &&
                             InstanceScope.MatchesUsbInstance(key, path, vid, pid))
-                            standardField = StandardField(pre, caps);
+                            standardField = StandardField(pre, caps, IsSuperUsb(vid, pid));
                         if (BatteryReplay.Current != null)
                         {
                             string Ids(int type, ushort values, ushort buttons) => string.Join(",",
@@ -669,7 +670,7 @@ namespace MouseDock.Services.Detection
             string exclusion = ExclusionReason(ancestors, integratedUsb);
             if(IsKnownHubSwitch(vid,pid))exclusion="HM Lab扩展坞切换键HID，不是独立外设";
             bool known = DeviceRoutes.IsKnown(vid, pid, product);
-            if (exclusion == null && !known && standardField is { } field)
+            if (exclusion == null && CollectStandardBattery(known, vid, pid) && standardField is { } field)
                 standardChannels.Add(new(path, vid, pid, revision, caps.UsagePage, caps.Usage, field));
             if (BatteryReplay.Current is { } evidence)
             {

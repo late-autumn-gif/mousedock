@@ -109,7 +109,7 @@ internal static class ModernMouseDpi
     }
 
     // 仅读取：先发 0900 身份握手，取得与电量扫描相同的型号证据后，在同一句柄上读取 4D 档位表。
-    // 这里不发 0103 写入，切档仍只走电量扫描里的 MouseDpiChange 校验路径。
+    // 这里不发 0103 写入，切档单独走 ReadSettings 的 MouseDpiChange 校验路径。
     internal static MouseDpiState ReadCurrent(ReferenceBatteryProtocol.ILink link, string product, byte? expectedLink,
         int maxDpi, string identity, BatteryReplay.Trace evidence = null)
     {
@@ -135,6 +135,7 @@ internal static class ModernMouseDpi
             !string.Equals(change.Expected.Identity, before.Identity, StringComparison.OrdinalIgnoreCase) ||
             before.Profile != change.Expected.Profile || before.Count != change.Expected.Count ||
             before.SeparateAxes || !before.Values.SequenceEqual(change.Expected.Values)) return null;
+        if (before.Index != change.Expected.Index) return null;
         if (before.Index == change.Index) return before;
         var request = BuildSelection(before, change.Index);
         if (request == null) return null;

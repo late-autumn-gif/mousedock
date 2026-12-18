@@ -199,7 +199,12 @@ internal sealed class DpiEditor : UserControl
         body.Children.Add(customPanel);
 
         note = Label("", 10);
-        StatusText.FontSize = 10;
+        StatusText.Visibility = Visibility.Collapsed;
+        StatusText.HorizontalAlignment = HorizontalAlignment.Center;
+        StatusText.TextWrapping = TextWrapping.Wrap;
+        StatusText.Margin = new Thickness(2, 2, 2, 0);
+        body.Children.Add(StatusText);
+        StatusText.FontSize = 11;
         StatusText.Foreground = dim;
     }
 
@@ -291,6 +296,9 @@ internal sealed class DpiEditor : UserControl
             {
                 RelativeSource = new RelativeSource(RelativeSourceMode.FindAncestor, typeof(ListBoxItem), 1)
             });
+            number.SetValue(FrameworkElement.MinWidthProperty, 58d);
+            number.SetValue(FrameworkElement.MinHeightProperty, 19d);
+            number.SetValue(TextBlock.BackgroundProperty, Brushes.Transparent);
             number.SetValue(TextBlock.FontSizeProperty, 12d);
             number.SetValue(TextBlock.TextAlignmentProperty, TextAlignment.Center);
             number.SetValue(TextBlock.VerticalAlignmentProperty, VerticalAlignment.Center);
@@ -459,7 +467,12 @@ internal sealed class DpiEditor : UserControl
     {
         snapshot = state;
         // A confirmed read updates the card immediately instead of waiting for the next scan.
-        if (state != null && state.Current.X > 0) device.Dpi = state.Current.X;
+        if (state != null && state.Current.X > 0)
+        {
+            if (state.CardState != null) device.DpiSettings = state.CardState;
+            device.DpiCapturedAt = state.CapturedAt;
+            device.Dpi = state.Current.X;
+        }
         CurrentText.Text = state?.Current.Label ?? "DPI 未确认";
         bool currentOnly = state?.CurrentOnly == true;
         subtitle.Text = state == null ? "" : state.ScanOnly
@@ -467,7 +480,7 @@ internal sealed class DpiEditor : UserControl
             : currentOnly ? "" : state.Context.StartsWith("live:")
                 ? state.Note
                 : $"当前第 {state.Active + 1} 档 · {state.Stages.Count} 档" +
-                    (state.Writable ? "" : state.Family == DpiFamily.ModernMhub ? " · 实时读取，档位切换见设备卡片" : " · 只读");
+                    (state.Writable ? "" : state.Family == DpiFamily.ModernMhub ? " · 实时读取，只读" : " · 只读");
         stageTitle.Visibility = StageSelector.Visibility = SwitchButton.Visibility = currentOnly ? Visibility.Collapsed : Visibility.Visible;
         string saveLabel = currentOnly ? "保存 DPI" :
             state?.Family == DpiFamily.ValkyrieLegacy64 ? "保存并切到此档" : compact ? "保存数值" : "保存此档数值";
@@ -503,9 +516,12 @@ internal sealed class DpiEditor : UserControl
     private void UpdateEnabled()
     {
         refresh.IsEnabled = !busy && device.Connected && device.RecognitionEnabled;
-        StageSelector.IsEnabled = !busy && snapshot != null;
-        ValueEditor.IsEnabled = ValueSlider.IsEnabled = SaveButton.IsEnabled = !busy && snapshot?.Writable == true;
-        SwitchButton.IsEnabled = SaveButton.IsEnabled && snapshot?.CurrentOnly == false;
+        StageSelector.IsEnabled = !busy && snapshot != null && (!compact || snapshot.Writable);
+        if (compact)
+            StatusText.Visibility = busy || snapshot == null || !snapshot.Writable ? Visibility.Visible : Visibility.Collapsed;
+        bool enabled = !busy && snapshot?.Writable == true;
+        ValueEditor.IsEnabled = ValueSlider.IsEnabled = SaveButton.IsEnabled = enabled && snapshot.Family != DpiFamily.ModernMhub;
+        SwitchButton.IsEnabled = enabled && !snapshot.CurrentOnly;
         if (customToggle == null) return;
         customToggle.Visibility = snapshot?.Writable == true ? Visibility.Visible : Visibility.Collapsed;
         customToggle.IsEnabled = !busy && snapshot?.Writable == true;
@@ -546,7 +562,9 @@ internal sealed class DpiEditor : UserControl
             {
                 if (closed || request != generation) return;
                 RenderSnapshot(state, writing ? stage : null);
-                StatusText.Text = writing
+                StatusText.Text = compact && !state.Writable
+                    ? state.ScanOnly ? $"扫描于 {state.CapturedAt.LocalDateTime:HH:mm:ss} · 只读" : "只读"
+                    : writing
                     ? switching ? compact ? "已切换档位" : "已切换档位 · 回读确认成功"
                         : compact ? "已保存" : "已保存 · 回读确认成功"
                     : state.ScanOnly ? compact ? "已显示扫描读数" : "已显示最近扫描的只读读数"

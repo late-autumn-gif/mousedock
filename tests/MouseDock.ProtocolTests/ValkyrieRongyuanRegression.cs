@@ -113,7 +113,7 @@ internal static class ValkyrieRongyuanRegression
         var field = new HidDiscovery.StandardBatteryField(0, 0, 2, 8, 0, 100);
         var standardChannel = new HidDiscovery.StandardBatteryChannel(usbPath, vid, 0xA321, 0, 1, 2, field);
         int standardReads = 0;
-        int StandardRead(HidDiscovery.StandardBatteryChannel _) { standardReads++; return 48; }
+        HidDiscovery.StandardPower StandardRead(HidDiscovery.StandardBatteryChannel _) { standardReads++; return 48; }
         HidDiscovery.QueryStandardBattery(standard, [standardChannel], false, null, StandardRead);
         Check(standardReads == 0, "unconfirmed wired device cannot use the extra standard fallback");
         standard.ExtraModel = "VK M5";
@@ -122,6 +122,57 @@ internal static class ValkyrieRongyuanRegression
         HidDiscovery.QueryStandardBattery(standard, [standardChannel], false, null, StandardRead);
         Check(standardReads == 1 && standard.Battery == 48 && standard.StandardBattery, "wired battery can use real descriptor evidence");
 
+        var super = Find(vid, SuperRadio)!;
+        var waking = new Link(super) { NoResponseOnce = true, Percent = 0 };
+        var measured = ReadBattery(super, waking, scanDpi: true);
+        Check(measured is { Level: 0, ChargingKnown: false, DpiValue: 800, Dpi.CurrentY: 850 } &&
+            waking.Now < 2800 && waking.Writes.Count == 0, "A337 wake retry, true zero, X/Y scan, no setting writes");
+        const string rxPath = @"\\?\hid#vid_374a&pid_a337&mi_02#radio";
+        var rxKey = InstanceScope.Register(rxPath, [(@"USB\VID_374A&PID_A337\radio", "")]);
+        var rx = new HidDiscovery.Bucket { InstanceId = rxKey, Path = rxPath, Product = "VK M5 Super",
+            Vid = vid, Pid = SuperRadio, Kind = DeviceKind.Other };
+        var rxChannel = new HidDiscovery.VendorCollectionInfo { Path = rxPath, Vid = vid, Pid = SuperRadio,
+            UsagePage = 0xFFFF, Usage = 2, Feature = 65, Product = rx.Product };
+        HidDiscovery.QueryExtraDevices(new() { [rxKey] = rx }, [rxChannel], false, null,
+            (route, _, _, _, channels, _) => route.Reader == Reader && channels.Single().Path == rxPath
+                ? measured : throw new InvalidOperationException("Unexpected VK M5 Super route"));
+        Check(rx.ToDevice() is { Kind: DeviceKind.Mouse, ConfirmedModel: "VK M5 Super", PeripheralConfirmed: true,
+            Level: 0, Dpi: 800, IsStale: false }, "verified A337 reading reaches normal device projection");
+        var noTable = new Link(super) { InvalidDpiBank = true };
+        Check(ReadBattery(super, noTable, scanDpi: true) is { Level: 67, DpiValue: -1 } && noTable.Now < 3100,
+            "A337 bad bank does not hide verified battery");
+        var badId = new Link(super) { Id = 3855 };
+        Check(Refuses(() => ReadBattery(super, badId, scanDpi: true)) && badId.Frames.Count == 5,
+            "A337 never retries a foreign identity");
+        var superTrace = new BatteryReplay.Trace();
+        ReadBattery(super, new Link(super) { Percent = 72 }, superTrace);
+        var superCollection = collection with { Pid = SuperRadio, InterfaceLabel = "MI_02", Product = "VK M5 Super" };
+        Check(BatteryReplay.Replay(source with { Model = "VK M5 Super", Samples = superTrace.Snapshot() }, [superCollection])
+            is { Percent: 72, Charging: null }, "A337 exact report topology and simulated F7 evidence");
+        Check(ReadBattery(Find(vid, SuperUsb)!, new Link(Find(vid, SuperUsb)!), scanDpi: true)
+            is { Level: -1, ChargingKnown: false, DpiValue: 800 }, "A336 USB can report DPI without a fictitious 100%");
+        Check(HidDiscovery.CollectStandardBattery(true, vid, SuperUsb) &&
+            !HidDiscovery.CollectStandardBattery(true, vid, SuperRadio) &&
+            !HidDiscovery.CollectStandardBattery(true, 0x3837, 0x1018), "collect standard evidence only on eligible products");
+        var chargeCaps = new HidDiscovery.HIDP_VALUE_CAPS { UsagePage = 0x85, UsageMin = 0x64, ReportId = 4,
+            LinkCollection = 2, LogicalMax = 100, ReportCount = 1, BitSize = 8, BitField = 2 };
+        var soc = HidDiscovery.FindStandardBatteryField([chargeCaps], 3, true)!.Value;
+        chargeCaps.UsageMin = 0x44;
+        Check(HidDiscovery.MatchesCharging(chargeCaps, soc) && soc.Decode([4, 58, 1], 58) == 58,
+            "same-report standard USB battery and charging signal");
+        chargeCaps.ReportId = 5;
+        Check(!HidDiscovery.MatchesCharging(chargeCaps, soc) && soc.Decode([5, 58, 1], 58) == -1,
+            "reject charge or power from a different report");
+        const string superPath = @"\\?\hid#vid_374a&pid_a336&mi_00#device";
+        var usbBucket = new HidDiscovery.Bucket { Vid = vid, Pid = SuperUsb, Kind = DeviceKind.Mouse,
+            ExtraModel = "VK M5 Super", ExtraRoute = ExtraDeviceRoutes.Primary(vid, SuperUsb, "VK M5 Super"),
+            InstanceId = InstanceScope.Register(superPath, [(@"USB\VID_374A&PID_A336\device", "")]) };
+        var powerChannel = new HidDiscovery.StandardBatteryChannel(superPath, vid, SuperUsb, 0, 0x85, 1, soc);
+        HidDiscovery.QueryStandardBattery(usbBucket, [powerChannel], false, null, _ => new(58, true));
+        Check(usbBucket.Battery == 58 && usbBucket.Charging && usbBucket.StandardBattery, "USB charging percentage passes to bucket");
+
+        Check(usbBucket.ToDevice() is { Charging: true, Level: 58, IsStale: false },
+            "A336 standard charging flag and percentage reach device projection");
         var dpi = radio.Dpi;
         var fixture = new Link(radio);
         DpiSnapshot Read() => DpiProtocol.Read(dpi, fixture);
@@ -165,7 +216,7 @@ internal static class ValkyrieRongyuanRegression
         internal Profile Device => profile;
         internal uint Id = profile.Model.DeviceId, SecondIdentity;
         internal byte Percent = 67;
-        internal bool Offline, RfBoot, Busy, InvalidDpiBank, DropsWrite;
+        internal bool NoResponseOnce, Offline, RfBoot, Busy, InvalidDpiBank, DropsWrite;
         internal readonly List<byte[]> Frames = [], Writes = [];
         internal readonly byte[] Table = BuildTable();
         private byte[]? pending;
@@ -197,6 +248,7 @@ internal static class ValkyrieRongyuanRegression
             switch (request[1])
             {
                 case IdentityCommand:
+                    if (NoResponseOnce) { NoResponseOnce = false; return true; }
                     pending = new byte[64];
                     IdentityBytes(++confirms >= 2 && SecondIdentity != 0 ? SecondIdentity : Id).CopyTo(pending, 0);
                     pending[5] = 0x09; pending[6] = 0x08;

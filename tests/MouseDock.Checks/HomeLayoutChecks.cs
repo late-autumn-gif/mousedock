@@ -22,7 +22,7 @@ internal static class HomeLayoutChecks
     internal static void CompactDpi()
     {
         using var fixture = new AppearanceFixture();
-        fixture.Battery.VisibleDevices.Single().Selected = false;
+        fixture.Battery.VisibleDevices.Clear();
         var device = new DeviceInfo
         {
             Id = "instance-compact-dpi", Name = "MCHOSE A7 V3 Pro", Selected = true,
@@ -32,7 +32,7 @@ internal static class HomeLayoutChecks
         };
         fixture.Battery.VisibleDevices.Add(device);
         device.DpiSettings = new MouseDpiState(2, 2, 6, false,
-            [400, 800, 1600, 3200, 6400, 42000], Identity: "MCHOSE A7 V3 Pro");
+            [800, 800, 1600, 3200, 6400, 42000], Identity: "MCHOSE A7 V3 Pro");
         device.Dpi = 1600;
         device.DpiCapturedAt = DateTimeOffset.UtcNow;
         fixture.Settings.Home.Tiles = [new(HomeKind.Device, device.Id)];
@@ -92,7 +92,7 @@ internal static class HomeLayoutChecks
             Check(columnLefts.Max() - columnLefts.Min() < 1 &&
                   columnTops.Zip(columnTops.Skip(1)).All(pair => pair.Second > pair.First),
                 "DPI values must be listed downward in one vertical column.");
-            string[] expected = ["400", "800", "1600", "3200", "6400", "42000"];
+            string[] expected = ["800", "800", "1600", "3200", "6400", "42000"];
             Check(chipLabels.SequenceEqual(expected),
                 "Compact DPI list must show supported DPI values, not stage numbers: " + string.Join(", ", chipLabels));
             string[] visibleTexts = Tree(editor).OfType<TextBlock>().Where(t => t.IsVisible).Select(t => t.Text).ToArray();
@@ -111,7 +111,7 @@ internal static class HomeLayoutChecks
 
             editor.StageSelector.SelectedIndex = 1;
             TaskbarEmbeddingChecks.Pump(200);
-            Check(editor.ValueEditor.Text == "800" &&
+            Check(editor.ValueEditor.Text == "800" && device.Dpi == 800 && editor.StageSelector.SelectedIndex == 1 &&
                   Tree(editor).OfType<TextBlock>().Where(t => t.IsVisible).Select(t => t.Text).SequenceEqual(expected),
                 "Selecting another DPI stage added elements or previewed an invalid value.");
             editor.RefreshButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
@@ -119,6 +119,32 @@ internal static class HomeLayoutChecks
             Check(editor.ActualWidth <= 140 && editor.StageSelector.Items.Count == 6,
                 "Rereading DPI restored the oversized compact layout.");
             Capture(dock, "compact-dpi");
+            badge.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            TaskbarEmbeddingChecks.Pump(80);
+            Check(!Tree(dock).OfType<DpiEditor>().Any() && !host!.IsVisible,
+                "Second badge click must collapse the list.");
+            badge.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            TaskbarEmbeddingChecks.Pump(220);
+            Check(Tree(dock).OfType<DpiEditor>().Count() == 1 &&
+                Window.GetWindow(Tree(dock).OfType<DpiEditor>().Single()) == dock,
+                "Reopening must stay inline with only one list.");
+            dock.CloseInlineDpi();
+            fixture.Settings.Home.Tiles = [];
+            dock.RefreshDevices();
+            TaskbarEmbeddingChecks.Pump(160);
+            var rowButton = Tree(dock).OfType<Button>().Single(b => b.Name == "DeviceDpiButton" &&
+                b.IsVisible && ReferenceEquals(b.DataContext, device));
+            rowButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            TaskbarEmbeddingChecks.Pump(240);
+            var rowList = Tree(dock).OfType<DpiEditor>().Single(e => e.IsVisible);
+            Check(rowList.StageSelector.Items.Count == 6 &&
+                rowList.TranslatePoint(new Point(), dock).Y >= rowButton.TranslatePoint(new Point(0, rowButton.ActualHeight), dock).Y,
+                "The full-width list must appear directly below the DPI row.");
+            Capture(dock, "row-dpi");
+            device.Connected = false;
+            TaskbarEmbeddingChecks.Pump(80);
+            Check(rowList.StatusText.IsVisible && !rowList.StageSelector.IsEnabled && rowList.StageSelector.Items.Count == 0,
+                "A disconnected mouse must show a status in place of selectable stages.");
         }
         finally
         {
@@ -132,7 +158,7 @@ internal static class HomeLayoutChecks
         private DpiSnapshot State() => new DpiSnapshot(
             new DpiProfile(0x3837, 0x1018, 0x4D, 1, device.ConfirmedModel, DpiFamily.ModernMhub,
                 Wired: false, WriteApproved: true),
-            2, new[] { 400, 800, 1600, 3200, 6400, 42000 }.Select(v => new DpiStage(v, v)),
+            2, new[] { 800, 800, 1600, 3200, 6400, 42000 }.Select(v => new DpiStage(v, v)),
             "mhub4d|3|6", 200, 42000, 1, true, "MHUB 4D 档位表")
             .Bind(device.Id, "compact-dpi");
 

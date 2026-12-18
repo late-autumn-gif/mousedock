@@ -353,7 +353,7 @@
      <Button.Style><Style TargetType="Button" BasedOn="{StaticResource DockAction}"><Setter Property="Visibility" Value="Collapsed"/><Style.Triggers><DataTrigger Binding="{Binding Kind}" Value="Mouse"><Setter Property="Visibility" Value="Visible"/></DataTrigger></Style.Triggers></Style></Button.Style>
      <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions><TextBlock x:Name="DpiSettingTitle" Style="{StaticResource DockReadableText}" Text="DPI 设置" FontSize="12"/><StackPanel Grid.Column="1" Orientation="Horizontal"><TextBlock x:Name="DpiSettingValue" Style="{StaticResource DockReadableText}" Text="{Binding DpiLabel}" FontSize="12" TextTrimming="CharacterEllipsis"/><TextBlock x:Name="DpiChevron" Style="{StaticResource DockReadableText}" Text=" ›" Margin="8,0,0,0"/></StackPanel></Grid>
     </Button>
-    <Border x:Name="DpiInlineHost" Grid.Row="2" Visibility="Collapsed" Margin="0,2,0,0"
+    <Border x:Name="DpiInlineHost" Grid.Row="2" Grid.ColumnSpan="2" Visibility="Collapsed" Margin="0,2,0,0"
             Background="Transparent" Padding="0"/>
                                 </Grid>
                             </Border>

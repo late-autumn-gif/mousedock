@@ -145,6 +145,7 @@ public partial class DockWindow
             if (DeviceList.ItemsSource == null) DeviceList.ItemsSource = devices;
             if (HomeScroll.Visibility == Visibility.Visible)
             {
+                CloseInlineDpi();
                 _homeCards.Clear();
                 HomeGrid.ArrangeCards([]);
                 HomeScroll.Visibility = Visibility.Collapsed;
@@ -163,6 +164,7 @@ public partial class DockWindow
             !_homeCards.Select(c => (c.Tile, c.Device)).SequenceEqual(entries);
         if (rebuild)
         {
+            CloseInlineDpi();
             DeviceList.ItemsSource = null;
             DeviceScroll.Visibility = Visibility.Collapsed;
             HomeScroll.Visibility = Visibility.Visible;

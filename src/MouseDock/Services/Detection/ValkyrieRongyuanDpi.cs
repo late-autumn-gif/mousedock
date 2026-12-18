@@ -1,6 +1,7 @@
 using System;
 using System.Buffers.Binary;
 using System.IO;
+using System.Linq;
 using static MouseDock.Services.Detection.ValkyrieRongyuanProtocol;
 
 namespace MouseDock.Services.Detection;
@@ -15,10 +16,16 @@ internal static class ValkyrieRongyuanDpi
     internal static DpiSnapshot Read(DpiProfile profile, IDpiLink link)
     {
         var device = Find(profile.Vid, profile.Pid) ?? throw new InvalidDataException("瓦尔基里型号未知");
-        uint id = Confirm(device, link);
-        byte bank = ReadBank(device, link);
-        byte[] table = Query(device, link, ReadDpiCommand, bank);
-        if (ReadBank(device, link) != bank || Confirm(device, link) != id)
+        return ReadConfirmed(device, link, Confirm(device, link), long.MaxValue);
+    }
+
+    internal static DpiSnapshot ReadConfirmed(Profile device, ReferenceBatteryProtocol.ILink link, uint id, long deadline)
+    {
+        var profile = device.Dpi;
+        byte bank = ReadBank(device, link, deadline);
+        byte[] table = Query(device, link, ReadDpiCommand, bank, deadline);
+        if (ReadBank(device, link, deadline) != bank ||
+            DecodeIdentity(Query(device, link, IdentityCommand, deadline: deadline)) != id)
             throw new InvalidDataException("读取期间鼠标身份或 DPI 配置已变化");
 
         int active = table[2], count = table[3];
@@ -43,13 +50,18 @@ internal static class ValkyrieRongyuanDpi
         BinaryPrimitives.WriteUInt32LittleEndian(context.AsSpan(1), id);
         table.AsSpan(X).CopyTo(context.AsSpan(5));
         bool writable = table.AsSpan(Colors, count * 3).ContainsAnyExcept((byte)0);
-        return new(profile, active, stages, Convert.ToHexString(context), model.Step, model.Maximum, model.Step,
-            writable, writable ? "" : "设备返回的档位灯色全为零，原厂协议拒绝保存该配置。");
+        return new DpiSnapshot(profile, active, stages, Convert.ToHexString(context), model.Step, model.Maximum, model.Step,
+            writable, writable ? "" : "设备返回的档位灯色全为零，原厂协议拒绝保存该配置。")
+        {
+            CardState = new(bank, (byte)active, (byte)count, stages[active].X != stages[active].Y,
+                stages.Select(s => s.X).ToArray(), MouseDpiProtocol.ValkyrieRongyuan, model.Name,
+                Writable: false, CurrentY: stages[active].Y)
+        };
     }
 
-    private static byte ReadBank(Profile profile, IDpiLink link)
+    private static byte ReadBank(Profile profile, ReferenceBatteryProtocol.ILink link, long deadline)
     {
-        byte bank = Query(profile, link, ProfileCommand)[8];
+        byte bank = Query(profile, link, ProfileCommand, deadline: deadline)[8];
         if (bank >= 8) throw new InvalidDataException("设备报告的 DPI 配置编号无效");
         return bank;
     }

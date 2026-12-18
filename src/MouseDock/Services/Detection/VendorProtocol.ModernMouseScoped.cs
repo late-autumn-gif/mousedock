@@ -7,7 +7,7 @@ using State = MouseDock.Services.Detection.ReferenceBatteryProtocol.State;
 namespace MouseDock.Services.Detection;
 internal static partial class VendorProtocol
 {
-    private const string A7V3ProProduct = "MCHOSE A7 V3 Pro";
+    internal const string A7V3ProProduct = "MCHOSE A7 V3 Pro";
     private const string V7ProProduct = "MCHOSE V7 Pro";
 
     internal sealed record ModernMouseProfile(ushort Wired, ushort[] Receivers, int MaxDpi = 50000, bool RequireLink = false);
@@ -152,7 +152,7 @@ internal static partial class VendorProtocol
         k5 ? ids.Contains(0x4D) : declaredCaps == 0 || (ids.Count == 1 && ids.Contains(0x4D));
 
     internal static bool AllowsA7V3ProReports(ushort vid, ushort pid, string product, string interfaceLabel,
-        HashSet<byte> inputIds, HashSet<byte> outputIds) =>
+        IReadOnlySet<byte> inputIds, IReadOnlySet<byte> outputIds) =>
         vid == 0x3837 && pid is 0x1018 or 0x4031 && interfaceLabel == "MI_02/COL_02" &&
         string.Equals(product?.Trim(), A7V3ProProduct, StringComparison.OrdinalIgnoreCase) &&
         inputIds.SetEquals(new byte[] { 0x11, 0x13, 0x4D }) &&

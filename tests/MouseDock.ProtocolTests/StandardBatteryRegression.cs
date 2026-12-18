@@ -102,7 +102,7 @@ internal static class StandardBatteryRegression
             "A Bluetooth adapter's USB ancestor cannot identify its BLE peripherals");
         int calls = 0;
         Channel? observed = null;
-        int Read(Channel channel)
+        HidDiscovery.StandardPower Read(Channel channel)
         {
             calls++;
             observed = channel;

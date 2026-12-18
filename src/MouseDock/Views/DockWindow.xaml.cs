@@ -114,7 +114,8 @@ namespace MouseDock.Views
         {
             e.Handled = true;
             if (sender is not Button { DataContext: DeviceInfo device }) return;
-            ShowInlineDpi(device);
+            if (ReferenceEquals(_inlineDpiDevice, device)) CloseInlineDpi();
+            else ShowInlineDpi(device);
         }
 
         internal void ShowInlineDpi(DeviceInfo device)
@@ -159,7 +160,7 @@ namespace MouseDock.Views
         internal void PruneInlineDpi()
         {
             if (_inlineDpiDevice == null) return;
-            if (App.Battery.Devices.Any(device => device.Id == _inlineDpiDevice.Id)) return;
+            if (App.Battery.Devices.Contains(_inlineDpiDevice)) return;
             CloseInlineDpi();
         }
 

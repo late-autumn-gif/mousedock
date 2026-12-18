@@ -9,6 +9,7 @@ using System.Windows.Threading;
 using MouseDock.Controls;
 using MouseDock.Models;
 using MouseDock.Services;
+using MouseDock.Services.Detection;
 using MouseDock.Views;
 
 internal static class Program
@@ -16,6 +17,29 @@ internal static class Program
     [STAThread]
     private static int Main(string[] args)
     {
+        // 手动真机检查，只读本机唯一、已核对描述符的 A7 V3 Pro。禁止打印路径或实例编号。
+        if (args is ["--a7-v3-read-only"])
+        {
+            const string product = "MCHOSE A7 V3 Pro";
+            var matches = HidDiscovery.EnumerateDpiChannels(0x3837, 0x1018).Where(c =>
+            {
+                HidInventory.ParsePath(c.Path, out _, out _, out string label);
+                return InstanceScope.MatchesUsbInstance(c.InstanceId, c.Path, c.Vid, c.Pid) &&
+                    VendorProtocol.AllowsA7V3ProReports(c.Vid, c.Pid, product, label,
+                        c.Signature.InputIds.ToHashSet(), c.Signature.OutputIds.ToHashSet());
+            }).ToArray();
+            if (matches.Length != 1) { Console.WriteLine("No unique A7 receiver collection"); return 1; }
+            try
+            {
+                var target = new DeviceInfo { Id = matches[0].InstanceId, Detail = "3837:1018", Kind = DeviceKind.Mouse,
+                    Name = product, ConfirmedModel = product, Connected = true, RecognitionEnabled = true, Dpi = -1 };
+                var result = new DpiService(() => false, () => null).ReadAsync(target).GetAwaiter().GetResult();
+                Console.WriteLine($"A7 V3 Pro read only: {result.Current.Label}, stage {result.Active + 1}, " +
+                    string.Join("/", result.Stages.Select(stage => stage.X)));
+                return 0;
+            }
+            catch (Exception ex) { Console.WriteLine(ex.Message); return 1; }
+        }
         if (args.Contains("--inline-drag-fixture")) { HomeLayoutChecks.DragFixture(); return 0; }
         if (args.Length == 2 && args[0] == "--measure-home")
         {

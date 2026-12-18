@@ -12,6 +12,7 @@ public static partial class HidDiscovery
     private const string StandardBatterySource = "HID 标准电量（Battery Strength）";
     private const ushort DeviceControlsPage = 0x06;
     private const ushort BatteryStrengthUsage = 0x20;
+    private const ushort BatterySystemPage = 0x85, RelativeStateOfCharge = 0x64, ChargingUsage = 0x44;
     private const int FeatureReport = 2;
     private const int HidParserSuccess = 0x110000;
     private const int StandardReadTimeoutMs = 250;
@@ -42,8 +43,22 @@ public static partial class HidDiscovery
     private static extern int HidP_GetUsageValue(int reportType, ushort usagePage, ushort linkCollection,
         ushort usage, out uint value, IntPtr preparsed, byte[] report, uint reportLength);
 
+    // HIDP_BUTTON_CAPS 与 HIDP_VALUE_CAPS 的公共头部及 Usage 偏移相同。
+    [DllImport("hid.dll")]
+    private static extern int HidP_GetSpecificButtonCaps(int type, ushort page, ushort collection, ushort usage,
+        [Out] HIDP_VALUE_CAPS[] buttons, ref ushort count, IntPtr preparsed);
+
+    [DllImport("hid.dll")]
+    private static extern int HidP_GetUsages(int type, ushort page, ushort collection, [Out] ushort[] usages,
+        ref uint count, IntPtr preparsed, byte[] report, uint length);
+
+    internal readonly record struct StandardPower(int Level, bool? Charging = null)
+    {
+        public static implicit operator StandardPower(int level) => new(level);
+    }
+
     internal readonly record struct StandardBatteryField(byte ReportId, ushort LinkCollection, ushort ReportLength,
-        ushort BitSize, int LogicalMin, int LogicalMax)
+        ushort BitSize, int LogicalMin, int LogicalMax, ushort Page = DeviceControlsPage, ushort Usage = BatteryStrengthUsage)
     {
         internal byte[] CreateRequest()
         {
@@ -75,16 +90,20 @@ public static partial class HidDiscovery
     internal readonly record struct StandardBatteryChannel(string Path, ushort Vid, ushort Pid,
         ushort Revision, ushort UsagePage, ushort Usage, StandardBatteryField Field);
 
-    internal static StandardBatteryField? FindStandardBatteryField(ReadOnlySpan<HIDP_VALUE_CAPS> values, ushort reportLength)
+    internal static StandardBatteryField? FindStandardBatteryField(ReadOnlySpan<HIDP_VALUE_CAPS> values, ushort reportLength,
+        bool relativeCharge = false)
     {
+        ushort page = relativeCharge ? BatterySystemPage : DeviceControlsPage;
+        ushort usage = relativeCharge ? RelativeStateOfCharge : BatteryStrengthUsage;
         StandardBatteryField? field = null;
         foreach (var value in values)
         {
-            if (value.UsagePage != DeviceControlsPage || (value.IsRange == 0
-                ? value.UsageMin != BatteryStrengthUsage
-                : value.UsageMin > BatteryStrengthUsage || value.UsageMax < BatteryStrengthUsage))
+            if (value.UsagePage != page || (value.IsRange == 0
+                ? value.UsageMin != usage
+                : value.UsageMin > usage || value.UsageMax < usage))
                 continue;
 
+            if (relativeCharge && (value.LogicalMin != 0 || value.LogicalMax != 100)) return null;
             if (field != null || value.IsAlias != 0 ||
                 (value.IsRange != 0 && value.UsageMin != value.UsageMax) ||
                 (value.BitField & 0x07) != 0x02 || value.ReportCount != 1 ||
@@ -95,16 +114,20 @@ public static partial class HidDiscovery
             int magnitude = value.LogicalMin < 0 ? value.BitSize - 1 : value.BitSize;
             long limit = 1L << magnitude;
             if (value.LogicalMin < -limit || value.LogicalMax >= limit) return null;
-            field = new(value.ReportId, value.LinkCollection, reportLength, value.BitSize, value.LogicalMin, value.LogicalMax);
+            field = new(value.ReportId, value.LinkCollection, reportLength, value.BitSize, value.LogicalMin, value.LogicalMax, page, usage);
         }
         return field;
     }
 
-    private static StandardBatteryField? StandardField(IntPtr preparsed, HIDP_CAPS caps)
+    private static StandardBatteryField? StandardField(IntPtr preparsed, HIDP_CAPS caps, bool superUsb = false)
     {
         if (caps.FeatureReportByteLength < 2 || caps.NumberFeatureValueCaps == 0) return null;
         var values = new HIDP_VALUE_CAPS[Math.Min(2, (int)caps.NumberFeatureValueCaps)];
         ushort count = (ushort)values.Length;
+        if (superUsb && HidP_GetSpecificValueCaps(FeatureReport, BatterySystemPage, 0, RelativeStateOfCharge,
+                values, ref count, preparsed) == HidParserSuccess)
+            return count == 1 ? FindStandardBatteryField(values.AsSpan(0, count), caps.FeatureReportByteLength, true) : null;
+        count = (ushort)values.Length;
         if (HidP_GetSpecificValueCaps(FeatureReport, DeviceControlsPage, 0, BatteryStrengthUsage,
                 values, ref count, preparsed) != HidParserSuccess || count != 1)
             return null;
@@ -114,8 +137,34 @@ public static partial class HidDiscovery
     private static bool StandardTopLevel(ushort page, ushort usage) =>
         page == DeviceControlsPage || UsageMap.TryKind(page, usage, out _);
 
+    internal static bool CollectStandardBattery(bool known, ushort vid, ushort pid) =>
+        !known || ValkyrieRongyuanProtocol.Find(vid, pid) is { Wired: true };
+
+    private static bool IsSuperUsb(ushort vid, ushort pid) =>
+        vid == ValkyrieMouseProtocol.Vid && pid == ValkyrieRongyuanProtocol.SuperUsb;
+
+    // 充电标志只取同一 Feature 报告、同一链接集合的 Charging 动态位。
+    internal static bool MatchesCharging(HIDP_VALUE_CAPS caps, StandardBatteryField field) =>
+        caps.UsagePage == BatterySystemPage && caps.UsageMin == ChargingUsage &&
+        (caps.IsRange == 0 || caps.UsageMax == ChargingUsage) && caps.IsAlias == 0 &&
+        (caps.BitField & 7) == 2 && caps.ReportId == field.ReportId && caps.LinkCollection == field.LinkCollection;
+
+    private static bool? ReadCharging(IntPtr prep, StandardBatteryField field, byte[] report)
+    {
+        ushort count = 2;
+        var buttons = new HIDP_VALUE_CAPS[2];
+        if (HidP_GetSpecificButtonCaps(FeatureReport, BatterySystemPage, field.LinkCollection, ChargingUsage,
+                buttons, ref count, prep) != HidParserSuccess || count != 1 || !MatchesCharging(buttons[0], field))
+            return null;
+        var usages = new ushort[32];
+        uint length = (uint)usages.Length;
+        return HidP_GetUsages(FeatureReport, BatterySystemPage, field.LinkCollection, usages, ref length, prep,
+            report, (uint)report.Length) == HidParserSuccess && length <= usages.Length
+            ? usages.AsSpan(0, (int)length).Contains(ChargingUsage) : null;
+    }
+
     internal static void QueryStandardBattery(Bucket bucket, IReadOnlyList<StandardBatteryChannel> channels,
-        bool safeMode, DevicePreferences preferences, Func<StandardBatteryChannel, int> read)
+        bool safeMode, DevicePreferences preferences, Func<StandardBatteryChannel, StandardPower> read)
     {
         bool confirmedValkyrieUsb = bucket.ExtraModel != null &&
             ValkyrieRongyuanProtocol.Find(bucket.Vid, bucket.Pid) is { Wired: true } vk &&
@@ -129,19 +178,22 @@ public static partial class HidDiscovery
             channel.Vid == bucket.Vid && channel.Pid == bucket.Pid && channel.Revision == bucket.Revision &&
             InstanceScope.MatchesUsbInstance(bucket.InstanceId, channel.Path, channel.Vid, channel.Pid) &&
             (UsageMap.TryKind(channel.UsagePage, channel.Usage, out var kind) && kind == bucket.Kind ||
-             channel.UsagePage == DeviceControlsPage))
+             channel.UsagePage == DeviceControlsPage ||
+             confirmedValkyrieUsb && IsSuperUsb(bucket.Vid, bucket.Pid) && channel.UsagePage == BatterySystemPage))
             .Take(2).ToArray();
         if (matching.Length != 1) return;
 
         var selected = matching[0];
         bool enabled = preferences?.CanRead(bucket.InstanceId, $"hid-{bucket.Vid:X4}-{bucket.Pid:X4}",
             VendorMap.PhysicalKeyFromName(bucket.Product)) ?? true;
-        int level = safeMode || !enabled ? -1 : read(selected);
+        StandardPower power = safeMode || !enabled ? new(-1) : read(selected);
+        int level = power.Level;
         string status = !enabled ? "RecognitionDisabled" : safeMode ? "SafeMode" :
             (level is >= 0 and <= 100) ? "Read" : "NoVerifiedLevel";
-        BatteryReplay.Current?.AddQuery(bucket.InstanceId, selected.Path, StandardBatteryProtocol, status, null,
+        string protocol = selected.Field.Page == BatterySystemPage ? "HID Relative State of Charge" : StandardBatteryProtocol;
+        BatteryReplay.Current?.AddQuery(bucket.InstanceId, selected.Path, protocol, status, null,
             status == "Read" ? level : -1);
-        LastDiagnostics.Add($"{bucket.InstanceId} {StandardBatteryProtocol} {status} report={selected.Field.ReportId:X2}");
+        LastDiagnostics.Add($"{bucket.InstanceId} {protocol} {status} report={selected.Field.ReportId:X2}");
         if (status != "Read")
         {
             bucket.StandardBatteryNote = !enabled ? "用户已取消识别，未查询标准 HID 电量" :
@@ -150,18 +202,19 @@ public static partial class HidDiscovery
         }
 
         bucket.Battery = level;
-        bucket.Charging = false;
+        bucket.Charging = confirmedValkyrieUsb && IsSuperUsb(bucket.Vid, bucket.Pid) && power.Charging == true;
         bucket.ChargeFull = false;
         bucket.ReadStale = false;
         bucket.StandardBattery = true;
-        bucket.BatterySource = StandardBatterySource;
+        bucket.BatterySource = selected.Field.Page == BatterySystemPage
+            ? "HID 标准电量（Relative State of Charge）" : StandardBatterySource;
     }
 
-    private static int ReadStandardBattery(string instance, StandardBatteryChannel channel)
+    private static StandardPower ReadStandardBattery(string instance, StandardBatteryChannel channel)
     {
         var lease = HidIoLease.TryAcquire(instance);
         if (lease == null) return -1;
-        int level = -1;
+        StandardPower level = new(-1);
         var worker = new Thread(() =>
         {
             // A driver may outlive the scan deadline. Its worker still owns its handle and lease.
@@ -180,7 +233,7 @@ public static partial class HidDiscovery
         return worker.Join(StandardReadTimeoutMs) ? level : -1;
     }
 
-    private static int ReadStandardBatteryCore(StandardBatteryChannel channel)
+    private static StandardPower ReadStandardBatteryCore(StandardBatteryChannel channel)
     {
         // GET_FEATURE can use a zero-access handle even for a system-owned keyboard or mouse.
         IntPtr handle = CreateFile(channel.Path, 0, FILE_SHARE_READ | FILE_SHARE_WRITE,
@@ -197,15 +250,17 @@ public static partial class HidDiscovery
             {
                 HIDP_CAPS caps = default;
                 if (HidP_GetCaps(preparsed, ref caps) != HidParserSuccess || caps.UsagePage != channel.UsagePage ||
-                    caps.Usage != channel.Usage || StandardField(preparsed, caps) != channel.Field)
+                    caps.Usage != channel.Usage || StandardField(preparsed, caps, IsSuperUsb(channel.Vid, channel.Pid)) != channel.Field)
                     return -1;
 
                 var report = channel.Field.CreateRequest();
                 if (!HidD_GetFeature(handle, report, report.Length) || !channel.Field.MatchesReport(report) ||
-                    HidP_GetUsageValue(FeatureReport, DeviceControlsPage, channel.Field.LinkCollection,
-                        BatteryStrengthUsage, out uint raw, preparsed, report, (uint)report.Length) != HidParserSuccess)
+                    HidP_GetUsageValue(FeatureReport, channel.Field.Page, channel.Field.LinkCollection,
+                        channel.Field.Usage, out uint raw, preparsed, report, (uint)report.Length) != HidParserSuccess)
                     return -1;
-                return channel.Field.Decode(report, raw);
+                int level = channel.Field.Decode(report, raw);
+                return new StandardPower(level, level >= 0 && IsSuperUsb(channel.Vid, channel.Pid)
+                    ? ReadCharging(preparsed, channel.Field, report) : null);
             }
             finally { HidD_FreePreparsedData(preparsed); }
         }

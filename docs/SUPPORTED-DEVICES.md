@@ -741,6 +741,8 @@ VID 均为 `374A`。VK M5 PRO 新版沿用产品名称，USB 和接收器编号�
 
 VK M1 PRO 沿用原厂桌面驱动的 Feature `03` 电量帧，百分比和充电位同时读取，充电中的百分比取同一帧的低七位。`A301`／`A302` 待实机验证。[原厂下载](https://www.valkyrie.com.cn/) · [VK M1 PRO 规格](https://www.my-valkyrie.com/products/valkyrie-m1-pro-gaming-mouse)
 
+**VK M5 Super 的证据范围（2026-12-18）**。反馈报告仅证实 A337 的 2.4G 接口形态，没有电量应答。对照[官网桌面版 3.2.13](https://dl.valkyrie.com.cn/) 和 [VK HUB 网页驱动](https://vkhub.valkyrie.com.cn/js/index.1c4fc354.js)，两者的 `___dongleCheck24GStatusByF7` 均取去掉报告号后的 `[2]`（Windows 缓冲区 `[3]`）。`[1]` 属于键盘。要求 `[6]=2/3`、`[4]=0`、非 RF Boot 和前后相同的 3857 身份。接收器首次等候超时允许一次 500 ms 唤醒补查。USB 构造时的 100 和配置中的 `chargingSwitch` 均不作为实测值。A336 在同一 USB 实例确有标准 Feature 时才读 Battery Strength 或 [RelativeStateOfCharge 85:64](https://www.usb.org/sites/default/files/pdcv10.pdf)，Charging 85:44 必须来自同报告同链接集合。不跨接收器和 USB 复制读数。未实测鼠标是否提供这些字段。
+
 九个 VK HUB 硬件版本使用同一 USB 父实例下的唯一 `MI_02/FFFF:0002` 65 字节 Feature `00` 集合。先读鼠标本体的内部编号，接收器的 `F7` 状态仅在该鼠标在线时提供实际百分比。读取前后身份须一致。充电状态及充电中百分比的专用字段待取证。有线状态中原厂界面使用的固定 100% 不进入应用；若同一已确认鼠标提供标准 HID 电量字段，应用取该字段。此路径目前采用离线验证，未覆盖蓝牙、替换接收器或充电仓备用电池。[原厂 VK HUB](https://vkhub.valkyrie.com.cn/) · [容源公开实现](https://github.com/Xunflash/valkyrie-driver-linux/tree/d2eb61ad52c698b2ff7ceb9f4c1100698c6e0d2c) · [DPI 验证](MOUSE-DPI.md#瓦尔基里-vk-hub-鼠标)
 
 ## 瓦尔基里 VK M2 1K 与 VK M3 单色版
