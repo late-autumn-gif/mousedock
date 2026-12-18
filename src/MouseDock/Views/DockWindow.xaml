@@ -42,20 +42,34 @@
             <Setter Property="HorizontalContentAlignment" Value="Center"/><Setter Property="FontSize" Value="12"/><Setter Property="Cursor" Value="Hand"/>
             <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button"><Border x:Name="ActionSurface" Background="{TemplateBinding Background}" CornerRadius="9" BorderThickness="1" BorderBrush="Transparent" Padding="{TemplateBinding Padding}"><ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="{TemplateBinding VerticalContentAlignment}"/></Border><ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="ActionSurface" Property="Background" Value="{Binding TrackBrush, RelativeSource={RelativeSource AncestorType=Window}}"/></Trigger><Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="ActionSurface" Property="BorderBrush" Value="{Binding TrackBrush, RelativeSource={RelativeSource AncestorType=Window}}"/></Trigger></ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter>
         </Style>
-        <!-- Timeline widgets are already visually distinct content; a hover fill or
-             outline makes them look like a separate floating layer, so keep them quiet. -->
+        <!-- 卡片背景由外层绘制一次。鼠标经过不改变底色，键盘操作保留焦点提示。 -->
         <Style x:Key="DockQuietCard" TargetType="Button" BasedOn="{StaticResource DockAction}">
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
-                        <Border Background="{TemplateBinding Background}" CornerRadius="9"
-                                BorderThickness="0" Padding="{TemplateBinding Padding}">
-                            <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
-                                              VerticalAlignment="{TemplateBinding VerticalContentAlignment}"/>
-                        </Border>
+                        <Grid>
+                            <Border Background="{TemplateBinding Background}" CornerRadius="9"
+                                    Padding="{TemplateBinding Padding}">
+                                <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                                  VerticalAlignment="{TemplateBinding VerticalContentAlignment}"/>
+                            </Border>
+                            <Border x:Name="FocusRing" CornerRadius="9" BorderThickness="1" IsHitTestVisible="False"/>
+                        </Grid>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                <Setter TargetName="FocusRing" Property="BorderBrush"
+                                        Value="{Binding Foreground, RelativeSource={RelativeSource TemplatedParent}}"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
                     </ControlTemplate>
                 </Setter.Value>
             </Setter>
+        </Style>
+        <Style x:Key="DockDriverAction" TargetType="Button" BasedOn="{StaticResource DockQuietCard}">
+            <Style.Triggers>
+                <Trigger Property="IsMouseOver" Value="True"><Setter Property="Opacity" Value="0.85"/></Trigger>
+                <Trigger Property="IsPressed" Value="True"><Setter Property="Opacity" Value="0.7"/></Trigger>
+            </Style.Triggers>
         </Style>
         <Style x:Key="DockAudioAction" TargetType="Button" BasedOn="{StaticResource DockAction}">
             <Setter Property="Foreground" Value="{Binding Readability.AudioInk, RelativeSource={RelativeSource AncestorType=Window}}"/>
@@ -399,7 +413,7 @@
                                 <Setter TargetName="DeviceDpiButton" Property="Foreground" Value="{Binding Content.Ink, ElementName=HomeReading}"/>
                                 <Setter TargetName="StandardName" Property="Visibility" Value="Collapsed"/>
                                 <Setter TargetName="StandardLevel" Property="Visibility" Value="Collapsed"/>
-                                <Setter TargetName="Row" Property="Background" Value="{Binding Content.Background, ElementName=HomeReading}"/>
+                                <Setter TargetName="Row" Property="Background" Value="{Binding Content.SurfaceBrush, ElementName=HomeReading}"/>
                                 <Setter TargetName="OutputDevicesButton" Property="Content" Value="输出"/>
                                 <Setter TargetName="InputDevicesButton" Property="Content" Value="输入"/>
                                 <Setter TargetName="OutputDevicesButton" Property="ContentTemplate" Value="{x:Null}"/>
@@ -424,9 +438,6 @@
                             <DataTrigger Binding="{Binding Kind}" Value="Headset">
                                 <Setter TargetName="HeadsetAudioButtons" Property="Visibility" Value="Visible"/>
                             </DataTrigger>
-                            <Trigger SourceName="Row" Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Row" Property="Background" Value="#12FFFFFF" />
-                            </Trigger>
                             <Trigger SourceName="Row" Property="IsKeyboardFocused" Value="True">
                                 <Setter TargetName="Row" Property="BorderBrush" Value="{Binding GlyphBrush, RelativeSource={RelativeSource AncestorType=Window}}" />
                             </Trigger>

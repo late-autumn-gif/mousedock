@@ -120,6 +120,7 @@ internal static class Program
             ("Home layout inline drag reflows continuously and refresh invalidates only changed values", HomeLayoutChecks.InlineDrag),
             ("Home layout dark variants retain separate backgrounds", HomeLayoutChecks.DarkThemes),
             ("Home layout data and legacy widget migration", HomeLayoutChecks.Data),
+            ("Card hover preserves widget surfaces across themes", HomeLayoutChecks.HoverSurfaces),
             ("Compact home DPI badge stays small and expands a selectable stage list", HomeLayoutChecks.CompactDpi),
             ("Home layout driver recommendations prefer only the matching installed client", HomeLayoutChecks.DriverPriority),
             ("Home layout driver favorites open verified clients or official web drivers directly", HomeLayoutChecks.Drivers),

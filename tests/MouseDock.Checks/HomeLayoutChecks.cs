@@ -19,6 +19,83 @@ internal static class HomeLayoutChecks
         if (!ok) throw new InvalidOperationException(message);
     }
 
+    internal static void HoverSurfaces()
+    {
+        // 在测试窗口内部重放 WPF 的悬停属性链，不移动用户的系统指针。
+        var key = (DependencyPropertyKey)typeof(UIElement).GetField("IsMouseOverPropertyKey",
+            BindingFlags.NonPublic | BindingFlags.Static)!.GetValue(null)!;
+        var failures = new List<string>();
+        foreach (var theme in new[] { "dark", "light" }.Concat(ThemePreset.Presets.Select(p => p.Id)))
+        {
+            using var fixture = new AppearanceFixture();
+            fixture.Settings.AppearanceMode = theme == "light" ? "light" : "dark";
+            fixture.Settings.MixAppearanceWithTheme = theme is not ("dark" or "light");
+            fixture.Settings.ThemeId = fixture.Settings.MixAppearanceWithTheme ? theme : "resident";
+            fixture.Set("Theme", Palette.ResolveTheme(fixture.Settings));
+            var device = fixture.Battery.VisibleDevices.Single();
+            device.Name = "MCHOSE A7 V3 Pro";
+            device.Kind = DeviceKind.Mouse;
+            device.Dpi = 1600;
+            device.Level = 12;
+            var kinds = Enum.GetValues<HomeKind>();
+            fixture.Settings.Home.Tiles = kinds.Select(k => new HomeTile(k,
+                k is HomeKind.Device or HomeKind.Battery ? device.Id : "")).ToList();
+            var dock = new DockWindow((_, _) => Task.FromResult<WallpaperContent?>(null),
+                () => new(new([], null), new([], null)))
+                { Left = 60, Top = 70, ShowActivated = false, ReadDriverApps = () => new() };
+            fixture.Set("Dock", dock);
+            dock.Show();
+            dock.ApplyTheme(MouseDock.App.Theme, false);
+            TaskbarEmbeddingChecks.Pump(340);
+            var board = (HomeBoard)dock.FindName("HomeGrid");
+            Check(board.Children.Count == kinds.Length, "Missing widget in hover fixture");
+            var faces = Tree(board).OfType<HomeCard>().ToArray();
+            Check(faces.Length == kinds.Length && faces.All(face => face.Background == null &&
+                face.SurfaceBrush != null), "The inner content must not double-paint the card background");
+            if (theme == "dark") Capture(dock, "hover-idle");
+            int[] Frame()
+            {
+                dock.UpdateLayout();
+                var bitmap = new RenderTargetBitmap((int)dock.ActualWidth, (int)dock.ActualHeight,
+                    96, 96, PixelFormats.Pbgra32);
+                bitmap.Render(dock);
+                var pixels = new int[bitmap.PixelWidth * bitmap.PixelHeight];
+                bitmap.CopyPixels(pixels, bitmap.PixelWidth * 4, 0);
+                return pixels;
+            }
+            void Verify(FrameworkElement root, string title)
+            {
+                var target = root.InputHitTest(new Point(14, 14)) as DependencyObject;
+                Check(target != null, $"Missing hit area on {title}");
+                var path = new List<UIElement>();
+                for (var el = target; el != null && el != dock; el = VisualTreeHelper.GetParent(el))
+                    if (el is UIElement ui) path.Add(ui);
+                Check(path.Contains(root), "Hover did not reach the widget");
+                int[] before = Frame();
+                try
+                {
+                    foreach (var ui in path) ui.SetValue(key, true);
+                    TaskbarEmbeddingChecks.Pump(30);
+                    Check((bool)root.GetValue(UIElement.IsMouseOverProperty), "WPF hover not active");
+                    int changed = before.Zip(Frame()).Count(pair => pair.First != pair.Second);
+                    Console.WriteLine($"{theme} {title}: {changed} changed pixels");
+                    if (theme == "dark") Capture(dock, "hover-" + title);
+                    if (changed > 0) failures.Add(theme + "/" + title);
+                }
+                finally { foreach (var ui in path) ui.ClearValue(key); }
+                TaskbarEmbeddingChecks.Pump(25);
+                Check(before.SequenceEqual(Frame()), $"Residual layer on {theme}/{title}");
+            }
+            for (int i = 0; i < kinds.Length; i++) Verify((FrameworkElement)board.Children[i], kinds[i].ToString());
+            fixture.Settings.Home.Tiles = [];
+            dock.RefreshDevices();
+            TaskbarEmbeddingChecks.Pump(100);
+            Verify(Tree(dock).OfType<Border>().Single(b => b.Name == "Row" && b.IsVisible), "List");
+            dock.Close();
+        }
+        Check(failures.Count == 0, "Hover changed the card surface: " + string.Join(", ", failures));
+    }
+
     internal static void CompactDpi()
     {
         using var fixture = new AppearanceFixture();

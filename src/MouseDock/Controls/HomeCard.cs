@@ -47,6 +47,8 @@ internal sealed class HomeCard : StackPanel
     private readonly bool editing;
     private readonly Brush ink, dim, accent, track, warning, charging;
     public Brush Ink => ink;
+    // 只交给外层圆角容器绘制。内容面板保持透明，壁纸下也不会叠加第二层底色。
+    public SolidColorBrush SurfaceBrush { get; init; }
     private readonly List<string> details = [];
     internal string Summary => string.Join("\n", details);
     internal event Action<Button> ManageDrivers;
@@ -182,7 +184,7 @@ internal sealed class HomeCard : StackPanel
         var header = new DockPanel();
         var manage = new Button { Content = "管理", Foreground = accent, Padding = new(4, 1, 4, 1), ToolTip = "管理驱动收藏" };
         AutomationProperties.SetName(manage, "管理驱动收藏");
-        manage.SetResourceReference(StyleProperty, "DockAction");
+        manage.SetResourceReference(StyleProperty, "DockDriverAction");
         manage.Click += (_, _) => ManageDrivers?.Invoke(manage);
         DockPanel.SetDock(manage, Dock.Right);
         header.Children.Add(manage);
@@ -196,7 +198,7 @@ internal sealed class HomeCard : StackPanel
         if (driverIds.Length == 0)
         {
             var add = new Button { Content = "＋ 收藏驱动", Foreground = accent, Padding = new(2), Margin = new(0, 4, 0, 0) };
-            add.SetResourceReference(StyleProperty, "DockAction");
+            add.SetResourceReference(StyleProperty, "DockDriverAction");
             add.Click += (_, _) => ManageDrivers?.Invoke(add);
             Children.Add(add);
         }
@@ -216,7 +218,7 @@ internal sealed class HomeCard : StackPanel
                 Content = row, Tag = entry.Id, ToolTip = label, HorizontalContentAlignment = HorizontalAlignment.Stretch,
                 Padding = new(2, 4, 2, 4), Margin = new(0, 2, 0, 0)
             };
-            button.SetResourceReference(StyleProperty, "DockAction");
+            button.SetResourceReference(StyleProperty, "DockDriverAction");
             AutomationProperties.SetName(button, label);
             button.Click += (_, _) => OpenDriver?.Invoke(entry.Id);
             Children.Add(button);

@@ -133,7 +133,7 @@ public partial class DockWindow
     {
         var color = HomeCardColor();
         foreach (var entry in _homeCards)
-            if (entry.Card.Background is SolidColorBrush brush) brush.Color = color;
+            entry.Card.SurfaceBrush.Color = color;
     }
 
     private int RefreshHome()
@@ -173,13 +173,13 @@ public partial class DockWindow
             var cards = new List<(FrameworkElement, bool)>();
             foreach (var (tile, device) in entries)
             {
-                var face = new HomeCard(tile) { Background = new SolidColorBrush(HomeCardColor()) };
+                var face = new HomeCard(tile) { SurfaceBrush = new SolidColorBrush(HomeCardColor()) };
                 _homeCards.Add((tile, device, face));
                 if (tile.Kind == HomeKind.Drivers)
                 {
                     face.ManageDrivers += _ => ManageDrivers();
                     face.OpenDriver += LaunchDriver;
-                    cards.Add((new Border { Child = face, Background = face.Background, CornerRadius = new(9),
+                    cards.Add((new Border { Child = face, Background = face.SurfaceBrush, CornerRadius = new(9),
                         MinHeight = 88, Padding = new Thickness(8, 6, 8, 8) }, tile.Large));
                     continue;
                 }
@@ -191,8 +191,8 @@ public partial class DockWindow
                 }
                 var button = new Button
                 {
-                    Style = (Style)FindResource(tile.Kind == HomeKind.Timeline ? "DockQuietCard" : "DockAction"),
-                    Background = face.Background,
+                    Style = (Style)FindResource("DockQuietCard"),
+                    Background = face.SurfaceBrush,
                     Content = face, Padding = new Thickness(10, 9, 10, 9), MinHeight = 88,
                     HorizontalContentAlignment = HorizontalAlignment.Stretch, VerticalContentAlignment = VerticalAlignment.Top
                 };
