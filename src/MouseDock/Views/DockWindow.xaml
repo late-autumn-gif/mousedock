@@ -356,21 +356,43 @@
                                                     TrackBrush="{Binding TrackBrush, RelativeSource={RelativeSource AncestorType=Window}}"
                                                     VerticalAlignment="Center" />
                                     </StackPanel>
-    <Button x:Name="DeviceDpiButton" Grid.Row="1" Grid.ColumnSpan="2" Click="OnDpiClick" AutomationProperties.Name="DPI 设置"
-            ToolTipService.InitialShowDelay="500" ToolTipService.ShowDuration="4000"
-            Margin="0,10,0,0" Padding="10,8" HorizontalContentAlignment="Stretch"
-            Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Window}}"
-            Background="{Binding TrackBrush, RelativeSource={RelativeSource AncestorType=Window}}" BorderThickness="0">
-     <Button.ToolTip>
-      <Binding Path="DpiTooltip"/>
-     </Button.ToolTip>
-     <Button.Style><Style TargetType="Button" BasedOn="{StaticResource DockAction}"><Setter Property="Visibility" Value="Collapsed"/><Style.Triggers><DataTrigger Binding="{Binding Kind}" Value="Mouse"><Setter Property="Visibility" Value="Visible"/></DataTrigger>
-      <DataTrigger Binding="{Binding IsZowieMouse}" Value="True"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger>
-     </Style.Triggers></Style></Button.Style>
-     <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions><TextBlock x:Name="DpiSettingTitle" Style="{StaticResource DockReadableText}" Text="DPI 设置" FontSize="12"/><StackPanel Grid.Column="1" Orientation="Horizontal"><TextBlock x:Name="DpiSettingValue" Style="{StaticResource DockReadableText}" Text="{Binding DpiLabel}" FontSize="12" TextTrimming="CharacterEllipsis"/><TextBlock x:Name="DpiChevron" Style="{StaticResource DockReadableText}" Text=" ›" Margin="8,0,0,0"/></StackPanel></Grid>
-    </Button>
-    <Border x:Name="DpiInlineHost" Grid.Row="2" Grid.ColumnSpan="2" Visibility="Collapsed" Margin="0,2,0,0"
-            Background="Transparent" Padding="0"/>
+                                    <Button x:Name="DeviceDpiButton" Grid.Row="1" Grid.ColumnSpan="2" Click="OnDpiClick"
+                                            AutomationProperties.Name="DPI 设置" ToolTip="{Binding DpiTooltip}"
+                                            ToolTipService.InitialShowDelay="500" ToolTipService.ShowDuration="4000"
+                                            Margin="0,10,0,0" Padding="10,8" HorizontalContentAlignment="Stretch"
+                                            Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Window}}"
+                                            Background="{Binding TrackBrush, RelativeSource={RelativeSource AncestorType=Window}}" BorderThickness="0">
+                                        <Button.Style>
+                                            <Style TargetType="Button" BasedOn="{StaticResource DockAction}">
+                                                <Setter Property="Visibility" Value="Collapsed"/>
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding Kind}" Value="Mouse">
+                                                        <Setter Property="Visibility" Value="Visible"/>
+                                                    </DataTrigger>
+                                                    <DataTrigger Binding="{Binding IsZowieMouse}" Value="True">
+                                                        <Setter Property="Visibility" Value="Collapsed"/>
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </Button.Style>
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*"/>
+                                                <ColumnDefinition Width="Auto"/>
+                                                <ColumnDefinition Width="Auto"/>
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock x:Name="DpiSettingTitle" Style="{StaticResource DockReadableText}"
+                                                       Text="DPI 设置" FontSize="12" VerticalAlignment="Center"/>
+                                            <TextBlock x:Name="DpiSettingValue" Grid.Column="1" Style="{StaticResource DockReadableText}"
+                                                       Text="{Binding DpiLabel}" FontSize="12" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                                            <Path x:Name="DpiChevron" Grid.Column="2" Width="8" Height="8" Margin="8,0,0,0"
+                                                  VerticalAlignment="Center" RenderTransformOrigin="0.5,0.5" Data="M2.5,1 L5.5,4 L2.5,7"
+                                                  Stroke="{Binding Foreground, ElementName=DpiSettingValue}" StrokeThickness="1.3"
+                                                  StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
+                                        </Grid>
+                                    </Button>
+                                    <Border x:Name="DpiInlineHost" Grid.Row="2" Grid.ColumnSpan="2" Visibility="Collapsed"
+                                            Margin="0,4,0,0" Background="Transparent"/>
                                 </Grid>
                             </Border>
                             <StackPanel x:Name="HeadsetAudioButtons" Margin="0,5,0,1" Visibility="Collapsed"
@@ -443,7 +465,6 @@
                                 <Setter TargetName="DpiSettingValue" Property="FontSize" Value="11"/>
                                 <Setter TargetName="DpiSettingValue" Property="MaxWidth" Value="80"/>
                                 <Setter TargetName="DpiChevron" Property="Margin" Value="4,0,0,0"/>
-                                <Setter TargetName="DpiChevron" Property="FontSize" Value="10"/>
                             </DataTrigger>
                             <DataTrigger Binding="{Binding Kind}" Value="Headset">
                                 <Setter TargetName="HeadsetAudioButtons" Property="Visibility" Value="Visible"/>

@@ -99,6 +99,9 @@ internal static class HomeLayoutChecks
     internal static void CompactDpi()
     {
         using var fixture = new AppearanceFixture();
+        fixture.Settings.AppearanceMode = "dark";
+        fixture.Settings.MixAppearanceWithTheme = false;
+        fixture.Set("Theme", Palette.ResolveTheme(fixture.Settings));
         fixture.Battery.VisibleDevices.Clear();
         var device = new DeviceInfo
         {
@@ -124,6 +127,7 @@ internal static class HomeLayoutChecks
         fixture.Set("Dock", dock);
         try
         {
+            dock.ApplyTheme(MouseDock.App.Theme, false);
             dock.Show();
             TaskbarEmbeddingChecks.Pump(320);
             var badge = Tree(dock).OfType<Button>()
@@ -186,18 +190,21 @@ internal static class HomeLayoutChecks
             Check(host != null && host.Background == Brushes.Transparent && host.BorderThickness == new Thickness(0),
                 "Expanded compact DPI must not sit inside a framed host.");
 
+            AssertAnchored(badge, editor);
             editor.StageSelector.SelectedIndex = 1;
             TaskbarEmbeddingChecks.Pump(200);
             Check(editor.ValueEditor.Text == "800" && device.Dpi == 800 && editor.StageSelector.SelectedIndex == 1 &&
                   Tree(editor).OfType<TextBlock>().Where(t => t.IsVisible).Select(t => t.Text).SequenceEqual(expected),
                 "Selecting another DPI stage added elements or previewed an invalid value.");
+            AssertAnchored(badge, editor);
             editor.RefreshButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             TaskbarEmbeddingChecks.Pump(220);
             Check(editor.ActualWidth <= 140 && editor.StageSelector.Items.Count == 6,
                 "Rereading DPI restored the oversized compact layout.");
             Capture(dock, "compact-dpi");
             badge.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-            TaskbarEmbeddingChecks.Pump(80);
+            TaskbarEmbeddingChecks.Pump(220);
+            CheckArrow(badge, 0);
             Check(!Tree(dock).OfType<DpiEditor>().Any() && !host!.IsVisible,
                 "Second badge click must collapse the list.");
             badge.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
@@ -206,18 +213,61 @@ internal static class HomeLayoutChecks
                 Window.GetWindow(Tree(dock).OfType<DpiEditor>().Single()) == dock,
                 "Reopening must stay inline with only one list.");
             dock.CloseInlineDpi();
+            fixture.Settings.Home.Tiles = [new(HomeKind.Device, device.Id, true)];
+            dock.RefreshDevices();
+            TaskbarEmbeddingChecks.Pump(160);
+            var wide = Tree(dock).OfType<Button>().Single(b => b.Name == "DeviceDpiButton" && b.IsVisible);
+            Click(wide);
+            TaskbarEmbeddingChecks.Pump(240);
+            AssertAnchored(wide, Tree(dock).OfType<DpiEditor>().Single(e => e.IsVisible));
+            dock.CloseInlineDpi();
             fixture.Settings.Home.Tiles = [];
             dock.RefreshDevices();
             TaskbarEmbeddingChecks.Pump(160);
             var rowButton = Tree(dock).OfType<Button>().Single(b => b.Name == "DeviceDpiButton" &&
                 b.IsVisible && ReferenceEquals(b.DataContext, device));
-            rowButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            CheckArrow(rowButton, 0);
+            Capture(dock, "row-collapsed");
+            for (int i = 0; i < 3; i++)
+            {
+                rowButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                TaskbarEmbeddingChecks.Pump(40);
+            }
             TaskbarEmbeddingChecks.Pump(240);
             var rowList = Tree(dock).OfType<DpiEditor>().Single(e => e.IsVisible);
             Check(rowList.StageSelector.Items.Count == 6 &&
                 rowList.TranslatePoint(new Point(), dock).Y >= rowButton.TranslatePoint(new Point(0, rowButton.ActualHeight), dock).Y,
                 "The full-width list must appear directly below the DPI row.");
             Capture(dock, "row-dpi");
+            AssertAnchored(rowButton, rowList);
+            var root = (Border)dock.Content;
+            root.Width = 414;
+            TaskbarEmbeddingChecks.Pump(100);
+            AssertAnchored(rowButton, rowList);
+            root.Width = 288;
+            TaskbarEmbeddingChecks.Pump(100);
+            AssertAnchored(rowButton, rowList);
+            void CheckArrow(Button trigger, double expectedAngle)
+            {
+                var arrow = Tree(trigger).OfType<System.Windows.Shapes.Path>().Single(p => p.Name == "DpiChevron");
+                var angle = (arrow.RenderTransform as RotateTransform)?.Angle ?? 0;
+                Check(Math.Abs(angle - expectedAngle) < .1, $"DPI chevron angle {angle}, expected {expectedAngle}.");
+            }
+            void AssertAnchored(Button trigger, DpiEditor list)
+            {
+                CheckArrow(trigger, 90);
+                var anchor = Tree(trigger).OfType<TextBlock>().Single(t => t.Name == "DpiSettingValue");
+                double Center(FrameworkElement element) => element.TranslatePoint(new Point(element.ActualWidth / 2, 0), dock).X;
+                var labels = Tree(list.StageSelector).OfType<TextBlock>().Where(t => t.IsVisible).ToArray();
+                Check(labels.Length == 6, "Expected all six stages in the inline list.");
+                foreach (var label in labels)
+                {
+                    Check(Math.Abs(Center(label) - Center(anchor)) <= 1,
+                        $"DPI {label.Text} column at {Center(label):F1}, badge value at {Center(anchor):F1}.");
+                    var point = label.TranslatePoint(new Point(label.ActualWidth / 2, label.ActualHeight / 2), dock);
+                    Check(ReferenceEquals(dock.InputHitTest(point), label), $"DPI {label.Text} hit target did not move with its text.");
+                }
+            }
             device.Connected = false;
             TaskbarEmbeddingChecks.Pump(80);
             Check(rowList.StatusText.IsVisible && !rowList.StageSelector.IsEnabled && rowList.StageSelector.Items.Count == 0,

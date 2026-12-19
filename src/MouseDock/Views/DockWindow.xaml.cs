@@ -130,8 +130,7 @@ namespace MouseDock.Views
             _inkDirty = true;
             _inlineDpiDevice = device;
             _inlineDpi = new DpiEditor(App.DpiInstance, device, App.Theme, compact: true);
-            host.Child = _inlineDpi;
-            host.Visibility = Visibility.Visible;
+            SetDpiContent(host, _inlineDpi);
             _ = _inlineDpi.RefreshAsync();
             UpdateLayout();
         }
@@ -149,11 +148,34 @@ namespace MouseDock.Views
             return null;
         }
 
+        private static void SetDpiContent(Border host, DpiEditor editor)
+        {
+            bool expanded = editor != null;
+            host.Child = editor;
+            host.Visibility = expanded ? Visibility.Visible : Visibility.Collapsed;
+            if (host.Parent is not Grid row) return;
+            editor?.AlignStagesTo(FindVisualElement<TextBlock>(row, "DpiSettingValue"));
+            var arrow = FindVisualElement<System.Windows.Shapes.Path>(row, "DpiChevron");
+            if (arrow == null) return;
+
+            // 从当前角度接续动画，快速反复点击时不跳回起点。
+            double from = (arrow.RenderTransform as RotateTransform)?.Angle ?? 0;
+            double to = expanded ? 90 : 0;
+            var rotation = new RotateTransform(to);
+            arrow.RenderTransform = rotation;
+            if (SystemParameters.ClientAreaAnimation && !SystemParameters.HighContrast && arrow.IsVisible)
+                rotation.BeginAnimation(RotateTransform.AngleProperty, new DoubleAnimation(from, to, TimeSpan.FromMilliseconds(150))
+                {
+                    EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut },
+                    FillBehavior = FillBehavior.Stop
+                });
+        }
+
         internal void CloseInlineDpi()
         {
             if (_inlineDpi == null) return;
             var host = FindVisualParent<Border>(_inlineDpi);
-            if (host != null) { host.Child = null; host.Visibility = Visibility.Collapsed; }
+            if (host != null) SetDpiContent(host, null);
             _inkDirty = true;
             _inlineDpi.Dispose();
             _inlineDpi = null;

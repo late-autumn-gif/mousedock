@@ -160,6 +160,31 @@ internal sealed class DpiEditor : UserControl
         body.Children.Add(StatusText);
     }
 
+    private TextBlock stageAnchor;
+    private readonly TranslateTransform stageOffset = new();
+
+    internal void AlignStagesTo(TextBlock anchor)
+    {
+        if (!compact || anchor == null) return;
+        stageAnchor = anchor;
+        StageSelector.RenderTransform = stageOffset;
+        StageSelector.LayoutUpdated += PositionStages;
+    }
+
+    private void PositionStages(object sender, EventArgs e)
+    {
+        if (!StageSelector.IsVisible || stageAnchor?.IsVisible != true || StageSelector.ActualWidth <= 0 ||
+            StageSelector.Parent is not StackPanel body || stageAnchor.FindCommonVisualAncestor(body) == null) return;
+
+        // 以实际数值为中心，不包含箭头。只偏移档位列，断连提示和自定义控件仍可使用整行。
+        double center = stageAnchor.TranslatePoint(new Point(stageAnchor.ActualWidth / 2, 0), body).X;
+        double left = VisualTreeHelper.GetOffset(StageSelector).X;
+        double target = Math.Clamp(center - StageSelector.ActualWidth / 2, 0, Math.Max(0, body.ActualWidth - StageSelector.ActualWidth));
+        double scale = VisualTreeHelper.GetDpi(this).DpiScaleX;
+        double shift = Math.Round((target - left) * scale) / scale;
+        if (stageOffset.X != shift) stageOffset.X = shift;
+    }
+
     private void BuildCompact(StackPanel body)
     {
         // The compact view is deliberately bare: the badge above already shows
@@ -297,7 +322,8 @@ internal sealed class DpiEditor : UserControl
                 RelativeSource = new RelativeSource(RelativeSourceMode.FindAncestor, typeof(ListBoxItem), 1)
             });
             number.SetValue(FrameworkElement.MinWidthProperty, 58d);
-            number.SetValue(FrameworkElement.MinHeightProperty, 19d);
+            number.SetValue(TextBlock.PaddingProperty, new Thickness(0, 3, 0, 3));
+            number.SetValue(System.Windows.Documents.Typography.NumeralAlignmentProperty, FontNumeralAlignment.Tabular);
             number.SetValue(TextBlock.BackgroundProperty, Brushes.Transparent);
             number.SetValue(TextBlock.FontSizeProperty, 12d);
             number.SetValue(TextBlock.TextAlignmentProperty, TextAlignment.Center);
@@ -335,8 +361,9 @@ internal sealed class DpiEditor : UserControl
             itemStyle.Setters.Add(new Setter(Control.PaddingProperty, new Thickness(0)));
             itemStyle.Setters.Add(new Setter(Control.ForegroundProperty, new DynamicResourceExtension("DpiInk")));
             itemStyle.Setters.Add(new Setter(Control.FontWeightProperty, FontWeights.Normal));
-            itemStyle.Setters.Add(new Setter(FrameworkElement.MarginProperty, new Thickness(0, 0, 0, 2)));
-            itemStyle.Setters.Add(new Setter(FrameworkElement.HorizontalAlignmentProperty, HorizontalAlignment.Left));
+            itemStyle.Setters.Add(new Setter(FrameworkElement.CursorProperty, Cursors.Hand));
+            itemStyle.Setters.Add(new Setter(FrameworkElement.MarginProperty, new Thickness(0, 0, 0, 1)));
+            itemStyle.Setters.Add(new Setter(FrameworkElement.HorizontalAlignmentProperty, HorizontalAlignment.Stretch));
             itemStyle.Setters.Add(new Setter(Control.HorizontalContentAlignmentProperty, HorizontalAlignment.Left));
             itemStyle.Setters.Add(new Setter(Control.VerticalContentAlignmentProperty, VerticalAlignment.Center));
             var hoverTrigger = new Trigger { Property = UIElement.IsMouseOverProperty, Value = true };
@@ -609,6 +636,8 @@ internal sealed class DpiEditor : UserControl
         operation?.Cancel();
         operation?.Dispose();
         service.Invalidate(device.Id);
+        StageSelector.LayoutUpdated -= PositionStages;
+        stageAnchor = null;
         device.PropertyChanged -= DeviceChanged;
     }
 }
