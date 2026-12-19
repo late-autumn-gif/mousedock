@@ -74,6 +74,8 @@ public partial class DockWindow
     private static DependencyProperty InkProperty(FrameworkElement element) =>
         element is DeviceGlyph ? DeviceGlyph.GlyphBrushProperty : TextElement.ForegroundProperty;
 
+    internal void InvalidateWheelInk() => _inkDirty = true;
+
     private void RefreshWallpaperInk()
     {
         if (!WallpaperVisible || Root.ActualWidth < 1 || Root.ActualHeight < 1 || !Dashboard.IsVisible) return;
@@ -100,7 +102,34 @@ public partial class DockWindow
         void Visit(DependencyObject node)
         {
             if (node is UIElement { IsVisible: false }) return;
-            if (node is TextBlock or DeviceGlyph or Button)
+            if (node is DpiStageDetails details && details.Overview.IsVisible)
+            {
+                var marks = details.Marks;
+                var bounds = new Rect(marks.TranslatePoint(new Point(), Root), marks.RenderSize);
+                var bg = sample.Average(bounds, Root.RenderSize);
+                var ink = ColorContrast.Ratio(bg, Colors.Black) >= 4.6 ? DarkInk : LightInk;
+                foreach (System.Windows.Shapes.Rectangle bar in marks.Children)
+                {
+                    Brush fill = bar.Opacity == 1 && ColorContrast.Ratio(bg, AccentColor) >= 4.5
+                        ? (Brush)details.FindResource("DpiAccent") : ink;
+                    if (bar.Fill != fill) bar.SetCurrentValue(System.Windows.Shapes.Shape.FillProperty, fill);
+                }
+            }
+            if (node is DpiWheel wheel)
+            {
+                var bounds = new Rect(wheel.TranslatePoint(new Point(), Root), wheel.RenderSize);
+                var background = sample.Average(bounds, Root.RenderSize);
+                var ink = ColorContrast.Ratio(background, Colors.Black) >= 4.6 ? DarkInk : LightInk;
+                var accent = ColorContrast.Ratio(background, AccentColor) >= 4.5 ? (Brush)wheel.FindResource("DpiAccent") : ink;
+                wheel.Rail.SetCurrentValue(ForegroundProperty, accent);
+                wheel.Rail.SetCurrentValue(BackgroundProperty, ink);
+                if (FindVisualElement<DpiWheelPanel>(wheel, "Drum") is { } drum)
+                {
+                    drum.SetCurrentValue(DpiWheelPanel.InkProperty, ink);
+                    drum.SetCurrentValue(DpiWheelPanel.AccentProperty, accent);
+                }
+            }
+            if (node is TextBlock or DeviceGlyph or Button or TextBox)
             {
                 var element = (FrameworkElement)node;
                 if (element.ActualWidth > 0 && element.ActualHeight > 0)
@@ -114,6 +143,9 @@ public partial class DockWindow
                     // 亮度接近临界点时沿用当前方向，避免慢速渐变引起黑白来回切换。
                     bool dark = ColorContrast.Ratio(color, Colors.Black) >= (existing == DarkInk ? 4.3 : 4.9);
                     Brush chosen = dark ? DarkInk : LightInk;
+                    if (element is TextBlock { Name: "Number", TemplatedParent: ListBoxItem { IsSelected: true } } &&
+                        ColorContrast.Ratio(color, AccentColor) >= 4.5)
+                        chosen = (Brush)element.FindResource("DpiAccent");
                     if (element is TextBlock { Name: "Pct", DataContext: DeviceInfo device } &&
                         (device.IsChargingActive || AppearanceColors.IsLowBattery(device.Level, LowBatteryThreshold)))
                     {
@@ -124,7 +156,7 @@ public partial class DockWindow
                             chosen = existing is SolidColorBrush old && old.Color == tint ? old : Solid(tint);
                     }
                     if (existing != chosen) element.SetCurrentValue(property, chosen);
-                    if (element is not Button || element is Button { Content: Viewbox or Grid, DataContext: not DeviceInfo })
+                    if (element is not (Button or TextBox) || element is Button { Content: Viewbox or Grid, DataContext: not DeviceInfo })
                     {
                         Effect effect = dark ? LightHalo : DarkHalo;
                         if (element.Effect != effect) element.SetCurrentValue(EffectProperty, effect);

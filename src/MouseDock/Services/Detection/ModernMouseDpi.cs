@@ -6,6 +6,8 @@ namespace MouseDock.Services.Detection;
 
 internal static class ModernMouseDpi
 {
+    internal const int A7CustomMax = 42000;
+
     internal static byte[] BuildRequest(ushort command, ReadOnlySpan<byte> data)
     {
         var frame = new byte[64];
@@ -121,7 +123,7 @@ internal static class ModernMouseDpi
     }
 
     internal static MouseDpiState ReadSettings(ReferenceBatteryProtocol.ILink link, MouseDpiChange change, BatteryReplay.Trace evidence = null,
-        int maxDpi = 50000, string identity = null)
+        int maxDpi = 50000, string identity = null, int? desiredDpi = null)
     {
         long deadline = link.Now + 1700;
         if (Drain(link, deadline) == 24) return null;
@@ -136,13 +138,25 @@ internal static class ModernMouseDpi
             before.Profile != change.Expected.Profile || before.Count != change.Expected.Count ||
             before.SeparateAxes || !before.Values.SequenceEqual(change.Expected.Values)) return null;
         if (before.Index != change.Expected.Index) return null;
-        if (before.Index == change.Index) return before;
-        var request = BuildSelection(before, change.Index);
+        // M HUB setDpiInfo 发送完整六槽。只替换当前档位并保留关闭的槽，不修改快照。
+        var target = before;
+        if (desiredDpi is int value)
+        {
+            if (!string.Equals(identity, VendorProtocol.A7V3ProProduct, StringComparison.OrdinalIgnoreCase) ||
+                before.Index != change.Index || value is < 200 or > A7CustomMax || value > maxDpi ||
+                before.Values.Take(before.Count).Any(v => v > A7CustomMax)) return null;
+            if (before.Values[before.Index] == value) return before;
+            int[] values = (int[])before.Values.Clone();
+            values[before.Index] = value;
+            target = before with { Values = values };
+        }
+        else if (before.Index == change.Index) return before;
+        var request = BuildSelection(target, change.Index);
         if (request == null) return null;
 
         Exchange(0x0103, request, 0);
         var after = Read();
         return after != null && after.Profile == before.Profile && after.Index == change.Index &&
-            !after.SeparateAxes && after.Count == before.Count && after.Values.SequenceEqual(before.Values) ? after : null;
+            !after.SeparateAxes && after.Count == before.Count && after.Values.SequenceEqual(target.Values) ? after : null;
     }
 }

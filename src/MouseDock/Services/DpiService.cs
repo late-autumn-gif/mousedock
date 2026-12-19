@@ -26,7 +26,7 @@ internal sealed class WindowsDpiBackend : IDpiBackend
         HidDiscovery.RunDpiOperation(instance, () => Modern(instance, product, vid, pid, guard));
 
     private static DpiSnapshot Modern(string instance, string product, ushort vid, ushort pid, Action guard,
-        DpiSnapshot before = null, int stage = -1)
+        DpiSnapshot before = null, int stage = -1, int? value = null)
     {
         guard();
         if (!VendorProtocol.IsScopedModernMouse(vid, pid, product))
@@ -50,13 +50,13 @@ internal sealed class WindowsDpiBackend : IDpiBackend
             throw new IOException("DPI 接口或档位信息已变化，请重新读取");
 
         using var link = new DpiNativeLink(connection, guard);
-        var state = ExchangeModern(connection.Profile, link, before?.CardState, stage);
+        var state = ExchangeModern(connection.Profile, link, before?.CardState, stage, value);
         guard();
         if (ResolveModern().Key != connection.Key) throw new IOException("DPI 接口已变化，请重新读取");
         var stages = Enumerable.Range(0, state.Count).Select(i => new DpiStage(state.Values[i], state.Values[i]));
         bool writable = connection.Profile.WriteApproved && !state.SeparateAxes && state.Count > 1;
         return new DpiSnapshot(connection.Profile, state.Index, stages, $"mhub4d|{state.Profile}|{state.Identity}",
-            200, profile.MaxDpi, 1, writable, writable ? "" : "当前连接仅支持读取档位", instance, connection.Key)
+            200, writable ? ModernMouseDpi.A7CustomMax : profile.MaxDpi, 1, writable, writable ? "" : "当前连接仅支持读取档位", instance, connection.Key)
             { CardState = state };
     }
 
@@ -79,19 +79,23 @@ internal sealed class WindowsDpiBackend : IDpiBackend
     }
 
     internal static MouseDpiState ExchangeModern(DpiProfile profile, ReferenceBatteryProtocol.ILink link,
-        MouseDpiState expected, int stage)
+        MouseDpiState expected, int stage, int? value = null)
     {
         var model = VendorProtocol.ModernMouseProfiles[profile.Model];
         bool a7 = string.Equals(profile.Model, VendorProtocol.A7V3ProProduct, StringComparison.OrdinalIgnoreCase) &&
             profile.Pid is 0x1018 or 0x4031;
         byte? transport = model.RequireLink || a7 ? profile.Wired ? (byte)1 : (byte)2 : null;
+        if (value.HasValue && (!a7 || profile.Vid != 0x3837 || profile.Pid != 0x1018 || profile.Wired ||
+            !profile.WriteApproved || expected == null || expected.SeparateAxes || stage != expected.Index ||
+            value.Value is < 200 or > ModernMouseDpi.A7CustomMax))
+            throw new InvalidOperationException("当前设备或档位不支持此 DPI 数值");
         if (expected == null)
             return ModernMouseDpi.ReadCurrent(link, profile.Model, transport, model.MaxDpi, profile.Model) ??
                 throw new InvalidDataException("未取得有效 DPI 档位，请唤醒鼠标后重试");
         if (!profile.WriteApproved || !a7 || profile.Wired ||
-            VendorProtocol.ReadModernMouseExchange(link, profile.Model, transport).Level < 0)
+            VendorProtocol.ReadModernMouseExchange(link, profile.Model, transport, requireTransport: value.HasValue).Level < 0)
             throw new IOException("未确认 A7 V3 Pro 接收器，已停止切档");
-        return ModernMouseDpi.ReadSettings(link, new MouseDpiChange(expected, stage), null, model.MaxDpi, profile.Model) ??
+        return ModernMouseDpi.ReadSettings(link, new MouseDpiChange(expected, stage), null, model.MaxDpi, profile.Model, value) ??
             throw new IOException("档位已变化或未能回读确认，请重新读取");
     }
 
@@ -108,7 +112,7 @@ internal sealed class WindowsDpiBackend : IDpiBackend
         if (before.Family == DpiFamily.ModernMhub)
         {
             before.Target(stage, value);
-            return Modern(before.InstanceId, before.Model, before.Profile.Vid, before.Profile.Pid, guard, before, stage);
+            return Modern(before.InstanceId, before.Model, before.Profile.Vid, before.Profile.Pid, guard, before, stage, value);
         }
         guard();var connection=Resolve(before.InstanceId,before.Profile.Vid,before.Profile.Pid);
         if(connection.Key!=before.ConnectionKey)throw new IOException("接收器或控制接口已变化，请重新读取");

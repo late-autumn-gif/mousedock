@@ -30,6 +30,10 @@ public sealed class DpiSnapshot
     internal bool CurrentOnly => ScanOnly || Profile.RazerCurrent != null ||
         Family is DpiFamily.LogitechG304 or DpiFamily.KeychronM5 or DpiFamily.VgnF2 or DpiFamily.LogitechG304X;
     public bool Writable { get; }
+    internal bool CanEditValue => Writable && (Family != DpiFamily.ModernMhub ||
+        (Profile is { Vid: 0x3837, Pid: 0x1018, Wired: false } &&
+         string.Equals(Model, VendorProtocol.A7V3ProProduct, StringComparison.OrdinalIgnoreCase) &&
+         CardState is { SeparateAxes: false, Writable: true, Protocol: MouseDpiProtocol.Mhub }));
     public int Minimum { get; }
     public int Maximum { get; }
     public int Step { get; }
@@ -54,8 +58,10 @@ public sealed class DpiSnapshot
     internal DpiSnapshot Target(int stage, int? value)
     {
         if (!Writable) throw new InvalidOperationException(Note.Length > 0 ? Note : "此连接方式只支持 DPI 读取");
-        if (Family == DpiFamily.ModernMhub && value.HasValue)
-            throw new InvalidOperationException("仅支持切换已有 DPI 档位");
+        if (value.HasValue && !CanEditValue) throw new InvalidOperationException("仅支持切换已有 DPI 档位");
+        if (value.HasValue && Family == DpiFamily.ModernMhub &&
+            (stage != Active || value.Value is < 200 or > ModernMouseDpi.A7CustomMax))
+            throw new InvalidOperationException("只能修改当前档位，范围为 200–42000 DPI");
         if (CurrentOnly && !value.HasValue) throw new InvalidOperationException("此设备只支持修改当前 DPI");
         if (stage < 0 || stage >= Stages.Count) throw new ArgumentOutOfRangeException(nameof(stage), "请选择有效档位");
         var rows = Stages.ToArray();

@@ -425,7 +425,7 @@ namespace MouseDock.Views
             for (var node = source; node != null; node = VisualTreeHelper.GetParent(node))
             {
                 if (node is System.Windows.Controls.Primitives.ButtonBase or FluidSelectionGrid { DragThumb: true } or TextBox or
-                    System.Windows.Controls.Primitives.Selector or System.Windows.Controls.Primitives.ScrollBar)
+                    System.Windows.Controls.Primitives.Selector or System.Windows.Controls.Primitives.ScrollBar or DpiWheel)
                     return false;
                 if (ReferenceEquals(node, Root)) return true;
             }

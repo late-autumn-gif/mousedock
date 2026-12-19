@@ -112,14 +112,15 @@ internal static class HomeLayoutChecks
         };
         fixture.Battery.VisibleDevices.Add(device);
         device.DpiSettings = new MouseDpiState(2, 2, 6, false,
-            [800, 800, 1600, 3200, 6400, 42000], Identity: "MCHOSE A7 V3 Pro");
+            [400, 800, 1600, 3200, 6400, 42000], Identity: "MCHOSE A7 V3 Pro");
         device.Dpi = 1600;
         device.DpiCapturedAt = DateTimeOffset.UtcNow;
         fixture.Settings.Home.Tiles = [new(HomeKind.Device, device.Id)];
         var dpiField = typeof(MouseDock.App).GetField("_dpiService", BindingFlags.Static | BindingFlags.NonPublic)!;
         object? previousDpi = dpiField.GetValue(null);
         var dpiPreferences = new DevicePreferences(fixture.Settings);
-        dpiField.SetValue(null, new DpiService(new CompactDpiBackend(device), () => false,
+        var backend = new CompactDpiBackend(device);
+        dpiField.SetValue(null, new DpiService(backend, () => false,
             () => dpiPreferences, 2000));
         var dock = new DockWindow((_, _) => Task.FromResult<WallpaperContent?>(null),
             () => new(new([], null), new([], null)))
@@ -142,9 +143,10 @@ internal static class HomeLayoutChecks
             var value = Tree(badge).OfType<TextBlock>().FirstOrDefault(t => t.Name == "DpiSettingValue")!;
             Check(title != null && value != null, "Compact DPI badge lost its identity blocks.");
             Check(value!.Text == "1600 DPI" && value.Visibility == Visibility.Visible && title!.Visibility == Visibility.Collapsed &&
-                badge.ActualWidth <= 104 && badge.ActualHeight <= 30,
+                badge.ActualHeight <= 30 && Math.Abs(badge.ActualWidth - Tree(dock).OfType<HomeCard>().Single().ActualWidth) <= 1,
                 "Small home tile must show the current DPI value as its single compact badge.");
 
+            Capture(dock, "compact-collapsed");
             Click(badge);
             TaskbarEmbeddingChecks.Pump(240);
             var editor = Tree(dock).OfType<DpiEditor>().FirstOrDefault()!;
@@ -156,6 +158,7 @@ internal static class HomeLayoutChecks
                 "Expanded compact DPI repeated the current value or added status text.");
             Check(editor.StageSelector.Items.Count == 6,
                 $"Available DPI stages were not listed: count={editor.StageSelector.Items.Count}.");
+            Capture(dock, "wheel-first");
             var chipLabels = new List<string>();
             var columnLefts = new List<double>();
             var columnTops = new List<double>();
@@ -170,16 +173,15 @@ internal static class HomeLayoutChecks
                 columnLefts.Add(origin.X);
                 columnTops.Add(origin.Y);
             }
-            Check(columnLefts.Max() - columnLefts.Min() < 1 &&
-                  columnTops.Zip(columnTops.Skip(1)).All(pair => pair.Second > pair.First),
-                "DPI values must be listed downward in one vertical column.");
-            string[] expected = ["800", "800", "1600", "3200", "6400", "42000"];
+            Check(columnLefts.Max() - columnLefts.Min() > 3 && columnTops[1] < columnTops[2] && columnTops[2] < columnTops[3],
+                "DPI values should curve around the center selection.");
+            string[] expected = ["400", "800", "1600", "3200", "6400", "42000"];
             Check(chipLabels.SequenceEqual(expected),
                 "Compact DPI list must show supported DPI values, not stage numbers: " + string.Join(", ", chipLabels));
-            string[] visibleTexts = Tree(editor).OfType<TextBlock>().Where(t => t.IsVisible).Select(t => t.Text).ToArray();
+            string[] visibleTexts = Tree(editor.StageSelector).OfType<TextBlock>().Where(t => t.IsVisible).Select(t => t.Text).ToArray();
             Check(visibleTexts.SequenceEqual(expected),
                 "Expanded compact DPI must contain only DPI numbers: " + string.Join(", ", visibleTexts));
-            var decorative = Tree(editor).OfType<Border>().Where(b => b.IsVisible)
+            var decorative = Tree(editor.StageSelector).OfType<Border>().Where(b => b.IsVisible)
                 .Where(b => b.Background is not null && b.Background != Brushes.Transparent ||
                             b.BorderThickness != new Thickness(0))
                 .Select(b => $"{b.Name ?? "<unnamed>"} bg={b.Background} thickness={b.BorderThickness} parent={b.TemplatedParent?.GetType().Name ?? "none"}")
@@ -194,17 +196,24 @@ internal static class HomeLayoutChecks
             editor.StageSelector.SelectedIndex = 1;
             TaskbarEmbeddingChecks.Pump(200);
             Check(editor.ValueEditor.Text == "800" && device.Dpi == 800 && editor.StageSelector.SelectedIndex == 1 &&
-                  Tree(editor).OfType<TextBlock>().Where(t => t.IsVisible).Select(t => t.Text).SequenceEqual(expected),
+                  Tree(editor.StageSelector).OfType<TextBlock>().Where(t => t.IsVisible).Select(t => t.Text).SequenceEqual(expected),
                 "Selecting another DPI stage added elements or previewed an invalid value.");
             AssertAnchored(badge, editor);
-            editor.RefreshButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            _ = editor.RefreshAsync();
             TaskbarEmbeddingChecks.Pump(220);
             Check(editor.ActualWidth <= 140 && editor.StageSelector.Items.Count == 6,
                 "Rereading DPI restored the oversized compact layout.");
             Capture(dock, "compact-dpi");
+            Check(editor.Details.Overview.IsVisible && editor.Details.Custom.IsVisible &&
+                editor.Details.TranslatePoint(new Point(0, editor.Details.ActualHeight), dock).Y <=
+                editor.Wheel.TranslatePoint(new Point(), dock).Y, "Half tile did not stack the DPI details and wheel.");
+            int countBeforeClose = backend.Applies;
+            Turn(editor.Wheel, -120);
             badge.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             TaskbarEmbeddingChecks.Pump(220);
             CheckArrow(badge, 0);
+            TaskbarEmbeddingChecks.Pump(180);
+            Check(backend.Applies == countBeforeClose, "Closing a wheel committed a pending selection.");
             Check(!Tree(dock).OfType<DpiEditor>().Any() && !host!.IsVisible,
                 "Second badge click must collapse the list.");
             badge.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
@@ -239,6 +248,29 @@ internal static class HomeLayoutChecks
                 rowList.TranslatePoint(new Point(), dock).Y >= rowButton.TranslatePoint(new Point(0, rowButton.ActualHeight), dock).Y,
                 "The full-width list must appear directly below the DPI row.");
             Capture(dock, "row-dpi");
+            Check(rowList.Details.Ordinal.Text == "3 / 6" && rowList.Details.Phase.Text == "当前档位" &&
+                rowList.Details.Marks.Children.Count == 6 && rowList.ValueEditor.IsEnabled && rowList.SaveButton.IsEnabled &&
+                rowList.Details.TranslatePoint(new Point(rowList.Details.ActualWidth, 0), dock).X <=
+                rowList.Wheel.TranslatePoint(new Point(), dock).X, "Missing or overlapping stage details and custom DPI.");
+            int originalWrites = backend.Applies;
+            foreach (string invalid in new[] { "", "1.2", "-1", "199", "42001", "1600" })
+            {
+                rowList.ValueEditor.Text = invalid;
+                Click(rowList.SaveButton);
+                Check(rowList.StatusText.IsVisible && device.Dpi == 1600 && backend.Applies == originalWrites,
+                    "Invalid or unchanged DPI must not be written.");
+            }
+            rowList.ValueEditor.Text = "1234";
+            TaskbarEmbeddingChecks.Pump(370);
+            Check(device.Dpi == 1600 && backend.Applies == originalWrites, "Typing alone wrote a DPI value.");
+            Click(rowList.SaveButton);
+            TaskbarEmbeddingChecks.Pump(280);
+            Check(device.Dpi == 1234 && backend.Applies == originalWrites + 1 && rowList.StageSelector.SelectedIndex == 2 &&
+                device.DpiSettings.Values.SequenceEqual(new[] { 400, 800, 1234, 3200, 6400, 42000 }) &&
+                rowList.Details.Phase.Text == "当前档位", "Custom value did not preserve and confirm the other stages.");
+            Capture(dock, "custom-dpi");
+            _ = rowList.RefreshAsync();
+            TaskbarEmbeddingChecks.Pump(260);
             AssertAnchored(rowButton, rowList);
             var root = (Border)dock.Content;
             root.Width = 414;
@@ -259,19 +291,125 @@ internal static class HomeLayoutChecks
                 var anchor = Tree(trigger).OfType<TextBlock>().Single(t => t.Name == "DpiSettingValue");
                 double Center(FrameworkElement element) => element.TranslatePoint(new Point(element.ActualWidth / 2, 0), dock).X;
                 var labels = Tree(list.StageSelector).OfType<TextBlock>().Where(t => t.IsVisible).ToArray();
-                Check(labels.Length == 6, "Expected all six stages in the inline list.");
-                foreach (var label in labels)
+                Check(labels.Length == 6, "Expected all six stage numbers.");
+                int active = list.StageSelector.SelectedIndex;
+                var chosen = labels[active];
+                Check(Math.Abs(Center(chosen) - Center(anchor)) <= 1.5,
+                    $"Selected DPI at {Center(chosen):F1}, badge value at {Center(anchor):F1}.");
+                Check(Math.Abs(chosen.TranslatePoint(new Point(0, chosen.ActualHeight / 2), list.Wheel).Y - list.Wheel.ActualHeight / 2) < 1.5,
+                    "The active stage must be at wheel height center.");
+                foreach (var label in labels.Where((_, index) => Math.Abs(index - active) <= 1))
                 {
-                    Check(Math.Abs(Center(label) - Center(anchor)) <= 1,
-                        $"DPI {label.Text} column at {Center(label):F1}, badge value at {Center(anchor):F1}.");
                     var point = label.TranslatePoint(new Point(label.ActualWidth / 2, label.ActualHeight / 2), dock);
                     Check(ReferenceEquals(dock.InputHitTest(point), label), $"DPI {label.Text} hit target did not move with its text.");
                 }
+                Check(!dock.CanDragCardFrom(list.Wheel.Rail), "Sliding DPI would move the whole dock.");
             }
+            static void Turn(DpiWheel wheel, int delta)
+            {
+                var input = new System.Windows.Input.MouseWheelEventArgs(System.Windows.Input.Mouse.PrimaryDevice, 0, delta)
+                {
+                    RoutedEvent = UIElement.PreviewMouseWheelEvent
+                };
+                wheel.Stages.RaiseEvent(input);
+                Check(input.Handled, "The wheel gesture leaked into the device list.");
+            }
+
+            var wheel = rowList.Wheel;
+            int writes = backend.Applies;
+            Turn(wheel, -60);
+            Check(wheel.PreviewIndex == 2, "Partial wheel tick must not switch.");
+            Turn(wheel, -60);
+            Turn(wheel, -120);
+            TaskbarEmbeddingChecks.Pump(185);
+            Check(rowList.Details.Phase.Text == "预选档位" && rowList.Details.Ordinal.Text == "5 / 6" &&
+                !rowList.SaveButton.IsEnabled && rowList.ValueEditor.Text == "1600", "Preview must not replace the confirmed custom value.");
+            Check(wheel.PreviewIndex == 4 && Math.Abs(wheel.Position - 4) < .01 &&
+                device.Dpi == 1600 && backend.Applies == writes, "Scrolling wrote before settling.");
+            TaskbarEmbeddingChecks.Pump(370);
+            Check(device.Dpi == 6400 && backend.Applies == ++writes && wheel.Stages.SelectedIndex == 4,
+                $"Expected one final wheel switch. DPI={device.Dpi} writes={backend.Applies}");
+            Turn(wheel, -1200);
+            TaskbarEmbeddingChecks.Pump(520);
+            Check(device.Dpi == 42000 && backend.Applies == ++writes && wheel.PreviewIndex == 5,
+                "Wheel overshot the last stage.");
+            Turn(wheel, -120);
+            TaskbarEmbeddingChecks.Pump(400);
+            Check(backend.Applies == writes, "Wheel rewrote the last stage at the boundary.");
+            wheel.BeginSlide(wheel.Rail.ActualHeight - 11);
+            wheel.DragTo(wheel.Rail.ActualHeight / 2);
+            TaskbarEmbeddingChecks.Pump(410);
+            Check(Math.Abs(wheel.Position - 2.5) < .01 && device.Dpi == 42000 && backend.Applies == writes,
+                "Dragging should preview smoothly without applying even after a pause.");
+            wheel.FinishSlide(0);
+            TaskbarEmbeddingChecks.Pump(280);
+            Check(device.Dpi == 400 && backend.Applies == ++writes && wheel.Stages.SelectedIndex == 0,
+                "Slider release did not commit exactly the first stage.");
+            wheel.BeginSlide(11);
+            wheel.DragTo(100);
+            wheel.Reset();
+            wheel.FinishSlide(100);
+            TaskbarEmbeddingChecks.Pump(360);
+            Check(device.Dpi == 400 && backend.Applies == writes && wheel.Position == 0,
+                "Cancelling a slide must discard its unconfirmed target.");
+            wheel.Rail.Value = 2;
+            TaskbarEmbeddingChecks.Pump(520);
+            Check(device.Dpi == 1600 && backend.Applies == ++writes, "Accessible slider change must commit once.");
+            backend.ReadOnly = true;
+            _ = rowList.RefreshAsync();
+            TaskbarEmbeddingChecks.Pump(270);
+            Check(!rowList.Details.Custom.IsVisible && !rowList.SaveButton.IsEnabled && !wheel.Rail.IsEnabled &&
+                rowList.StatusText.IsVisible && rowList.Details.Overview.IsVisible,
+                "Read-only stage table exposed writable actions.");
+            backend.ReadOnly = false;
+            backend.Duplicate = true;
+            _ = rowList.RefreshAsync();
+            TaskbarEmbeddingChecks.Pump(280);
+            string[] duplicate = Tree(wheel.Stages).OfType<TextBlock>().Select(t => t.Text).Take(2).ToArray();
+            Check(duplicate.SequenceEqual(new[] { "800 · 1档", "800 · 2档" }), "Duplicate stage identities were lost: " + string.Join(",", duplicate));
+            Capture(dock, "duplicate-dpi");
+            Turn(wheel, 120);
+            TaskbarEmbeddingChecks.Pump(500);
+            Check(wheel.Stages.SelectedIndex == 1 && device.Dpi == 800 && backend.Applies == ++writes,
+                "Wrong duplicate stage selected.");
+            Turn(wheel, 120);
+            TaskbarEmbeddingChecks.Pump(500);
+            Check(wheel.Stages.SelectedIndex == 0 && device.Dpi == 800 && backend.Applies == ++writes,
+                "Identical values must remain individually addressable.");
+            Turn(wheel, -120);
             device.Connected = false;
-            TaskbarEmbeddingChecks.Pump(80);
+            TaskbarEmbeddingChecks.Pump(425);
+            Check(backend.Applies == writes, "Disconnect committed a pending preview.");
             Check(rowList.StatusText.IsVisible && !rowList.StageSelector.IsEnabled && rowList.StageSelector.Items.Count == 0,
                 "A disconnected mouse must show a status in place of selectable stages.");
+            backend.Duplicate = false;
+            device.Connected = true;
+            dock.CloseInlineDpi();
+            root.Width = 316;
+            fixture.Settings.AppearanceMode = "light";
+            fixture.Set("Theme", Palette.ResolveTheme(fixture.Settings));
+            dock.ApplyBackground("");
+            dock.ShowInlineDpi(device);
+            TaskbarEmbeddingChecks.Pump(320);
+            var light = Tree(dock).OfType<DpiEditor>().Single(e => e.IsVisible);
+            AssertAnchored(rowButton, light);
+            Capture(dock, "wheel-light");
+            dock.CloseInlineDpi();
+            fixture.Settings.DockFollowWallpaperEngine = true;
+            dock.ApplyBackground("");
+            dock.ShowInlineDpi(device);
+            TaskbarEmbeddingChecks.Pump(280);
+            var paper = Tree(dock).OfType<DpiEditor>().Single(e => e.IsVisible);
+            foreach (byte gray in new byte[] { 0, 255 })
+            {
+                var pixels = Enumerable.Repeat(gray, 64 * 36 * 4).ToArray();
+                var solid = BitmapSource.Create(64, 36, 96, 96, PixelFormats.Bgr32, null, pixels, 64 * 4);
+                dock.PresentSceneFrame(solid, 64000, 64000, 100);
+                TaskbarEmbeddingChecks.Pump(600);
+                Check(paper.ValueEditor.Foreground is SolidColorBrush ink && (gray == 0 ? ink.Color.R > 230 : ink.Color.R < 30) &&
+                    paper.Details.Field.Background == Brushes.Transparent, "Custom DPI input lost wallpaper contrast.");
+                Capture(dock, "wheel-wall-" + gray);
+            }
         }
         finally
         {
@@ -282,11 +420,15 @@ internal static class HomeLayoutChecks
 
     private sealed class CompactDpiBackend(DeviceInfo device) : IDpiBackend
     {
+        public int Applies;
+        public bool Duplicate, ReadOnly;
         private DpiSnapshot State() => new DpiSnapshot(
             new DpiProfile(0x3837, 0x1018, 0x4D, 1, device.ConfirmedModel, DpiFamily.ModernMhub,
                 Wired: false, WriteApproved: true),
-            2, new[] { 800, 800, 1600, 3200, 6400, 42000 }.Select(v => new DpiStage(v, v)),
-            "mhub4d|3|6", 200, 42000, 1, true, "MHUB 4D 档位表")
+            2, new[] { Duplicate ? 800 : 400, 800, 1600, 3200, 6400, 42000 }.Select(v => new DpiStage(v, v)),
+            "mhub4d|3|6", 200, 42000, 1, !ReadOnly, "MHUB 4D 档位表")
+            { CardState = new MouseDpiState(2, 2, 6, false,
+                [Duplicate ? 800 : 400, 800, 1600, 3200, 6400, 42000], Identity: device.ConfirmedModel) }
             .Bind(device.Id, "compact-dpi");
 
         public DpiSnapshot Read(string instance, ushort vid, ushort pid, Action guard)
@@ -304,7 +446,13 @@ internal static class HomeLayoutChecks
         public DpiSnapshot Apply(DpiSnapshot before, int stage, int? value, Action guard)
         {
             guard();
-            return before.Target(stage, value).Bind(device.Id, "compact-dpi");
+            Interlocked.Increment(ref Applies);
+            var next = before.Target(stage, value);
+            return new DpiSnapshot(next.Profile, next.Active, next.Stages, next.Context, next.Minimum,
+                next.Maximum, next.Step, next.Writable)
+            {
+                CardState = before.CardState with { Index = (byte)next.Active, Values = next.Stages.Select(s => s.X).ToArray() }
+            }.Bind(device.Id, "compact-dpi");
         }
     }
 

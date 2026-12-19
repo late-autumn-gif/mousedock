@@ -437,10 +437,9 @@
                             <DataTrigger Binding="{Binding HasContent, ElementName=HomeReading}" Value="True">
                                 <Setter TargetName="SeparatorLine" Property="Visibility" Value="Collapsed"/>
                                 <Setter TargetName="DeviceStack" Property="Margin" Value="0"/>
-                                <Setter TargetName="DpiSettingTitle" Property="Visibility" Value="Collapsed"/>
-                                <Setter TargetName="DpiSettingValue" Property="MaxWidth" Value="76"/>
+                                <Setter TargetName="DpiSettingValue" Property="MaxWidth" Value="136"/>
                                 <Setter TargetName="DeviceDpiButton" Property="Padding" Value="5,4"/>
-                                <Setter TargetName="DeviceDpiButton" Property="HorizontalContentAlignment" Value="Center"/>
+                                <Setter TargetName="DeviceDpiButton" Property="HorizontalContentAlignment" Value="Stretch"/>
                                 <Setter TargetName="DeviceDpiButton" Property="Margin" Value="0,6,0,0"/>
                                 <Setter TargetName="DeviceDpiButton" Property="Foreground" Value="{Binding Content.Ink, ElementName=HomeReading}"/>
                                 <Setter TargetName="StandardName" Property="Visibility" Value="Collapsed"/>
@@ -454,17 +453,22 @@
                             <!-- A half-width home tile keeps a single DPI identity marker; the
                                  complete device/value name is carried by the delayed tooltip. -->
                             <DataTrigger Binding="{Binding Content.Compact, ElementName=HomeReading}" Value="True">
-                                <Setter TargetName="DeviceDpiButton" Property="HorizontalAlignment" Value="Center"/>
+                                <Setter TargetName="DeviceDpiButton" Property="HorizontalAlignment" Value="Stretch"/>
+                                <Setter TargetName="DeviceDpiButton" Property="HorizontalContentAlignment" Value="Stretch"/>
+                                <Setter TargetName="DpiSettingValue" Property="Grid.Column" Value="0"/>
+                                <Setter TargetName="DpiSettingValue" Property="Grid.ColumnSpan" Value="3"/>
+                                <Setter TargetName="DpiSettingValue" Property="TextAlignment" Value="Center"/>
+                                <Setter TargetName="DpiSettingValue" Property="Margin" Value="12,0"/>
+                                <Setter TargetName="DpiSettingValue" Property="HorizontalAlignment" Value="Stretch"/>
                                 <Setter TargetName="DeviceDpiButton" Property="MinWidth" Value="0"/>
-                                <Setter TargetName="DeviceDpiButton" Property="MaxWidth" Value="84"/>
                                 <Setter TargetName="DeviceDpiButton" Property="Padding" Value="6,3"/>
                                 <Setter TargetName="DeviceDpiButton" Property="Margin" Value="0,5,0,0"/>
                                 <Setter TargetName="DeviceDpiButton" Property="Background" Value="{Binding Readability.AudioTrack, RelativeSource={RelativeSource AncestorType=Window}}"/>
                                 <Setter TargetName="DpiSettingTitle" Property="Visibility" Value="Collapsed"/>
                                 <Setter TargetName="DpiSettingValue" Property="Visibility" Value="Visible"/>
-                                <Setter TargetName="DpiSettingValue" Property="FontSize" Value="11"/>
-                                <Setter TargetName="DpiSettingValue" Property="MaxWidth" Value="80"/>
-                                <Setter TargetName="DpiChevron" Property="Margin" Value="4,0,0,0"/>
+                                <Setter TargetName="DpiSettingValue" Property="FontSize" Value="12"/>
+                                <Setter TargetName="DpiSettingValue" Property="MaxWidth" Value="Infinity"/>
+                                <Setter TargetName="DpiChevron" Property="Margin" Value="3,0,2,0"/>
                             </DataTrigger>
                             <DataTrigger Binding="{Binding Kind}" Value="Headset">
                                 <Setter TargetName="HeadsetAudioButtons" Property="Visibility" Value="Visible"/>

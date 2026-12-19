@@ -20,7 +20,7 @@ internal static class ModernMouseRegression
     }
     private static void CheckSum(byte[] r){byte c=0;for(int i=2;i<8+r[3];i++)c^=r[i];r[8+r[3]]=c;}
 
-    private static Link DpiLink(ushort pid, bool separateAxes = false, bool ignoreSelection = false, int maxDpi = 42000)
+    private static Link DpiLink(ushort pid, bool separateAxes = false, bool ignoreSelection = false, int maxDpi = 42000, int? custom = null, bool corruptNeighbor = false, bool wiredReply = false)
     {
         byte[] data = [0, 0, 6, 2, separateAxes ? (byte)1 : (byte)0, 0x90, 1, 0x20, 3,
             0x40, 6, 0x80, 12, 0, 25, (byte)maxDpi, (byte)(maxDpi >> 8)];
@@ -28,7 +28,7 @@ internal static class ModernMouseRegression
         {
             ReplyTo = request => (request[4] | request[5] << 8) switch
             {
-                0x0900 => [Frame(pid, 76, 0)],
+                0x0900 => [IdentityReply()],
                 0x0002 => [ModernMouseDpi.BuildRequest(2, new byte[9])],
                 0x0003 => [ModernMouseDpi.BuildRequest(3, data)],
                 0x0103 => Select(request),
@@ -36,13 +36,30 @@ internal static class ModernMouseRegression
             }
         };
 
+        byte[] IdentityReply()
+        {
+            var reply = Frame(pid, 76, 0);
+            if (wiredReply) { reply[18] = 1; CheckSum(reply); }
+            return reply;
+        }
         byte[][] Select(byte[] request)
         {
+            byte[] wanted = data[5..];
+            if (custom is int value)
+            {
+                wanted[4] = (byte)value;
+                wanted[5] = (byte)(value >> 8);
+            }
             if (!ModernMouseDpi.TryPayload(request, 0x0103, 17, out var payload) ||
                 payload[0] != 0 || payload[1] != 0 || payload[2] != 0 || payload[3] != 6 ||
-                !payload[5..17].SequenceEqual(data.AsSpan(5)))
+                !payload[5..17].SequenceEqual(wanted))
                 throw new InvalidOperationException("Selecting a slot must preserve the DPI table");
-            if (!ignoreSelection) data[3] = payload[4];
+            if (!ignoreSelection)
+            {
+                data[3] = payload[4];
+                payload[5..17].CopyTo(data.AsSpan(5));
+                if (corruptNeighbor) data[5]++;
+            }
             return [ModernMouseDpi.BuildRequest(0x0103, [0])];
         }
     }
@@ -472,6 +489,34 @@ internal static class ModernMouseRegression
             var a7Link = DpiLink(0x4026);
             var a7Table = WindowsDpiBackend.ExchangeModern(connection.Profile, a7Link, null!, -1);
             Check(a7Table.Index == 2 && a7Table.Values[2] == 1600 && a7Link.Writes == 4, "4026 wireless live table");
+            foreach (int value in new[] { 200, 1234, 42000 })
+            {
+                var custom = DpiLink(0x4026, custom: value);
+                var edited = WindowsDpiBackend.ExchangeModern(connection.Profile, custom, a7Table, 2, value);
+                Check(edited.Index == 2 && edited.Values.SequenceEqual(new[] { 400, 800, value, 3200, 6400, 42000 }) &&
+                    a7Table.Values[2] == 1600, "Custom A7 changes only the active slot and keeps the original snapshot");
+            }
+            foreach (var badEdit in new[] { (199, 2), (42001, 2), (1200, 1) })
+            {
+                var bad = DpiLink(0x4026);
+                bool rejected = false;
+                try { WindowsDpiBackend.ExchangeModern(connection.Profile, bad, a7Table, badEdit.Item2, badEdit.Item1); }
+                catch (InvalidOperationException) { rejected = true; }
+                Check(rejected && bad.Writes == 0, "Reject out of range or inactive custom A7 slot before I/O");
+            }
+            foreach (var bad in new[] { DpiLink(0x4026, ignoreSelection: true, custom: 1200),
+                DpiLink(0x4026, custom: 1200, corruptNeighbor: true), DpiLink(0x4026, separateAxes: true) })
+            {
+                bool rejected = false;
+                try { WindowsDpiBackend.ExchangeModern(connection.Profile, bad, a7Table, 2, 1200); }
+                catch (IOException) { rejected = true; }
+                Check(rejected, "Reject A7 ACK without new value, adjacent changes, and independent axes");
+            }
+            var mismatch = DpiLink(0x4031, custom: 1200, wiredReply: true);
+            bool wrongLink = false;
+            try { WindowsDpiBackend.ExchangeModern(connection.Profile, mismatch, a7Table, 2, 1200); }
+            catch (IOException) { wrongLink = true; }
+            Check(wrongLink && mismatch.Writes == 1, "A7 custom DPI stops at wired identity on a wireless receiver");
             var a7Next = WindowsDpiBackend.ExchangeModern(connection.Profile, a7Link, a7Table, 3);
             Check(a7Next.Index == 3 && a7Next.Values[3] == 3200 && a7Link.Writes == 11, "A7 selects and verifies a stage");
             bool a7Rejected = false;

@@ -82,7 +82,8 @@ internal static partial class VendorProtocol
     }
 
     internal static ReferenceBatteryProtocol.Reading ReadModernMouseExchange(ReferenceBatteryProtocol.ILink link, string product,
-        byte? expectedLink = null, BatteryReplay.Trace evidence = null, Action<int> drainedCount = null)
+        byte? expectedLink = null, BatteryReplay.Trace evidence = null, Action<int> drainedCount = null,
+        bool requireTransport = false)
     {
         product = product?.Trim() ?? "";
         if (!ModernMouseProfiles.ContainsKey(product)) return ReferenceBatteryProtocol.Reading.Failed("未收录的MHUB型号");
@@ -119,7 +120,8 @@ internal static partial class VendorProtocol
                         return ReferenceBatteryProtocol.Reading.Failed("MHUB忙后重查未完整发送");
                     continue;
                 }
-                if (!TryModernScopedFrame(raw, product, out level, out status, expectedLink))
+                if (!TryModernScopedFrame(raw, product, out level, out status, expectedLink) ||
+                    (requireTransport && raw[18] != expectedLink))
                 {
                     rejected = true;
                     continue;
