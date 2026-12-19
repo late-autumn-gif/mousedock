@@ -183,9 +183,9 @@ internal static class WallpaperEngineChecks
         foreach (Size size in new[] { new Size(300, 500), new Size(450, 100), new Size(320, 180) })
         {
             var source = new ImageDrawing(image, new Rect(0, 0, image.PixelWidth, image.PixelHeight));
-            var brush = PictureBackground.CreateWallpaper(source, size, new AppSettings(), ThemePreset.ById("dusk"));
+            var brush = PictureBackground.CreateWallpaper(source, size, ThemePreset.ById("dusk"));
             var drawing = (DrawingGroup)brush.Drawing;
-            var main = (GeometryDrawing)drawing.Children[^2];
+            var main = (GeometryDrawing)drawing.Children[^1];
             var cover = ((GeometryDrawing)drawing.Children[0]).Geometry.Bounds;
             Require(cover == new Rect(size) && main.Geometry.Bounds == new Rect(size) &&
                 ((DrawingBrush)main.Brush).Stretch == Stretch.Fill,
@@ -322,16 +322,18 @@ internal static class WallpaperEngineChecks
             settings.AppearanceMode = "light";
             typeof(App).GetProperty(nameof(App.Theme))!.SetValue(null, Palette.ResolveTheme(settings));
             card.ApplyBackground(background);
-            Require(OverlayColor() == Color.FromArgb(18, 255, 255, 255) &&
-                ((SolidColorBrush)card.Foreground).Color == App.Theme.Text && settings.BackgroundDepth == .35,
-                "Day mode should lightly tint the wallpaper, keep the light theme text and preserve the saved depth.");
+            CheckClear();
             settings.AppearanceMode = "dark";
             typeof(App).GetProperty(nameof(App.Theme))!.SetValue(null, Palette.ResolveTheme(settings));
             card.ApplyBackground(background);
-            Require(OverlayColor() == Color.FromArgb(89, 0, 0, 0), "Night mode should retain the existing wallpaper depth.");
-
-            Color OverlayColor() => ((SolidColorBrush)((GeometryDrawing)
-                ((DrawingGroup)((DrawingBrush)root.Background).Drawing).Children[^1]).Brush).Color;
+            CheckClear();
+            void CheckClear()
+            {
+                Require(((DrawingGroup)((DrawingBrush)root.Background).Drawing).Children.Count == 2 &&
+                    card.Readability.GlyphEdge == null && card.Readability.TitleWeight == FontWeights.Normal &&
+                    card.Readability.AudioTrack == Brushes.Transparent && settings.BackgroundDepth == .35,
+                    "Wallpaper must stay untinted, with regular text and transparent controls.");
+            }
 
             card.ApplyDensity("bare");
             card.UpdateLayout();
@@ -372,6 +374,111 @@ internal static class WallpaperEngineChecks
             Require(values.TryDequeue(out var query), "The expected wallpaper query was not captured.");
             return query;
         }
+    }
+
+    internal static void Heartbeat()
+    {
+        var sample = new WallpaperSample();
+        var frame = new WriteableBitmap(128, 72, 96, 96, PixelFormats.Bgr32, null);
+        frame.Lock();
+        try
+        {
+            void Send(long now) => sample.Read(frame.BackBuffer, frame.BackBufferStride, 128, 72, now);
+            Send(100);
+            Send(15000);
+            Require(sample.ChangedAt == 100 && DockWindow.SceneTimedOut(15000, 15000, 300, sample.ChangedAt, true),
+                "Fresh timestamps on frozen pixels must not keep the scene alive.");
+            Require(!DockWindow.SceneTimedOut(15000, 15000, 300, sample.ChangedAt, false),
+                "A static scene should stay open.");
+            System.Runtime.InteropServices.Marshal.WriteInt32(frame.BackBuffer, frame.BackBufferStride + 4, 0xFF0000);
+            Send(15001);
+            Require(sample.ChangedAt == 15001 && !DockWindow.SceneTimedOut(15001, 15001, 301, sample.ChangedAt, true),
+                "Actual pixel changes should move the deadline.");
+            Require(DockWindow.SceneTimedOut(20002, 15001, 301, sample.ChangedAt, true),
+                "Missing capture frames must trigger recovery independently.");
+        }
+        finally { frame.Unlock(); }
+    }
+
+    // 仅使用本地 GIF 和离线场景图片，不向 Wallpaper Engine 发送任何命令。
+    internal static int RunInk(string preview, string frozenFrame)
+    {
+        var previous = SynchronizationContext.Current;
+        SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext());
+        using var fixture = new AppearanceFixture();
+        var mouse = fixture.Battery.VisibleDevices.Single();
+        mouse.Kind = DeviceKind.Mouse;
+        mouse.Name = "MCHOSE A7 V3 Pro";
+        mouse.Level = 31;
+        mouse.Transport = "2.4G";
+        mouse.Dpi = 1600;
+        mouse.DpiCapturedAt = DateTimeOffset.UtcNow;
+        fixture.Settings.DockWallpaperEngineSelection = preview;
+        var card = new DockWindow { ShowActivated = false, ShowInTaskbar = false };
+        fixture.Set("Dock", card);
+        var root = (Border)card.Content;
+        try
+        {
+            card.ApplyBackground("");
+            card.Show();
+            PumpUntil(() => root.Background is DrawingBrush, "Preview unavailable", 12000);
+            PumpUntil(() => false, null, 850);
+            void Save(string name)
+            {
+                card.UpdateLayout();
+                var output = new RenderTargetBitmap((int)Math.Ceiling(root.ActualWidth * 2),
+                    (int)Math.Ceiling(root.ActualHeight * 2), 192, 192, PixelFormats.Pbgra32);
+                output.Render(root);
+                var encoder = new PngBitmapEncoder();
+                encoder.Frames.Add(BitmapFrame.Create(output));
+                using var file = File.Create(name + ".png");
+                encoder.Save(file);
+            }
+            Save("wallpaper-preview");
+            var scene = Palette.Load(frozenFrame, 2048) ?? throw new IOException("Cannot load scene frame");
+            Require(!card.PresentSceneFrame(scene, 100, 100, 100), "Initial frame must not displace animation.");
+            Require(card.PresentSceneFrame(scene, 400, 400, 100), "Live frame was not displayed.");
+            PumpUntil(() => false, null, 700);
+            Save("wallpaper-scene");
+            Require(!card.PresentSceneFrame(null, 1401, 400, 100), "Missing frames must reveal the preview.");
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            int advances = 0;
+            Brush last = root.Background;
+            while (watch.ElapsedMilliseconds < 60000)
+            {
+                PumpUntil(() => false, null, 100);
+                Require(!card.PresentSceneFrame(scene, 1401 + watch.ElapsedMilliseconds, 400, 100),
+                    "A stale frame reclaimed the preview.");
+                if (last != root.Background) { advances++; last = root.Background; }
+            }
+            Require(advances >= 60, "Animated preview stopped during fallback.");
+            Require(card.PresentSceneFrame(scene, 63000, 63000, 100), "Changed scene was not restored.");
+            static IEnumerable<TextBlock> Labels(DependencyObject node)
+            {
+                if (node is UIElement { IsVisible: false }) yield break;
+                if (node is TextBlock text && !string.IsNullOrWhiteSpace(text.Text)) yield return text;
+                for (int i = 0; i < VisualTreeHelper.GetChildrenCount(node); i++)
+                    foreach (var child in Labels(VisualTreeHelper.GetChild(node, i))) yield return child;
+            }
+            foreach (var gray in new byte[] { 0, 255 })
+            {
+                var pixels = Enumerable.Repeat(gray, 64 * 36 * 4).ToArray();
+                var solid = BitmapSource.Create(64, 36, 96, 96, PixelFormats.Bgr32, null, pixels, 64 * 4);
+                card.PresentSceneFrame(solid, 64000, 64000, 100);
+                PumpUntil(() => false, null, 700);
+                var labels = Labels(root).ToList();
+                Require(labels.Count >= 8 && labels.Any(text => text.Text == "31%") &&
+                    labels.Any(text => text.Text.Contains("1600")), "Missing visible readings.");
+                foreach (var label in labels)
+                    Require(label.FontWeight == FontWeights.Normal && label.Foreground is SolidColorBrush ink &&
+                        (gray == 0 ? ink.Color.R > 235 : ink.Color.R < 30), $"Bold or unreadable label: {label.Text}");
+                Console.WriteLine($"PASS {labels.Count} visible labels on gray={gray}.");
+            }
+            Console.WriteLine($"PASS regular text on black/white, scene to preview ({advances} advances in 60s) and back.");
+            return 0;
+        }
+        catch (Exception ex) { Console.Error.WriteLine(ex.Message); return 1; }
+        finally { card.Close(); SynchronizationContext.SetSynchronizationContext(previous); }
     }
 
     internal static int RunPlayback(string path)

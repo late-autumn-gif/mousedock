@@ -99,7 +99,7 @@ public partial class DockWindow
         foreach (var button in track.Children.OfType<Button>())
         {
             bool active = ReferenceEquals(button, selected);
-            button.FontWeight = active ? FontWeights.SemiBold : FontWeights.Normal;
+            button.FontWeight = active && Window.GetWindow(track) is not DockWindow { WallpaperEnabled: true } ? FontWeights.SemiBold : FontWeights.Normal;
             System.Windows.Automation.AutomationProperties.SetItemStatus(button, active ? "当前方向" : "");
         }
     }

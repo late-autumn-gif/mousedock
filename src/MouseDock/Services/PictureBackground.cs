@@ -68,19 +68,15 @@ namespace MouseDock.Services
             return brush;
         }
 
-        internal static DrawingBrush CreateWallpaper(Drawing media, Size target, AppSettings settings, ThemePreset theme, double opacity = 1)
+        internal static DrawingBrush CreateWallpaper(Drawing media, Size target, ThemePreset theme, double opacity = 1)
         {
             var canvas = new Rect(target);
-            double depth = Clamp(settings.BackgroundDepth, 0, .8, .35);
-            // 浅色调色只保留少量覆盖，避免白底将壁纸高光和暗部一起冲淡。
-            if (theme.IsLight) depth *= .2;
-            byte overlayAlpha = (byte)Math.Round(255 * depth);
             var drawing = new DrawingGroup();
             using (var dc = drawing.Open())
             {
                 dc.DrawRectangle(new SolidColorBrush(theme.BgTop), null, canvas);
                 dc.DrawRectangle(new DrawingBrush(media) { Stretch = Stretch.Fill }, null, canvas);
-                dc.DrawRectangle(new SolidColorBrush(Palette.WithAlpha(theme.BgTop, overlayAlpha)), null, canvas);
+                // 壁纸本身保持原色，深浅调节仅用于普通背景图。
             }
             var brush = new DrawingBrush(drawing) { Stretch = Stretch.Fill, Opacity = opacity };
             if (media.IsFrozen) brush.Freeze();
@@ -132,7 +128,7 @@ namespace MouseDock.Services
                     if (media.CanFreeze) media.Freeze();
                 }
                 root.Background = CreateWallpaper(media, new Size(Math.Max(1, root.ActualWidth), Math.Max(1, root.ActualHeight)),
-                    state.Settings, state.Theme, state.Opacity);
+                    state.Theme, state.Opacity);
                 return;
             }
             if (state.Image == null) { SetBrush(root, state.Fallback, state.Opacity); return; }

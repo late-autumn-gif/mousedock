@@ -70,6 +70,7 @@ namespace MouseDock.Views
             _themeBackground = Root.Background;
             ApplyReadability(App.Theme);
             InitializeWallpaper(readWallpaper);
+            InitializeWallpaperInk();
             InitializeCardResize();
             LowBatteryThreshold = App.Settings.LowBatteryWarn;
             App.Battery.Refreshed += (_, __) => RefreshDevices();
@@ -126,6 +127,7 @@ namespace MouseDock.Views
             var host = FindVisualElement<Border>(this, "DpiInlineHost", device);
             if (host == null) return;
 
+            _inkDirty = true;
             _inlineDpiDevice = device;
             _inlineDpi = new DpiEditor(App.DpiInstance, device, App.Theme, compact: true);
             host.Child = _inlineDpi;
@@ -152,6 +154,7 @@ namespace MouseDock.Views
             if (_inlineDpi == null) return;
             var host = FindVisualParent<Border>(_inlineDpi);
             if (host != null) { host.Child = null; host.Visibility = Visibility.Collapsed; }
+            _inkDirty = true;
             _inlineDpi.Dispose();
             _inlineDpi = null;
             _inlineDpiDevice = null;
@@ -236,6 +239,7 @@ namespace MouseDock.Views
 
         public void ApplyTheme(ThemePreset theme, bool animate)
         {
+            if (Readability.Wallpaper != WallpaperEnabled) CloseInlineDpi();
             ApplyReadability(theme);
             _inlineDpi?.ApplyTheme(theme);
             EditorView?.ApplyPalette();
@@ -251,7 +255,7 @@ namespace MouseDock.Views
             Resources["DockTooltipBackground"] = new SolidColorBrush(tooltipSurface);
             Resources["DockTooltipBorder"] = new SolidColorBrush(Palette.WithAlpha(theme.Border, 0x66));
             Resources["DockTooltipText"] = new SolidColorBrush(ColorContrast.Legible(theme.Text, [tooltipSurface]));
-            Root.BorderBrush = new SolidColorBrush(theme.Border.A == 0 ? Palette.Mix(theme.Surface, theme.Text, .15) : theme.Border);
+            Root.BorderBrush = WallpaperEnabled ? WallpaperRim : new SolidColorBrush(theme.Border.A == 0 ? Palette.Mix(theme.Surface, theme.Text, .15) : theme.Border);
             ThemeNameText.Text = theme.Name;
 
             var accentBrush = new SolidColorBrush(theme.Accent);
@@ -260,10 +264,11 @@ namespace MouseDock.Views
 
             RootShadow.Color = theme.IsLight ? Color.FromRgb(0x8B, 0x93, 0xA6) : Colors.Black;
             RootShadow.Opacity = theme.IsLight ? 0.12 : 0.26;
+            Root.Effect = WallpaperEnabled ? null : RootShadow;
 
             var dim = theme.IsLight ? Color.FromArgb(0x14, 0, 0, 0) : Color.FromArgb(0x12, 255, 255, 255);
-            SourceChip.Background = new SolidColorBrush(dim);
-            GearButton.Background = new SolidColorBrush(theme.IsLight
+            SourceChip.Background = WallpaperEnabled ? Brushes.Transparent : new SolidColorBrush(dim);
+            GearButton.Background = WallpaperEnabled ? Brushes.Transparent : new SolidColorBrush(theme.IsLight
                 ? Color.FromArgb(0x18, 0, 0, 0)
                 : Color.FromArgb(0x14, 255, 255, 255));
 
@@ -342,6 +347,7 @@ namespace MouseDock.Views
                 return;
             }
             int displayed = RefreshHome();
+            _inkDirty = true;
             string label = App.Battery.Source?.Label ?? "自动检测";
             FooterText.Text = _refreshBusy ? "正在扫描已连接的设备…" : $"{displayed} 台设备";
             PinButton.ToolTip = App.Settings.AlwaysOnTop ? "取消始终置顶" : "始终置顶";

@@ -62,6 +62,8 @@ internal static class Program
         if (args.Contains("--settings-drag-fixture")) return LightUiChecks.RunDragFixture(true);
         if (args.Contains("--card-drag-fixture")) return LightUiChecks.RunDragFixture();
         if (args.Contains("--card-resize-live")) return WallpaperEngineChecks.RunResizeLive();
+        if (args is ["--wallpaper-ink", var preview, var frozenFrame])
+            return WallpaperEngineChecks.RunInk(preview, frozenFrame);
         if (args.Length == 2 && args[0] == "--wallpaper-playback") return WallpaperEngineChecks.RunPlayback(args[1]);
         if (args.Length == 2 && args[0] == "--wallpaper-scene-live")
             return WallpaperEngineChecks.RunSceneLive(args[1]);
@@ -216,6 +218,7 @@ internal static class Program
             ("Reference themes import tint and cancel picture drafts", ReferenceThemeChecks.Background),
             ("Reference themes apply across settings and resized picture overrides", ReferenceThemeChecks.Surfaces),
             ("Card edges resize independently and save dimensions", WallpaperEngineChecks.CardResize),
+            ("Wallpaper Engine detects repeated frames without treating still images as failed", WallpaperEngineChecks.Heartbeat),
             ("Wallpaper Engine stretches the wallpaper across the whole card", WallpaperEngineChecks.WallpaperFraming),
             ("Wallpaper Engine catalog and card selection", WallpaperEngineChecks.CatalogAndMenu),
             ("Wallpaper Engine background is opt-in and keeps saved images", WallpaperEngineChecks.Preferences),

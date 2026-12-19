@@ -12,7 +12,7 @@ namespace MouseDock.Services;
 internal sealed partial class WallpaperEngineSource
 {
     private static readonly SemaphoreSlim SceneGate = new(1, 1);
-    private static IntPtr _stalledScene;
+    private static string _stalledScene;
 
     internal sealed class SceneWindow : IDisposable
     {
@@ -33,7 +33,7 @@ internal sealed partial class WallpaperEngineSource
             using var engine = Interlocked.Exchange(ref _engine, null);
             if (engine == null) return;
             SendSceneCommand(engine.Name, "closeWallpaper", "-location", _name);
-            _ = WaitForSceneCloseAsync(Handle);
+            _ = WaitForSceneCloseAsync(Handle, _name);
         }
     }
 
@@ -53,8 +53,8 @@ internal sealed partial class WallpaperEngineSource
         bool issued = false;
         try
         {
-            if (_stalledScene != IntPtr.Zero && IsWindow(_stalledScene)) return null;
-            _stalledScene = IntPtr.Zero;
+            if (_stalledScene != null && FindWindow(null, _stalledScene) != IntPtr.Zero) return null;
+            _stalledScene = null;
             engine = OpenRunningExecutable(out int pid);
             if (engine == null)
             {
@@ -108,20 +108,20 @@ internal sealed partial class WallpaperEngineSource
             {
                 if (issued) SendSceneCommand(engine.Name, "closeWallpaper", "-location", name);
                 engine?.Dispose();
-                if (issued) await WaitForSceneCloseAsync(handle).ConfigureAwait(false);
+                if (issued) await WaitForSceneCloseAsync(handle, name).ConfigureAwait(false);
                 else SceneGate.Release();
             }
         }
     }
 
-    private static async Task WaitForSceneCloseAsync(IntPtr handle)
+    private static async Task WaitForSceneCloseAsync(IntPtr handle, string name)
     {
         try
         {
             long deadline = Environment.TickCount64 + 2500;
-            while (handle != IntPtr.Zero && IsWindow(handle) && Environment.TickCount64 < deadline)
+            while (handle != IntPtr.Zero && FindWindow(null, name) == handle && Environment.TickCount64 < deadline)
                 await Task.Delay(50).ConfigureAwait(false);
-            if (handle != IntPtr.Zero && IsWindow(handle)) _stalledScene = handle;
+            if (handle != IntPtr.Zero && FindWindow(null, name) == handle) _stalledScene = name;
         }
         finally { SceneGate.Release(); }
     }
@@ -144,8 +144,6 @@ internal sealed partial class WallpaperEngineSource
     private static extern IntPtr FindWindow(string className, string name);
     [DllImport("user32.dll")]
     private static extern uint GetWindowThreadProcessId(IntPtr window, out int processId);
-    [DllImport("user32.dll")]
-    private static extern bool IsWindow(IntPtr window);
     [DllImport("user32.dll")]
     private static extern int GetSystemMetrics(int index);
     [DllImport("user32.dll")]

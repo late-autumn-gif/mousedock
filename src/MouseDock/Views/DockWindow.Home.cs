@@ -126,14 +126,14 @@ public partial class DockWindow
     }
 
     private Color HomeCardColor() => WallpaperEnabled
-        ? Palette.WithAlpha(App.Theme.BgTop, (byte)(App.Theme.IsLight ? 0x20 : 0x66))
+        ? Colors.Transparent
         : App.Theme.Surface;
 
     private void UpdateHomeCardSurfaces()
     {
         var color = HomeCardColor();
         foreach (var entry in _homeCards)
-            entry.Card.SurfaceBrush.Color = color;
+            if (entry.Card.SurfaceBrush.Color != color) entry.Card.SurfaceBrush.Color = color;
     }
 
     private int RefreshHome()
@@ -173,7 +173,7 @@ public partial class DockWindow
             var cards = new List<(FrameworkElement, bool)>();
             foreach (var (tile, device) in entries)
             {
-                var face = new HomeCard(tile) { SurfaceBrush = new SolidColorBrush(HomeCardColor()) };
+                var face = new HomeCard(tile, wallpaper: WallpaperEnabled) { SurfaceBrush = new SolidColorBrush(HomeCardColor()) };
                 _homeCards.Add((tile, device, face));
                 if (tile.Kind == HomeKind.Drivers)
                 {

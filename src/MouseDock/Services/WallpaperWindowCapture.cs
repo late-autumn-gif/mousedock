@@ -30,6 +30,8 @@ internal sealed class WallpaperWindowCapture : IDisposable
     private WriteableBitmap _bitmap;
     private int _textureWidth, _textureHeight;
     private bool _disposed, _copyPending;
+    private long _sampleAfter;
+    internal readonly WallpaperSample Sample = new();
 
     internal WallpaperWindowCapture(IntPtr window)
     {
@@ -104,6 +106,7 @@ internal sealed class WallpaperWindowCapture : IDisposable
 
     private bool Copy(IntPtr source, int width, int height, SizeInt32 size)
     {
+        if (width < size.Width || height < size.Height) return false;
         if (_staging == IntPtr.Zero || _textureWidth != width || _textureHeight != height)
         {
             _copyPending = false;
@@ -128,6 +131,13 @@ internal sealed class WallpaperWindowCapture : IDisposable
             {
                 if (_bitmap == null || _bitmap.PixelWidth != size.Width || _bitmap.PixelHeight != size.Height)
                     _bitmap = new WriteableBitmap(size.Width, size.Height, 96, 96, PixelFormats.Bgr32, null);
+                long now = Environment.TickCount64;
+                if (now >= _sampleAfter)
+                {
+                    // 直接采样已映射的上一帧。避免为检测停帧额外复制整张纹理。
+                    Sample.Read(resource.Data, resource.RowPitch, size.Width, size.Height, now);
+                    _sampleAfter = now + 250;
+                }
                 _bitmap.WritePixels(new Int32Rect(0, 0, size.Width, size.Height), resource.Data,
                     checked(resource.RowPitch * size.Height), resource.RowPitch);
             }

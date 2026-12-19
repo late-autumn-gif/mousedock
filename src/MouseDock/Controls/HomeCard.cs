@@ -44,7 +44,7 @@ internal sealed class HomeCard : StackPanel
     internal static readonly string[] Styles = ["细条", "圆环", "大数字", "分段", "电池图标"];
     public bool Compact => !tile.Large;
     private readonly HomeTile tile;
-    private readonly bool editing;
+    private readonly bool editing, wallpaper;
     private readonly Brush ink, dim, accent, track, warning, charging;
     public Brush Ink => ink;
     // 只交给外层圆角容器绘制。内容面板保持透明，壁纸下也不会叠加第二层底色。
@@ -55,10 +55,11 @@ internal sealed class HomeCard : StackPanel
     internal event Action<string> OpenDriver;
     private string[] driverIds;
 
-    internal HomeCard(HomeTile tile, bool editing = false)
+    internal HomeCard(HomeTile tile, bool editing = false, bool wallpaper = false)
     {
         this.tile = tile;
         this.editing = editing;
+        this.wallpaper = wallpaper;
         var theme = App.Theme;
         ink = new SolidColorBrush(theme.Text);
         dim = new SolidColorBrush(ColorContrast.Legible(theme.TextDim, [theme.Surface]));
@@ -75,7 +76,7 @@ internal sealed class HomeCard : StackPanel
 
     private TextBlock Label(string text, double size = 12, bool bold = false, Brush brush = null) => new()
     {
-        Text = text, FontSize = size, FontWeight = bold ? FontWeights.SemiBold : FontWeights.Normal,
+        Text = text, FontSize = size, FontWeight = bold && !wallpaper ? FontWeights.SemiBold : FontWeights.Normal,
         Foreground = brush ?? ink, TextTrimming = TextTrimming.CharacterEllipsis,
         VerticalAlignment = VerticalAlignment.Center
     };

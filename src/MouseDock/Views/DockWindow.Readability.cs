@@ -12,7 +12,11 @@ public partial class DockWindow
 {
     public sealed record ReadabilityBrushes(Effect GlyphEdge, Brush AudioTrack, Brush AudioThumb, Brush AudioInk,
         Brush AudioBorder, Brush AudioHover,
-        Brush LowBattery, Brush Charging, Brush Secondary);
+        Brush LowBattery, Brush Charging, Brush Secondary, bool Wallpaper = false)
+    {
+        public FontWeight TitleWeight => Wallpaper ? FontWeights.Normal : FontWeights.SemiBold;
+        public double FooterSize => Wallpaper ? 12 : 11.5;
+    }
 
     public static readonly DependencyProperty ReadabilityProperty = DependencyProperty.Register(
         nameof(Readability), typeof(ReadabilityBrushes), typeof(DockWindow));
@@ -20,14 +24,19 @@ public partial class DockWindow
     public ReadabilityBrushes Readability => (ReadabilityBrushes)GetValue(ReadabilityProperty);
 
     private bool hasPicture;
-    private bool NeedsGlyphEdge => _bareDensity || hasPicture || WallpaperEnabled || _backgroundOpacity < .94;
+    private bool NeedsGlyphEdge => !WallpaperEnabled && (_bareDensity || hasPicture || _backgroundOpacity < .94);
 
     private void ApplyReadability(ThemePreset theme)
     {
-        // 对比色只沿字形和图标边缘绘制，壁纸仍直接显示在文字背后。
+        if (WallpaperEnabled)
+        {
+            ApplyWallpaperInk(theme);
+            return;
+        }
+        ResetWallpaperInk();
         var edge = ColorContrast.Ratio(theme.Text, Colors.Black) >= ColorContrast.Ratio(theme.Text, Colors.White)
             ? Colors.Black : Colors.White;
-        // 纯色或轻微透明的卡片无需逐字渲染描边。低透明度、图片和壁纸仍需独立的对比边缘。
+        // 纯色或轻微透明的卡片无需逐字渲染描边。低透明度和普通图片仍需独立的对比边缘。
         var glyphEdge = NeedsGlyphEdge ? new GlyphOutlineEffect(edge) : null;
         var controlOverlay = theme.IsLight ? Colors.Black : Colors.White;
         byte controlAlpha = theme.IsLight ? (byte)0x22 : (byte)0x1A;

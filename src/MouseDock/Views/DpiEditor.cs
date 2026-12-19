@@ -302,6 +302,19 @@ internal sealed class DpiEditor : UserControl
             number.SetValue(TextBlock.FontSizeProperty, 12d);
             number.SetValue(TextBlock.TextAlignmentProperty, TextAlignment.Center);
             number.SetValue(TextBlock.VerticalAlignmentProperty, VerticalAlignment.Center);
+            bool wallpaper = App.Settings.DockFollowWallpaperEngine || !string.IsNullOrWhiteSpace(App.Settings.DockWallpaperEngineSelection);
+            if (wallpaper)
+            {
+                var style = new Style(typeof(TextBlock));
+                var active = new DataTrigger
+                {
+                    Binding = new Binding(nameof(ListBoxItem.IsSelected)) { RelativeSource = new RelativeSource(RelativeSourceMode.FindAncestor, typeof(ListBoxItem), 1) },
+                    Value = true
+                };
+                active.Setters.Add(new Setter(TextBlock.TextDecorationsProperty, TextDecorations.Underline));
+                style.Triggers.Add(active);
+                number.SetValue(FrameworkElement.StyleProperty, style);
+            }
             StageSelector.ItemTemplate = new DataTemplate { VisualTree = number };
 
             var itemStyle = new Style(typeof(ListBoxItem));
@@ -331,7 +344,8 @@ internal sealed class DpiEditor : UserControl
             itemStyle.Triggers.Add(hoverTrigger);
             var selectedTrigger = new Trigger { Property = ListBoxItem.IsSelectedProperty, Value = true };
             selectedTrigger.Setters.Add(new Setter(Control.ForegroundProperty, new DynamicResourceExtension("DpiAccent")));
-            selectedTrigger.Setters.Add(new Setter(Control.FontWeightProperty, FontWeights.SemiBold));
+            if (!wallpaper)
+                selectedTrigger.Setters.Add(new Setter(Control.FontWeightProperty, FontWeights.SemiBold));
             itemStyle.Triggers.Add(selectedTrigger);
             StageSelector.ItemContainerStyle = itemStyle;
             return;

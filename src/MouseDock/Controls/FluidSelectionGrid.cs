@@ -353,6 +353,12 @@ internal sealed class FluidSelectionGrid : UniformGrid
             if (progress < 1) DrawGlassGlyph(drawing, previousGlassChoice, center, fill.Color, 1 - progress);
             DrawGlassGlyph(drawing, glassChoice, center, fill.Color, progress);
         }
+        else if (DragFromTrack && Window.GetWindow(this) is MouseDock.Views.DockWindow { Readability.Wallpaper: true })
+        {
+            double width = Math.Min(30, selectionBounds.Width * .55);
+            drawing.DrawRoundedRectangle(Children.OfType<Button>().FirstOrDefault()?.Foreground ?? Fill, null,
+                new Rect(selectionBounds.X + (selectionBounds.Width - width) / 2, selectionBounds.Bottom - 2, width, 2), 1, 1);
+        }
         else
             drawing.DrawRoundedRectangle(Fill, null, selectionBounds, 10, 10);
     }

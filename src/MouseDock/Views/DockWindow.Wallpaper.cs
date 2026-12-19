@@ -57,6 +57,7 @@ public partial class DockWindow
     {
         if (!WallpaperVisible)
         {
+            _wallpaperInkTimer.Stop();
             StopScenePlayback();
             _wallpaperTimer.Stop();
             _wallpaperLoop.Stop();
@@ -72,6 +73,7 @@ public partial class DockWindow
             return;
         }
 
+        if (!_wallpaperInkTimer.IsEnabled) _wallpaperInkTimer.Start();
         var handle = new WindowInteropHelper(this).Handle;
         if (handle == IntPtr.Zero) return;
         var monitor = new WallpaperMonitor(Forms.Screen.FromHandle(handle).DeviceName, Forms.Screen.AllScreens.Length);
@@ -127,7 +129,12 @@ public partial class DockWindow
     private void ApplyWallpaper(WallpaperContent content)
     {
         if (content == _wallpaperContent) return;
-        if (content?.Scene != _wallpaperContent?.Scene) StopScenePlayback();
+        if (content?.Scene != _wallpaperContent?.Scene)
+        {
+            StopScenePlayback();
+            _sceneFailedPath = null;
+            _sceneFailures = 0;
+        }
         if (_wallpaperContent?.Video != content?.Video)
         {
             CloseWallpaperVideo();
@@ -226,6 +233,8 @@ public partial class DockWindow
     private void AdvanceWallpaperLoop()
     {
         if (!WallpaperVisible) return;
+        if (_sceneCapture == null && _sceneOpening == null && _wallpaperContent?.Scene != null)
+            UpdateScenePlayback();
         if (_wallpaperVideo == null && _wallpaperSceneDrawing == null && _wallpaperContent?.Animation is { } animation)
         {
             long now = Environment.TickCount64;
@@ -316,5 +325,6 @@ public partial class DockWindow
             ? animation.Frames[_wallpaperFrame] : _wallpaperContent?.Image;
         PictureBackground.SetWallpaper(Root, image, (Drawing)_wallpaperVideo ?? _wallpaperSceneDrawing);
         UpdateHomeCardSurfaces();
+        _inkDirty = true;
     }
 }

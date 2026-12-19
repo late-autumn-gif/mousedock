@@ -248,7 +248,7 @@
                                 </LinearGradientBrush>
                             </Border.Background>
                         </Border>
-                        <TextBlock Style="{StaticResource DockReadableText}" Text="MouseDock" FontSize="14" FontWeight="SemiBold" VerticalAlignment="Center" />
+                        <TextBlock Style="{StaticResource DockReadableText}" Text="MouseDock" FontSize="14" FontWeight="{Binding Readability.TitleWeight, RelativeSource={RelativeSource AncestorType=Window}}" VerticalAlignment="Center" />
                     </StackPanel>
 
                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
@@ -323,7 +323,7 @@
                                         </Border>
                                         <StackPanel Grid.Column="1" VerticalAlignment="Center">
                                             <TextBlock Style="{StaticResource DockReadableText}" Text="{Binding DisplayName}"
-                                                       FontSize="14" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                                                       FontSize="14" FontWeight="{Binding Readability.TitleWeight, RelativeSource={RelativeSource AncestorType=Window}}" TextTrimming="CharacterEllipsis"/>
                                             <TextBlock Style="{StaticResource DockReadableText}" Margin="0,3,0,0" FontSize="12" Foreground="{Binding Readability.Secondary, RelativeSource={RelativeSource AncestorType=Window}}"
                                                        TextWrapping="Wrap">
                                                 <TextBlock.Text>
@@ -337,7 +337,7 @@
                                     </Grid>
 
                                     <StackPanel x:Name="StandardLevel" Grid.Column="1" VerticalAlignment="Center" HorizontalAlignment="Right">
-                                        <TextBlock Style="{StaticResource DockReadableText}" x:Name="Pct" Text="{Binding LevelText}" FontSize="21" FontWeight="SemiBold"
+                                        <TextBlock Style="{StaticResource DockReadableText}" x:Name="Pct" Text="{Binding LevelText}" FontSize="21" FontWeight="{Binding Readability.TitleWeight, RelativeSource={RelativeSource AncestorType=Window}}"
                                                    HorizontalAlignment="Right" Margin="0,0,0,1">
                                             <TextBlock.Foreground>
                                                 <MultiBinding Converter="{StaticResource PercentageWarning}">
@@ -404,6 +404,14 @@
                                     Background="{Binding WellEdgeBrush, RelativeSource={RelativeSource AncestorType=Window}}"/>
                         </StackPanel>
                         <DataTemplate.Triggers>
+                            <DataTrigger Binding="{Binding Readability.Wallpaper, RelativeSource={RelativeSource AncestorType=Window}}" Value="True">
+                                <Setter TargetName="Pct" Property="FontSize" Value="22"/>
+                                <Setter TargetName="DpiSettingTitle" Property="FontSize" Value="12.5"/>
+                                <Setter TargetName="DpiSettingValue" Property="FontSize" Value="13"/>
+                                <Setter TargetName="Row" Property="Padding" Value="7,8,8,5"/>
+                                <Setter TargetName="DeviceDpiButton" Property="Margin" Value="0,6,0,0"/>
+                                <Setter TargetName="DeviceDpiButton" Property="Padding" Value="0,6"/>
+                            </DataTrigger>
                             <DataTrigger Binding="{Binding HasContent, ElementName=HomeReading}" Value="True">
                                 <Setter TargetName="SeparatorLine" Property="Visibility" Value="Collapsed"/>
                                 <Setter TargetName="DeviceStack" Property="Margin" Value="0"/>
@@ -469,7 +477,7 @@
             <!-- 底栏 -->
             <Border Grid.Row="2" Margin="0,5,0,0" Padding="6,3">
                 <Grid>
-                    <TextBlock Style="{StaticResource DockReadableText}" x:Name="FooterText" Text="安静常驻，抬眼即见。" FontSize="11.5"
+                    <TextBlock Style="{StaticResource DockReadableText}" x:Name="FooterText" Text="安静常驻，抬眼即见。" FontSize="{Binding Readability.FooterSize, RelativeSource={RelativeSource AncestorType=Window}}"
                                VerticalAlignment="Center" Margin="0,0,105,0" TextTrimming="CharacterEllipsis"/>
 
                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
