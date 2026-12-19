@@ -33,7 +33,9 @@ internal static partial class BatteryReplay
         Collection[] Collections, Query[] Queries, Observation[] Observations,
         DpiObservation[] DpiObservations = null);
     internal sealed record Result(string Receiver, int? Interface, string Protocol, string Status, string Model,
-        int? Percent, bool? Charging, string ValueKind, string BatteryBand = null);
+        int? Percent, bool? Charging, string ValueKind, string BatteryBand = null,
+        [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+        int? Millivolts = null);
 
     internal sealed class Trace
     {
@@ -151,6 +153,8 @@ internal static partial class BatteryReplay
                         device.HandledBy.ToString(), device.ReceiverDiscovered, device.PeripheralConfirmed, SafeLabel(device.RawName),
                         SafeLabel(device.Name), device.Level >= 0 ? (device.IsStale ? "cached" : device.IsBatteryEstimated ? "estimated" : "reader") :
                             device.CachedCentivolts.HasValue ? "receiver-cached-voltage" :
+                            device is { IsStale: false, Millivolts: > 3000 and <= 4500, Transport: "USB", HandledBy: HandledBy.ExtraMouse } &&
+                            device.Detail?.StartsWith("04A5:", StringComparison.OrdinalIgnoreCase) == true ? "usb-voltage" :
                             !string.IsNullOrEmpty(device.BatteryBand) ? "system-relative" : "unknown", device.BatteryBand, device.IsBatteryEstimated)).ToArray(),
                 Detected.Where(device => receivers.TryGetValue(device.Id, out string label) &&
                         (selected == null || selected.Contains(label)))

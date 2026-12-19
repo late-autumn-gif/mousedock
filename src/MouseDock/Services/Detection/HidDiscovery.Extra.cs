@@ -41,6 +41,7 @@ public static partial class HidDiscovery
                 bucket.Battery = -1; bucket.IsBatteryEstimated = false; bucket.Charging = bucket.ChargeFull = bucket.ReadStale = false;
                 bucket.BatterySource = ""; bucket.ExtraModel = null;
                 bucket.CachedCentivolts = null;
+                bucket.ZowieMouseFirmware = null;
                 bucket.Millivolts = null;
             }
             var trace = new BatteryReplay.Trace();
@@ -111,8 +112,10 @@ public static partial class HidDiscovery
             trace.Add("reader-result", active, result: BatteryReplay.SafeLabel(reading.Diagnostic));
             Record(reading.Status.ToString(), reading.Model, valid && !reading.IsBatteryEstimated ? reading.Level : -1);
             bool dwCache = route.Family == ZowieProtocol.Family && bucket.Pid == ZowieProtocol.Dw &&
-                reading.CachedCentivolts is > 300 and < 500;
-            bool confirmedIdentity = dwCache || (route.MouseIdentityName != null && reading.MouseTypeConfirmed &&
+                reading.CachedCentivolts is > 300 and <= 450;
+            bool wiredVoltage = route.Family == ZowieProtocol.Family && ZowieProtocol.VoltageUsb(bucket.Pid) &&
+                reading.Millivolts is > 3000 and <= 4500 && !string.IsNullOrEmpty(reading.Model);
+            bool confirmedIdentity = dwCache || wiredVoltage || (route.MouseIdentityName != null && reading.MouseTypeConfirmed &&
                 reading.Model == route.MouseIdentityName);
             if (active && (valid || reading.ChargingKnown || confirmedIdentity))
             {
@@ -142,6 +145,7 @@ public static partial class HidDiscovery
                 {
                     destination.ReadStale = true;
                     destination.CachedCentivolts = reading.CachedCentivolts;
+                    destination.ZowieMouseFirmware = reading.ZowieMouseFirmware;
                 }
                 if (reading.DpiValue > 0)
                 {

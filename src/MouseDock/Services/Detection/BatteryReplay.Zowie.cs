@@ -10,18 +10,22 @@ internal static partial class BatteryReplay
         Result Missing() => new(query.Receiver, null, query.Protocol, "unavailable", query.Model, null, null, "unavailable");
         var endpoints = (collections ?? []).Where(c => c != null && !c.Excluded && c.Receiver == query.Receiver &&
             ZowieProtocol.Matches(c.Vid, c.Pid)).ToArray();
-        if (endpoints.Length == 0 || endpoints.Any(c => c.Pid != endpoints[0].Pid)) return Missing();
+        if (string.IsNullOrWhiteSpace(query.Receiver) || endpoints.Length == 0 ||
+            collections.Any(c => c != null && !c.Excluded && c.Receiver == query.Receiver &&
+                (c.Vid != ZowieProtocol.Vid || c.Pid != endpoints[0].Pid))) return Missing();
         ushort pid = endpoints[0].Pid;
         var input = endpoints.Where(c => ZowieProtocol.Input(pid, c.Page, c.Usage, c.Input, c.Output)).ToArray();
         if (input.Length != 1) return Missing();
-        if (pid == ZowieProtocol.Cw)
+        if (ZowieProtocol.IsCw(pid))
         {
+            if (query.Interface.HasValue && query.Interface != input[0].Interface) return Missing();
             if (input[0].ReportIds?.StartsWith("IN[00] OUT[00] ", StringComparison.Ordinal) != true) return Missing();
         }
         else
         {
-            var output = endpoints.Where(c => ZowieProtocol.Output(pid, c.Page, c.Output)).ToArray();
+            var output = endpoints.Where(c => ZowieProtocol.Output(pid, c.Page, c.Usage, c.Input, c.Output)).ToArray();
             if (output.Length != 1 || output[0].Interface == input[0].Interface ||
+                (query.Interface.HasValue && query.Interface != input[0].Interface && query.Interface != output[0].Interface) ||
                 input[0].ReportIds?.StartsWith("IN[09] ", StringComparison.Ordinal) != true ||
                 output[0].ReportIds?.Contains(" OUT[08] ", StringComparison.Ordinal) != true) return Missing();
         }
@@ -40,7 +44,7 @@ internal static partial class BatteryReplay
                 tx.At is not { } start || rx.At is not { } end || start > end ||
                 (pos > 2 && start < frames[pos - 3].At) || end - start > TimeSpan.FromMilliseconds(900) ||
                 end - frames[0].At > TimeSpan.FromMilliseconds(2100)) return null;
-            var raw = new byte[pid == ZowieProtocol.Cw ? 64 : 16];
+            var raw = new byte[ZowieProtocol.IsCw(pid) ? 64 : 16];
             try { Convert.FromHexString(rx.Hex).CopyTo(raw, 0); }
             catch (FormatException) { return null; }
             return ZowieProtocol.Valid(pid, cmd, raw) ? raw : null;
@@ -52,7 +56,8 @@ internal static partial class BatteryReplay
         if (reading.CachedCentivolts is int cv)
             return new(query.Receiver, null, query.Protocol, query.Status, reading.Model, null, null,
                 "receiver-cached-voltage", ZowieProtocol.Band(cv, null));
-        return new(query.Receiver, null, query.Protocol, query.Status, reading.Model, reading.Level,
-            reading.ChargingKnown ? reading.Charging : null, "captured-redacted");
+        return new(query.Receiver, null, query.Protocol, query.Status, reading.Model, reading.Level < 0 ? null : reading.Level,
+            reading.ChargingKnown ? reading.Charging : null, ZowieProtocol.VoltageUsb(pid) ? "usb-voltage" : "captured-redacted",
+            Millivolts: reading.Millivolts);
     }
 }

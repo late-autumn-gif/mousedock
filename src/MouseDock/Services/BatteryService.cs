@@ -450,6 +450,7 @@ namespace MouseDock.Services
                         Connected = d.Connected, Level = d.Level, Sc580ZeroCandidate = d.Sc580ZeroCandidate, IsBatteryEstimated = d.IsBatteryEstimated, BatteryBand = d.BatteryBand, Charging = d.Charging, ChargeFull = d.ChargeFull,
                         Selected = d.Selected, IsStale = d.IsStale,
                         CachedCentivolts = d.CachedCentivolts,
+                        ZowieMouseFirmware = d.ZowieMouseFirmware,
                         Millivolts = d.RecognitionEnabled && d.Connected && !d.IsStale ? d.Millivolts : null,
                         DetectionIds = d.DetectionIds?.ToArray()
                     }).ToList();
@@ -511,7 +512,7 @@ namespace MouseDock.Services
 
                 // 设备还在，只是这一次没读到（厂商通道忙/设备刚唤醒）：
                 // 保留上一次的有效读数，避免百分比闪成「—」；连续 6 次读不到再清零
-                if (incoming.RecognitionEnabled && existing != null && incoming.Level < 0 && string.IsNullOrEmpty(incoming.BatteryBand) &&
+                if (!incoming.IsZowieMouse && incoming.RecognitionEnabled && existing != null && incoming.Level < 0 && string.IsNullOrEmpty(incoming.BatteryBand) &&
                     existing.Level >= 0 && !(rejectedFull && existing.Level == 100) && !incoming.ChargeFull && !incoming.Charging)
                 {
                     // 设备休眠 / 通道忙：一直沿用上一次成功的读数，只标记为「旧值」，
@@ -534,7 +535,7 @@ namespace MouseDock.Services
                 {
                     _misses[incoming.Id] = 0;
                     incoming.IsStale = false;
-                    if (confirmedSc580Zero) _lastKnown.Remove(incoming.Id);
+                    if (confirmedSc580Zero || incoming.IsZowieMouse) _lastKnown.Remove(incoming.Id);
                     else _lastKnown[incoming.Id] = (incoming.Level, incoming.IsBatteryEstimated, DateTime.UtcNow);
                 }
 
@@ -545,7 +546,7 @@ namespace MouseDock.Services
                 if (existing == null)
                 {
                     // 短暂掉线后重新出现：如果几分钟内读过，先用旧值顶上，避免界面闪成 —
-                    if (incoming.RecognitionEnabled && incoming.Level < 0 && string.IsNullOrEmpty(incoming.BatteryBand) && !incoming.Charging && !incoming.ChargeFull && _lastKnown.TryGetValue(incoming.Id, out var last)
+                    if (!incoming.IsZowieMouse && incoming.RecognitionEnabled && incoming.Level < 0 && string.IsNullOrEmpty(incoming.BatteryBand) && !incoming.Charging && !incoming.ChargeFull && _lastKnown.TryGetValue(incoming.Id, out var last)
                         && (DateTime.UtcNow - last.At).TotalMinutes < 10)
                     {
                         incoming.Level = last.Level;
@@ -564,6 +565,7 @@ namespace MouseDock.Services
                     existing.Level = incoming.Level;
                     existing.IsBatteryEstimated = incoming.IsBatteryEstimated;
                     existing.CachedCentivolts = incoming.CachedCentivolts;
+                    existing.ZowieMouseFirmware = incoming.ZowieMouseFirmware;
                     existing.Millivolts = incoming.RecognitionEnabled && !incoming.IsStale ? incoming.Millivolts : null;
                     existing.BatteryBand = incoming.BatteryBand;
                     existing.Dpi = incoming.Dpi;
@@ -600,10 +602,19 @@ namespace MouseDock.Services
                 _absent[Devices[i].Id] = missTimes;
                 if (missTimes < 3)
                 {
+                    if (Devices[i].IsZowieMouse)
+                    {
+                        // 重新配对后可能仍是同一接收器，不能沿用上一只鼠标的读数。
+                        Devices[i].Level = -1;
+                        Devices[i].Charging = Devices[i].ChargeFull = false;
+                        Devices[i].PeripheralConfirmed = false;
+                        Devices[i].IsStale = false;
+                    }
                     Devices[i].Millivolts = null;
                     if (Devices[i].CachedCentivolts.HasValue)
                     {
                         Devices[i].CachedCentivolts = null;
+                        Devices[i].ZowieMouseFirmware = null;
                         Devices[i].BatteryBand = "";
                     }
                     if (Devices[i].HasLevel) Devices[i].IsStale = true;
@@ -724,6 +735,7 @@ namespace MouseDock.Services
             _misses.Remove(device.Id);
             device.Level = -1;
             device.CachedCentivolts = null;
+            device.ZowieMouseFirmware = null;
             device.Millivolts = null;
             device.BatteryBand = "";
             device.IsBatteryEstimated = false;

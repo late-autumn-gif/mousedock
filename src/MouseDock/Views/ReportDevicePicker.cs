@@ -103,7 +103,7 @@ namespace MouseDock.Views
                 {
                     Device = device,
                     Title = device.DisplayName,
-                    Subtitle = $"{device.KindLabel} · {device.Transport} · {(device.CachedCentivolts.HasValue ? "缓存 " + device.LevelText : device.Level < 0 ? "电量未知" : device.LevelText)}",
+                    Subtitle = $"{device.KindLabel} · {device.Transport} · {(device.CachedCentivolts.HasValue ? "缓存 " + device.LevelText : device.Level < 0 && !device.HasZowieUsbVoltage ? "电量未知" : device.LevelText)}",
                     Detail = $"{device.Detail} · {device.Id}"
                 };
                 list.Items.Add(MakeItem(target, true));

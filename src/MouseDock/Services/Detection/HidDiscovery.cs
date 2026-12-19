@@ -1465,6 +1465,7 @@ namespace MouseDock.Services.Detection
             public string Path = "";
             public string ReferenceModel;
             public ExtraDeviceRoutes.Route ExtraRoute;
+            public int? ZowieMouseFirmware;
             public int? CachedCentivolts;
             public int? Millivolts;
             public string ExtraModel;
@@ -1848,10 +1849,14 @@ namespace MouseDock.Services.Detection
                 {
                     // DW/CW 的尺寸与型号选择属于本机偏好，不能作为硬件确认的型号写入报告。
                     device.PeripheralConfirmed = ExtraModel != null;
-                    if (Pid is ZowieProtocol.Dw or ZowieProtocol.Cw) device.ConfirmedModel = "";
+                    device.ReceiverDiscovered = !ZowieProtocol.IsUsb(Pid);
+                    if (Pid is ZowieProtocol.Dw or ZowieProtocol.FkUsb or ZowieProtocol.EcUsb or ZowieProtocol.ZaUsb ||
+                        ZowieProtocol.IsCw(Pid)) device.ConfirmedModel = "";
+                    if (ZowieProtocol.VoltageUsb(Pid) && Millivolts.HasValue) device.Note = BatterySource;
                     if (CachedCentivolts is int cv)
                     {
                         device.CachedCentivolts = cv;
+                        device.ZowieMouseFirmware = ZowieMouseFirmware;
                         device.BatteryBand = ZowieProtocol.Band(cv, null);
                         device.Note = BatterySource;
                     }

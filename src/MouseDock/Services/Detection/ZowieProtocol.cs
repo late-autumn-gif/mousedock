@@ -16,60 +16,79 @@ internal static class ZowieProtocol
 {
     internal const string Family = "Zowie";
     internal const string Reader = "ExtraMouse:" + Family;
-    internal const ushort Vid = 0x04A5, Dw = 0x800A, Cw = 0x8006;
+    internal const ushort Vid = 0x04A5, Dw = 0x800A, Cw = 0x8006, CwUsb = 0x8005;
+    internal const ushort U2Usb = 0x8007, FkUsb = 0x8009, S2Usb = 0x800B, ZaUsb = 0x800C, EcUsb = 0x800D, U2DwUsb = 0x800E;
+    internal static bool IsCw(ushort pid) => pid is Cw or CwUsb;
+    internal static bool VoltageUsb(ushort pid) => pid is U2Usb or FkUsb or S2Usb or ZaUsb or EcUsb or U2DwUsb;
+    internal static bool IsUsb(ushort pid) => pid == CwUsb || VoltageUsb(pid);
+
+    // 有线设备号只确认固件家族。共用编号的尺寸仍由用户选择。
+    private static string UsbName(ushort pid) => pid switch
+    {
+        U2Usb => "ZOWIE U2", FkUsb => "ZOWIE FK-DW", S2Usb => "ZOWIE S2-DW",
+        ZaUsb => "ZOWIE ZA-DW", EcUsb => "ZOWIE EC-DW", U2DwUsb => "ZOWIE U2-DW",
+        _ => throw new InvalidDataException("未知的卓威有线型号")
+    };
     internal const string EwModel = "ZOWIE U2-EW";
-    internal static readonly string[] DwModels = ["EC1-DW", "EC2-DW", "EC3-DW", "FK2-DW", "S2-DW", "ZA13-DW", "U2-DW"];
-    internal static readonly string[] CwModels = ["EC1-CW", "EC2-CW"];
-    internal static bool Matches(ushort vid, ushort pid) => vid == Vid && pid is Dw or Cw or 0x8020 or 0x8021;
+    internal static readonly string[] DwModels = ["EC1-DW", "EC2-DW", "EC3-DW", "FK1-DW", "FK2-DW", "S2-DW", "ZA12-DW", "ZA13-DW", "U2-DW"];
+    internal static readonly string[] CwModels = ["EC1-CW", "EC2-CW", "EC3-CW"];
+    internal static bool Matches(ushort vid, ushort pid) => vid == Vid && (IsUsb(pid) || pid is Dw or Cw or 0x8020 or 0x8021);
     internal static string[] Choices(DeviceInfo device) =>
         device.HandledByLabel != nameof(HandledBy.ExtraMouse) ? [] : device.Detail switch
         {
+            "04A5:800A" when device.ZowieMouseFirmware == 0x2511 => ["U2"],
             "04A5:800A" => DwModels,
-            "04A5:8006" => CwModels,
+            "04A5:8005" or "04A5:8006" => CwModels,
+            "04A5:8009" => ["FK1-DW", "FK2-DW"],
+            "04A5:800C" => ["ZA12-DW", "ZA13-DW"],
+            "04A5:800D" => ["EC1-DW", "EC2-DW", "EC3-DW"],
             _ => []
         };
 
-    // 接收器的固件版本无法区分具体鼠标。不选型号时只显示缓存电压。
+    internal static string VoltageText(int cv) => $"{cv / 100}.{cv % 100:D2}V";
+    // 接收器固件不能区分具体鼠标。没有对应镜像的型号只显示缓存电压。
     internal static string Band(int cv, string model)
     {
-        if (!DwModels.Contains(model)) return $"{cv / 100}.{cv % 100:D2}V";
+        if (model is "FK1-DW" or "ZA12-DW" || (model != "U2" && !DwModels.Contains(model))) return VoltageText(cv);
         bool ec = model.StartsWith("EC", StringComparison.Ordinal);
         return cv >= (ec ? 390 : 381) ? "≈高" : cv >= (ec ? 376 : 374) ? "≈中" : "≈低";
     }
 
-    internal static bool Input(ushort pid, ushort page, ushort usage, int input, int output) => pid == Cw
+    internal static bool Input(ushort pid, ushort page, ushort usage, int input, int output) => IsCw(pid)
         ? page == 0x00FF && usage == 1 && input == 65 && output == 65
-        : page == 0xFF04 && input == 16;
-    internal static bool Output(ushort pid, ushort page, int output) => pid != Cw && page == 0xFF03 && output == 16;
+        : page == 0xFF04 && input == 16 && (!VoltageUsb(pid) || (usage == 0 && output == 0));
+    internal static bool Output(ushort pid, ushort page, ushort usage, int input, int output) =>
+        !IsCw(pid) && page == 0xFF03 && output == 16 && (!VoltageUsb(pid) || (usage == 0 && input == 0));
 
     internal static (Channel Input, Channel Output)? Channels(ushort vid, ushort pid, IReadOnlyList<Channel> channels)
     {
-        if (!Matches(vid, pid) || InstanceScope.Current == null) return null;
-        var local = channels.Where(c => c.Vid == vid && c.Pid == pid &&
+        if (!Matches(vid, pid) || InstanceScope.Current == null || channels == null) return null;
+        var local = channels.Where(c => c != null && c.Vid == vid && c.Pid == pid &&
             InstanceScope.MatchesUsbInstance(InstanceScope.Current, c.Path, vid, pid)).ToArray();
         var input = local.Where(c => Input(pid, c.UsagePage, c.Usage, c.Input, c.Output)).ToArray();
         if (input.Length != 1) return null;
-        if (pid == Cw) return (input[0], input[0]);
-        var output = local.Where(c => Output(pid, c.UsagePage, c.Output)).ToArray();
+        if (IsCw(pid)) return (input[0], input[0]);
+        var output = local.Where(c => Output(pid, c.UsagePage, c.Usage, c.Input, c.Output)).ToArray();
         return output.Length == 1 && !string.Equals(input[0].Path, output[0].Path, StringComparison.OrdinalIgnoreCase)
             ? (input[0], output[0]) : null;
     }
 
     private static bool IsQuery(ushort pid, byte command) => (pid, command) is
-        (Cw, 3) or (Dw, 0x40 or 0x25 or 0x15) or (0x8020 or 0x8021, 0x55 or 0x53 or 0x15);
+        (Cw or CwUsb, 3) or (Dw, 0x40 or 0x25 or 0x15) or (0x8020 or 0x8021, 0x55 or 0x53 or 0x15) ||
+        (VoltageUsb(pid) && command is 0x40 or 0x15);
 
     internal static byte[] Request(ushort pid, byte command)
     {
         if (!IsQuery(pid, command)) throw new InvalidDataException("不支持的卓威查询");
-        return pid == Cw ? Packet(65, 0, 0xA5, command) : Packet(16, 8, 0xB4, command);
+        return IsCw(pid) ? Packet(65, 0, 0xA5, command) : Packet(16, 8, 0xB4, command);
     }
 
     internal static ExpansionHidRules Rules(ushort pid, bool input) => new(Family,
-        c => c.Vid == Vid && c.Pid == pid && (input ? Input(pid, c.UsagePage, c.Usage, c.Input, c.Output) : Output(pid, c.UsagePage, c.Output)),
-        (_, m) => Require(pid == Cw ? m.InputIds.SetEquals([0]) && m.OutputIds.SetEquals([0])
+        c => c.Vid == Vid && c.Pid == pid && (input ? Input(pid, c.UsagePage, c.Usage, c.Input, c.Output) : Output(pid, c.UsagePage, c.Usage, c.Input, c.Output)),
+        (_, m) => Require(IsCw(pid) ? m.InputIds.SetEquals([0]) && m.OutputIds.SetEquals([0])
             : input ? m.InputIds.SetEquals([9]) : m.OutputIds.SetEquals([8]), "卓威报告号不匹配"),
-        Passive: input && pid != Cw, UnnumberedInput: pid == Cw,
-        OutputAllowed: frame => (!input || pid == Cw) && frame is { Length: >= 3 } &&
+        Passive: input && !IsCw(pid), UnnumberedInput: IsCw(pid),
+        OutputAllowed: frame => (!input || IsCw(pid)) && frame is { Length: >= 3 } &&
             IsQuery(pid, frame[2]) && frame.AsSpan().SequenceEqual(Request(pid, frame[2])));
 
     internal static Reading ReadDevice(ushort vid, ushort pid, string product, IReadOnlyList<Channel> channels, BatteryReplay.Trace trace)
@@ -84,7 +103,7 @@ internal static class ZowieProtocol
             try
             {
                 using var input = new VendorProtocol.ExpansionHidLink(Rules(pid, true), pair.Input, trace);
-                using var output = pid == Cw ? null : new VendorProtocol.ExpansionHidLink(Rules(pid, false), pair.Output, trace);
+                using var output = IsCw(pid) ? null : new VendorProtocol.ExpansionHidLink(Rules(pid, false), pair.Output, trace);
                 return Exchange(pid, input, output ?? input, trace);
             }
             finally { mutex.ReleaseMutex(); }
@@ -121,14 +140,25 @@ internal static class ZowieProtocol
         return result;
     }
 
-    internal static int Prefix(ushort pid, byte cmd) => pid == Cw ? 4 : pid == Dw ? 16 : cmd == 0x15 ? 6 : 3;
+    internal static int Prefix(ushort pid, byte cmd) => IsCw(pid) ? 4 : pid == Dw || VoltageUsb(pid) ? 16 : cmd == 0x15 ? 6 : 3;
     private static int Big(byte[] r) => r[1] * 256 + r[2];
     internal static bool Valid(ushort pid, byte cmd, byte[] r)
     {
-        if (pid == Cw)
+        if (IsCw(pid))
             return cmd == 3 && r is { Length: 64 } && r[3] == 0xEC && r[2] <= 100 &&
                 r[0] + 256 * r[1] is >= 3000 and <= 4500;
         if (r is not { Length: 16 } || r[0] != 9) return false;
+        if (VoltageUsb(pid))
+        {
+            // 官方 2526/2511 有线固件 0x15 返回厘伏和三态码。不能把状态码当百分比或充电位。
+            if (r[4] != 0xC8 || r.AsSpan(5).ContainsAnyExcept((byte)0)) return false;
+            return cmd switch
+            {
+                0x40 => r[3] == 0 && Big(r) == (pid == U2Usb ? 0x2511 : 0x2526),
+                0x15 => Big(r) is > 300 and <= 450 && r[3] <= 2,
+                _ => false
+            };
+        }
         if (pid == Dw)
         {
             int marker = cmd == 0x25 ? 3 : 4;
@@ -136,16 +166,17 @@ internal static class ZowieProtocol
             return cmd switch
             {
                 0x40 => Big(r) is 0x8507 or 0x8511,
-                0x25 => Big(r) is 0x2524 or 0x2526,
-                0x15 => Big(r) is > 300 and < 500,
+                0x25 => Big(r) is 0x2511 or 0x2524 or 0x2526,
+                0x15 => Big(r) is > 300 and <= 450,
                 _ => false
             };
         }
+        // 短回复与部分电池数据共用前缀，不能把延迟到达的电池包当成在线证明。
         return pid is 0x8020 or 0x8021 && cmd switch
         {
-            0x55 => r[2] == 0xC8 && r[1] == 1,
-            0x53 => r[2] == 0xC8 && r[1] == 0x22,
-            0x15 => r[5] == 0xC8 && Big(r) is >= 300 and <= 500 && r[3] <= 100 && r[4] <= 1,
+            0x55 => r[2] == 0xC8 && r[5] != 0xC8 && r[1] == 1,
+            0x53 => r[2] == 0xC8 && r[5] != 0xC8 && r[1] == 0x22,
+            0x15 => r[5] == 0xC8 && Big(r) is >= 300 and <= 450 && r[3] <= 100 && r[4] <= 1,
             _ => false
         };
     }
@@ -153,6 +184,13 @@ internal static class ZowieProtocol
     // 实时和诊断回放共用顺序及跨帧约束。query 仅返回已通过 Valid 的响应。
     internal static Reading Decode(ushort pid, Func<byte, byte[]> query)
     {
+        if (VoltageUsb(pid))
+        {
+            if (query(0x40) == null || query(0x15) is not { } wired || query(0x40) == null)
+                return Reading.Failed("卓威 USB 固件或电压未确认");
+            return new Reading(-1, false, false, State.Online,
+                $"USB 电压 · 状态码 {wired[3]:X2}，充电含义未确认", UsbName(pid)) { Millivolts = Big(wired) * 10 };
+        }
         if (pid == Dw)
         {
             if (query(0x40) == null || query(0x25) is not { } before || query(0x15) is not { } battery ||
@@ -160,16 +198,25 @@ internal static class ZowieProtocol
                 return Reading.Failed("DW 未确认稳定的鼠标固件和缓存电压");
             int cv = Big(battery);
             return new Reading(-1, false, false, State.Online, $"接收器缓存 {Band(cv, null)} · 非实时百分比", "ZOWIE DW")
-            { CachedCentivolts = cv };
+            { CachedCentivolts = cv, ZowieMouseFirmware = Big(before) };
         }
-        if (pid == Cw)
+        if (IsCw(pid))
         {
-            if (query(3) is not { } first || query(3) is not { } second || first[2] != second[2])
+            if (query(3) is not { } first || query(3) is not { } second)
                 return Reading.Failed("EC-CW 两次电量未确认");
-            return new(second[2], false, false, State.Online, "EC-CW 设备上报百分比", "ZOWIE EC-CW");
+            // 跨过 1% 边界时只补读一次，仍须相邻两包一致，共用原查询时限。
+            if (first[2] != second[2])
+            {
+                if (Math.Abs(first[2] - second[2]) != 1 || query(3) is not { } last || last[2] != second[2])
+                    return Reading.Failed("EC-CW 电量变化未确认");
+                second = last;
+            }
+            return new Reading(second[2], false, false, State.Online, "EC-CW 设备上报百分比", "ZOWIE EC-CW")
+            { Millivolts = second[0] + 256 * second[1] };
         }
         if (query(0x55) == null || query(0x53) == null || query(0x15) is not { } ew ||
             query(0x55) == null || query(0x53) == null) return Reading.Failed("EW 在线状态、配对型号或电量未确认");
-        return new(ew[3], ew[4] == 1, true, ew[4] == 1 ? State.Charging : State.Online, "EW 配对型号 22 与电池状态", EwModel);
+        return new Reading(ew[3], ew[4] == 1, true, ew[4] == 1 ? State.Charging : State.Online, "EW 配对型号 22 与电池状态", EwModel)
+        { Millivolts = Big(ew) * 10 };
     }
 }

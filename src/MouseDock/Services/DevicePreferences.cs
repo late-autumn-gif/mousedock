@@ -56,7 +56,15 @@ namespace MouseDock.Services
             {
                 string model = ZowieModel(device);
                 device.Name = model != null ? "ZOWIE " + model :
-                    device.Detail == "04A5:800A" ? "ZOWIE DW（右键选型号）" : "ZOWIE EC-CW（右键选型号）";
+                    device.Detail switch
+                    {
+                        "04A5:800A" when device.ZowieMouseFirmware == 0x2511 => "ZOWIE ER2-80（右键选型号）",
+                        "04A5:800A" => "ZOWIE DW（右键选型号）",
+                        "04A5:8009" => "ZOWIE FK-DW（右键选型号）",
+                        "04A5:800C" => "ZOWIE ZA-DW（右键选型号）",
+                        "04A5:800D" => "ZOWIE EC-DW（右键选型号）",
+                        _ => "ZOWIE EC-CW（右键选型号）"
+                    };
                 if (device.RecognitionEnabled && device.CachedCentivolts is int cv)
                     device.BatteryBand = ZowieProtocol.Band(cv, model);
             }

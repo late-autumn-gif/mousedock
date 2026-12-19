@@ -20,7 +20,7 @@ internal static class ZowieChecks
         public IEnumerable<DeviceInfo> Read()
         {
             if (!Online) yield break;
-            foreach (string id in new[] { "dw1", "dw2", "cw", "ew" })
+            foreach (string id in new[] { "dw1", "dw2", "cw", "ew", "usb", "cable" })
             {
                 bool dw = id.StartsWith("dw");
                 yield return new DeviceInfo
@@ -29,11 +29,12 @@ internal static class ZowieChecks
                     Connected = true,
                     Kind = DeviceKind.Mouse,
                     Name = id == "ew" ? ZowieProtocol.EwModel : "ZOWIE",
-                    Transport = "2.4G",
+                    Transport = id is "usb" or "cable" ? "USB" : "2.4G",
+                    Millivolts = id switch { "ew" => 4040, "usb" => 3970, "cable" => 3972, _ => null },
                     HandledByLabel = nameof(HandledBy.ExtraMouse),
                     PeripheralConfirmed = true,
-                    Detail = dw ? "04A5:800A" : id == "cw" ? "04A5:8006" : "04A5:8020",
-                    Level = dw ? -1 : 57,
+                    Detail = dw ? "04A5:800A" : id == "usb" ? "04A5:800D" : id == "cable" ? "04A5:8005" : id == "cw" ? "04A5:8006" : "04A5:8020",
+                    Level = dw || id == "usb" ? -1 : 57,
                     Charging = id == "ew",
                     IsStale = dw,
                     CachedCentivolts = dw ? 388 : null,
@@ -75,8 +76,19 @@ internal static class ZowieChecks
             .SingleOrDefault(m => Equals(m.Header, "选择卓威型号"));
         MenuItem Choice(DeviceInfo d, string label) => Models(d)!.Items.OfType<MenuItem>().Single(m => Equals(m.Header, label));
         void Choose(DeviceInfo d, string label) => Choice(d, label).RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
-        if (Models(ew) != null || !ew.IsChargingActive || Models(first)?.Items.Count != 8 || Models(cw)?.Items.Count != 3 ||
+        if (Models(ew) != null || !ew.IsChargingActive || Models(first)?.Items.Count != 10 || Models(cw)?.Items.Count != 4 ||
             first.LevelText != "3.88V" || service.SetZowieModel(first, "EC1-CW")) throw new Exception("Wrong receiver menu");
+        var usb = Device("usb");
+        var cable = Device("cable");
+        Choose(usb, "EC3-DW");
+        Choose(cable, "EC3-CW");
+        if (usb.LevelText != "3.97V" || usb.HasLevel || usb.IsChargingActive || !usb.StatusText.Contains("充电状态未知") ||
+            usb.DisplayName != "ZOWIE EC3-DW" || cable.DisplayName != "ZOWIE EC3-CW" || cable.LevelText != "57%" ||
+            !ew.StatusText.Contains("4.04 V") || service.SetZowieModel(usb, "FK1-DW") ||
+            !new HomeCard(new(HomeKind.Device, usb.Id)).Summary.Contains("3.97V"))
+            throw new Exception("USB vs radio display");
+        Choose(first, "FK1-DW");
+        if (first.LevelText != "3.88V") throw new Exception("Unverified threshold");
         Choose(first, "EC2-DW");
         Choose(second, "FK2-DW");
         Choose(cw, "EC1-CW");
@@ -96,11 +108,39 @@ internal static class ZowieChecks
         Choose(first, "不指定型号");
         if (first.DisplayName != "工作鼠标" || first.LevelText != "3.88V" || SettingsStore.Load().ZowieModels.ContainsKey(first.Id))
             throw new Exception("Clearing the model must preserve custom name");
+        fixture.Settings.Home.Tiles = [new(HomeKind.Device, usb.Id), new(HomeKind.Device, ew.Id)];
+        var dock = new DockWindow((_, _) => Task.FromResult<WallpaperContent?>(null),
+            () => new(new([], null), new([], null)))
+            { ShowActivated = false, ShowInTaskbar = false, ReadDriverApps = () => new() };
+        fixture.Set("Dock", dock);
+        dock.Show();
+        TaskbarEmbeddingChecks.Pump(360);
+        var board = (HomeBoard)dock.FindName("HomeGrid");
+        var buttons = Descendants(board).OfType<Button>().Where(b => b.Name == "DeviceDpiButton" &&
+            b.DataContext is DeviceInfo { IsZowieMouse: true }).ToArray();
+        if (buttons.Length < 2 || buttons.Any(b => b.Visibility != Visibility.Collapsed))
+            throw new Exception($"Unexpected ZOWIE DPI buttons in card window ({buttons.Length})");
+        bool VisibleText(string text) => Descendants(board).OfType<TextBlock>().Any(b => b.IsVisible && b.Text == text);
+        if (!VisibleText("3.97V") || !VisibleText("57%")) throw new Exception("Live card readings missing");
         source.Online = false;
         Poll();
-        if (first.LevelText != "—" || second.LevelText != "—" || ew.IsChargingActive)
+        if (first.LevelText != "—" || second.LevelText != "—" || ew.IsChargingActive || ew.Charging || ew.HasLevel ||
+            cable.HasLevel || usb.LevelText != "—" || usb.Millivolts.HasValue || ew.Millivolts.HasValue)
             throw new Exception("Missed scan retained battery or charge");
+        TaskbarEmbeddingChecks.Pump(450);
+        if (VisibleText("3.97V") || VisibleText("57%")) throw new Exception("Card retained old reading");
+        dock.Close();
         settings.Close();
+    }
+
+    private static IEnumerable<DependencyObject> Descendants(DependencyObject root)
+    {
+        for (int i = 0; i < VisualTreeHelper.GetChildrenCount(root); i++)
+        {
+            var child = VisualTreeHelper.GetChild(root, i);
+            yield return child;
+            foreach (var item in Descendants(child)) yield return item;
+        }
     }
 
     private static byte[] DrawIcon(DeviceInfo mouse)

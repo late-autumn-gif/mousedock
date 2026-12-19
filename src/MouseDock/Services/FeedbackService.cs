@@ -404,6 +404,7 @@ namespace MouseDock.Services
                 Regex.Match(d.Detail ?? "", @"^[0-9A-Fa-f]{4}:[0-9A-Fa-f]{4}$").Value,
                 d.Connected, d.ReceiverDiscovered, d.PeripheralConfirmed, d.Level is >= 0 and <= 100 ? d.Level : null,
                 d.CachedCentivolts.HasValue ? "receiver-cached-voltage" :
+                d.HasZowieUsbVoltage ? "usb-voltage" :
                 d.IsStale || !d.Connected ? "cached" : !string.IsNullOrEmpty(d.BatteryBand) ? "system-relative" : d.Level < 0 ? "unknown" : "display-snapshot",
                 d.IsChargingActive ? true : null, d.IsFullActive ? true : null, d.HandledByLabel, d.Source,
                 aliases == null ? Array.Empty<string>() : DevicePreferences.Keys(d)

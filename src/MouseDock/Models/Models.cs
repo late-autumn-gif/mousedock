@@ -57,6 +57,10 @@ namespace MouseDock.Models
         public string Source { get; set; } = "demo";
         public string Transport { get => _transport; set { if (_transport == value) return; _transport = value; Raise(nameof(Transport)); Raise(nameof(MetaLabel)); } }
         public string Detail { get; set; } = "";
+        public bool IsZowieMouse => Kind == DeviceKind.Mouse && HandledByLabel == nameof(HandledBy.ExtraMouse) &&
+            Detail?.StartsWith("04A5:", StringComparison.OrdinalIgnoreCase) == true;
+        internal bool HasZowieUsbVoltage => IsZowieMouse && Connected && RecognitionEnabled && !IsStale &&
+            Transport == "USB" && !HasLevel && Millivolts is > 3000 and <= 4500;
 
         private int _dpi = -1;
         public DateTimeOffset DpiCapturedAt { get; set; }
@@ -152,8 +156,15 @@ namespace MouseDock.Models
         internal int? Millivolts
         {
             get => _millivolts;
-            set { if (_millivolts == value) return; _millivolts = value; Raise(nameof(StatusText)); }
+            set
+            {
+                if (_millivolts == value) return;
+                _millivolts = value;
+                Raise(nameof(StatusText));
+                if (IsZowieMouse) { Raise(nameof(LevelText)); Raise(nameof(CompactLevelText)); Raise(nameof(MiniText)); }
+            }
         }
+        internal int? ZowieMouseFirmware { get; set; }
         internal int? CachedCentivolts
         {
             get => _cachedCentivolts;
@@ -186,8 +197,9 @@ namespace MouseDock.Models
 
         private string FormattedLevel => CompactLevelText + "%";
 
-        private string BandLabel => _batteryBand.Length == 0 ? "—" : CachedCentivolts.HasValue ? _batteryBand : "档位";
-        public string CompactLevelText => _level < 0 ? (CachedCentivolts.HasValue ? BandLabel : "—") : $"{(_isBatteryEstimated ? "≈" : "")}{_level}";
+        private string BandLabel => HasZowieUsbVoltage ? ZowieProtocol.VoltageText(Millivolts.Value / 10) :
+            _batteryBand.Length == 0 ? "—" : CachedCentivolts.HasValue ? _batteryBand : "档位";
+        public string CompactLevelText => _level < 0 ? (CachedCentivolts.HasValue || HasZowieUsbVoltage ? BandLabel : "—") : $"{(_isBatteryEstimated ? "≈" : "")}{_level}";
 
         public string LevelText => !_connected ? "--" : (_level >= 0 ? FormattedLevel : BandLabel);
 
@@ -202,6 +214,7 @@ namespace MouseDock.Models
                 if (_stale == value) return;
                 _stale = value;
                 Raise(nameof(IsStale));
+                if (IsZowieMouse) { Raise(nameof(LevelText)); Raise(nameof(CompactLevelText)); Raise(nameof(MiniText)); }
                 Raise(nameof(ValueOpacity));
                 Raise(nameof(IsChargingActive)); Raise(nameof(IsFullActive)); Raise(nameof(ChargeMark)); Raise(nameof(HasChargeMark));
                 Raise(nameof(StatusText));
@@ -211,7 +224,7 @@ namespace MouseDock.Models
         public double ValueOpacity => _stale ? 0.45 : 1.0;
 
         /// <summary>迷你格用的短文案：有电量为 86%，否则明确写「未知」。</summary>
-        public string MiniText => !_connected ? "离线" : (_level >= 0 ? FormattedLevel : _batteryBand.Length > 0 ? BandLabel : "未知");
+        public string MiniText => !_connected ? "离线" : (_level >= 0 ? FormattedLevel : _batteryBand.Length > 0 || HasZowieUsbVoltage ? BandLabel : "未知");
 
         public string KindLabel => LabelForKind(Kind);
 
@@ -245,6 +258,9 @@ namespace MouseDock.Models
         public string StatusText => !_connected ? "待机" :
             CachedCentivolts is int cv && _batteryBand.Length > 0 ? "接收器缓存 · " + ZowieProtocol.Band(cv, null) :
             _stale ? "已过期 · 上次读数待刷新" :
+            HasZowieUsbVoltage ? "USB 电压 · 充电状态未知" :
+            IsZowieMouse && _recognitionEnabled && _millivolts is >= 3000 and <= 4500 ?
+                (_charging ? "充电中" : "已连接") + FormattableString.Invariant($" · {_millivolts.Value / 1000.0:0.00#} V") :
             _recognitionEnabled && _millivolts is >= 3000 and <= 4500 && !_chargeFull ?
                 (_charging ? "充电中" : "已连接") + FormattableString.Invariant($" · {_millivolts.Value / 1000.0:0.000} V") :
             _level < 0 && _batteryBand.Length > 0 ? "系统电量读数 " + _batteryBand + (_charging ? " · 充电中" : " · 非精确百分比") :

@@ -132,7 +132,7 @@ public sealed class ReferenceBatteryIcon : FrameworkElement
     private string Digits(int level, int slot)
     {
         if (_models != null && slot < _models.Count && _models[slot] is { Connected: true } model &&
-            (model.CachedCentivolts.HasValue || (level >= 0 && model.IsBatteryEstimated)))
+            (model.CachedCentivolts.HasValue || model.HasZowieUsbVoltage || (level >= 0 && model.IsBatteryEstimated)))
             return model.CompactLevelText;
         return level < 0 ? "—" : level.ToString(CultureInfo.InvariantCulture);
     }

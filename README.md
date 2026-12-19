@@ -157,7 +157,7 @@ dotnet run --project tests/MouseDock.Checks/MouseDock.Checks.csproj -c Release
 
 ## 支持设备
 
-卓威（ZOWIE）用户可在「设置 → 我的设备」右键点击 DW 或 EC-CW 鼠标，打开「选择卓威型号」。每个接收器单独保存选择。DW 默认显示缓存电压，选好型号后显示估算的高、中、低档。EC-CW 显示设备上报的百分比，U2-EW 自动确认型号并读取电量及充电状态。详见[卓威无线鼠标的支持范围](docs/SUPPORTED-DEVICES.md#卓威无线鼠标)。
+卓威（ZOWIE）用户可在「设置 → 我的设备」右键选择共用接收器或有线接口对应的型号。EC-CW 可读 USB 和 2.4G 上报百分比，U2-EW 无线可读百分比和充电标志。受支持的 DW 与初代 U2 直连显示电压，接收器显示缓存电压，部分型号选型后显示估算档位。均为离线验证，详见[卓威支持范围](docs/SUPPORTED-DEVICES.md#卓威无线鼠标)。
 
 点击鼠标卡片上的 DPI 数值，设备支持的档位会在下方按原顺序竖排。高亮项是当前档位，重复数值对应不同物理档。点击可切换的档位后，程序会向设备回读确认。再点 DPI 收起列表。迈从 A7 V3 Pro 的 2.4G 接收器支持切换已有档位。只读或最近扫描的数值会另作标记。VXE MAD R 和 Dark Project Novus 的连接方式及充电显示限制见[六款鼠标的支持范围](docs/SUPPORTED-DEVICES.md#迈从vxe-与-dark-project-鼠标)。
 

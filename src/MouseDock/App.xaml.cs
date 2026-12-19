@@ -609,6 +609,7 @@ namespace MouseDock
                 string trayText = level >= 0
                     ? $"MouseDock · {dev.DisplayName} {dev.CompactLevelText}%" + (charging ? "（充电中）" : "")
                     : dev?.CachedCentivolts != null ? $"MouseDock · {dev.DisplayName} · 缓存 {dev.LevelText}"
+                    : dev?.HasZowieUsbVoltage == true ? $"MouseDock · {dev.DisplayName} · USB {dev.LevelText}"
                     : charging ? $"MouseDock · {dev.DisplayName}（充电中，电量未知）" : "MouseDock · 电量，一起看见（双击唤起）";
                 _tray.Text = Settings.MultiTray ? "MouseDock · 设置与设备" :
                     trayText.Length <= 63 ? trayText : trayText.Substring(0, 60) + "…";
