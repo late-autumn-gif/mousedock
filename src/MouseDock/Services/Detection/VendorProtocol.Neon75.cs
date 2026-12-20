@@ -7,17 +7,49 @@ namespace MouseDock.Services.Detection
 {
     internal static partial class VendorProtocol
     {
+        // 每个接口、每轮查询单独计数。普通读数允许小幅变化，100% 必须连续两次一致。
+        internal struct Neon75Replies
+        {
+            private int _valid;
+            private bool _previousFull;
+            private bool _previousCharge;
+            private bool _lowerSeen;
+
+            internal void Interrupted() => _previousFull = false;
+
+            internal bool Confirm(int level, bool charging)
+            {
+                _valid++;
+                _lowerSeen |= level < 99;
+                bool confirmed = level == 100
+                    ? _previousFull && _previousCharge == charging && !_lowerSeen
+                    : _valid >= 2;
+                _previousFull = level == 100;
+                _previousCharge = charging;
+                return confirmed;
+            }
+        }
+
         internal sealed class Neon75BatteryHistory
         {
             private const int SuspiciousRise = 15;
             private static readonly TimeSpan RecentWindow = TimeSpan.FromMinutes(3);
             private long _acceptedAt;
             private bool _holdingJump;
+            private long? _lastRejectedFull;
             internal int Level { get; private set; } = -1;
 
             internal bool TryAccept(int reportedLevel, long now)
             {
-                if (reportedLevel is < 1 or >= 100) return false;
+                if (reportedLevel is < 1 or > 100) return false;
+                // 插线可让 86/87% 直接跳至 100%，低于通用的 15 点阈值。
+                // 连续偏高不算新证据。长时间没有观测后允许重新建立基线。
+                if (reportedLevel == 100 && Level is >= 0 and < 99 &&
+                    (_holdingJump || now - (_lastRejectedFull ?? _acceptedAt) <= RecentWindow.TotalMilliseconds))
+                {
+                    _lastRejectedFull = now;
+                    return false;
+                }
                 // Two valid F7 frames can agree on the same cable-induced jump.
                 // Repeating that value cannot independently confirm it.
                 if (Level >= 0 && reportedLevel - Level >= SuspiciousRise &&
@@ -28,12 +60,23 @@ namespace MouseDock.Services.Detection
                 }
                 Level = reportedLevel;
                 _acceptedAt = now;
+                _lastRejectedFull = null;
                 _holdingJump = false;
                 return true;
             }
         }
 
         private static readonly Dictionary<string, Neon75BatteryHistory> Neon75History = new();
+
+        // 旧版通用缓存中的 100 可能来自未验证的历史数据，只信任新版独立键。
+        private static string Neon75CacheKey(string key) => key + ":neon75-f7-v2";
+
+        internal static int Neon75CachedLevel(IReadOnlyDictionary<string, int> cache, string key)
+        {
+            if (cache.TryGetValue(Neon75CacheKey(key), out int current) && current is >= 1 and <= 100)
+                return current;
+            return cache.TryGetValue(key, out int legacy) && legacy is >= 1 and < 100 ? legacy : -1;
+        }
 
         internal static bool IsNeon75Air(ushort vid, ushort pid) => vid == 0x391D && pid == 0x2A05;
         internal static bool IsNeon75StatusChannel(ushort vid, ushort pid, int page, int usage, int featureLength) =>
@@ -90,8 +133,10 @@ namespace MouseDock.Services.Detection
                 {
                     var caps = Caps(h);
                     if (!IsNeon75StatusChannel(vid, pid, caps.UsagePage, caps.Usage, caps.FeatureReportByteLength)) continue;
+                    // 同一实例若有多个匹配接口，回放也只使用本接口的请求与应答。
+                    if (channel != null && scan != null) trace = new BatteryReplay.Trace();
                     channel = path;
-                    int validReplies = 0;
+                    var replies = new Neon75Replies();
                     for (int attempt = 0; attempt < (allowQuery ? 3 : 1); attempt++)
                     {
                         if (allowQuery)
@@ -100,7 +145,7 @@ namespace MouseDock.Services.Detection
                             bool sent = HidD_SetFeature(h, request, request.Length);
                             trace?.Add("set-feature", sent, raw: request, keep: true,
                                 nativeError: sent ? null : Marshal.GetLastWin32Error());
-                            if (!sent) continue;
+                            if (!sent) { replies.Interrupted(); continue; }
                             Thread.Sleep(20);
                         }
                         var response = new byte[65];
@@ -119,17 +164,16 @@ namespace MouseDock.Services.Detection
                                     response[4] != 0 ? "asleep-or-not-ready" : "invalid-status-frame",
                                 nativeError: error);
                         }
-                        if (!valid) continue;
+                        if (!valid) { replies.Interrupted(); continue; }
                         if (!allowQuery)
                         {
-                            stale = true;
+                            int cached = history.Level >= 0 ? history.Level : level == 100 ? PreviousLevel() : level;
+                            stale = cached >= 0;
                             Record("Cached");
-                            return history.Level >= 0 ? history.Level : level == 100 ? -1 : level;
+                            return cached;
                         }
-                        if (++validReplies < 2) continue;
-                        // This receiver reports 100 immediately after cable insertion even when
-                        // it reported a lower value before insertion. Keep that raw value in evidence,
-                        // but wait for an independently verified full/charging percentage path.
+                        if (!replies.Confirm(level, charge)) continue;
+                        // 显示接收器上报值。百分比本身不代表充电中或已充满。
                         if (!history.TryAccept(level, Environment.TickCount64))
                         {
                             Record(level == 100 ? "Reported100Unverified" : "ReportedJumpUnverified", level);
@@ -138,9 +182,10 @@ namespace MouseDock.Services.Detection
                             return previous;
                         }
                         charging = charge;
-                        if (persistentCache && (!_lastGood.TryGetValue(key, out int saved) || saved != level))
+                        if (persistentCache && (!_lastGood.TryGetValue(Neon75CacheKey(key), out int saved) || saved != level))
                         {
-                            _lastGood[key] = level;
+                            _lastGood.Remove(key);
+                            _lastGood[Neon75CacheKey(key)] = level;
                             SaveBatteryCache();
                         }
                         Record(charge ? "Charging" : "Online", level);
@@ -158,8 +203,7 @@ namespace MouseDock.Services.Detection
             int PreviousLevel()
             {
                 if (history.Level >= 0) return history.Level;
-                return persistentCache && _lastGood.TryGetValue(key, out int previous) && previous is >= 0 and < 100
-                    ? previous : -1;
+                return persistentCache ? Neon75CachedLevel(_lastGood, key) : -1;
             }
         }
     }

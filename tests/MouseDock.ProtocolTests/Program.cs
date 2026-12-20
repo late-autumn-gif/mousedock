@@ -776,6 +776,7 @@ Check(!replaceable.Charging, "A replaceable-battery mouse must never show a char
 Check(!VendorMap.IsReplaceableBattery("Logitech G502 Hero Wireless") && !VendorMap.IsReplaceableBattery("Logitech G903 Hero"), "Short wired-model names must not suppress another model's charging state");
 Check(!VendorMap.IsReplaceableBattery("Logitech G700") && !VendorMap.IsReplaceableBattery("Logitech G700s"), "USB-rechargeable models must not be excluded merely because their rechargeable battery is removable");
 
+assertions += Neon75Regression.Run();
 assertions += FeedbackReportRegression.Run();
 
 Console.WriteLine($"PASS {assertions} offline protocol/integration assertions; no hardware I/O.");

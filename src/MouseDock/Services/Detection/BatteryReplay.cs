@@ -421,27 +421,34 @@ internal static partial class BatteryReplay
         if (query.Protocol == "Zg4") return ReplayZg4(query, collections);
         if (query.Protocol == "Neon75Feature")
         {
-            bool pending = false, charging = false;
-            int level = -1, valid = 0;
-            foreach (var sample in query.Samples ?? Array.Empty<Sample>())
+            var replies = new VendorProtocol.Neon75Replies();
+            var samples = query.Samples ?? Array.Empty<Sample>();
+            string request = Convert.ToHexString(VendorProtocol.BuildNeon75StatusRequest());
+            int level = -1;
+            bool charging = false, neonVerified = false;
+            for (int i = 0; i < samples.Length; i++)
             {
-                if (sample.Stage == "set-feature")
+                if (samples[i] is not { Stage: "set-feature", Ok: true, Length: 65 } sent ||
+                    sent.Hex != request || i + 1 >= samples.Length ||
+                    samples[i + 1] is not { Stage: "get-feature", Ok: true, Length: 65, Hex.Length: 130 } reply)
                 {
-                    pending = sample.Ok && sample.Length == 65 &&
-                        sample.Hex == Convert.ToHexString(VendorProtocol.BuildNeon75StatusRequest());
+                    replies.Interrupted();
                     continue;
                 }
-                if (sample.Stage != "get-feature" || !pending) continue;
-                pending = false;
-                if (!sample.Ok || sample.Length != 65 || sample.Hex?.Length != 130) continue;
+                i++;
                 try
                 {
-                    if (VendorProtocol.TryParseNeon75Status(Convert.FromHexString(sample.Hex), out int next, out bool charge))
-                    { valid++; level = next; charging = charge; }
+                    if (VendorProtocol.TryParseNeon75Status(Convert.FromHexString(reply.Hex), out level, out charging))
+                    {
+                        if (!replies.Confirm(level, charging)) continue;
+                        neonVerified = i == samples.Length - 1 && query.ObservedPercent == level &&
+                            query.Status == (charging ? "Charging" : "Online");
+                        break;
+                    }
                 }
                 catch (FormatException) { }
+                replies.Interrupted();
             }
-            bool neonVerified = valid >= 2 && (query.Status is "Online" or "Charging");
             return new(query.Receiver, query.Interface, query.Protocol, query.Status, query.Model,
                 neonVerified ? level : null, neonVerified ? charging : null, neonVerified ? "captured" : "unavailable");
         }

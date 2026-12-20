@@ -231,8 +231,9 @@ namespace MouseDock.Services.Detection
                     out bool charging, out bool stale);
                 bucket.Charging = charging;
                 bucket.ReadStale = stale;
-                if (bucket.Battery >= 0) bucket.BatterySource = stale ? "VGN F7 上次状态" : "VGN F7 状态查询";
-                else bucket.BatteryFailures.Add("VGN F7 未取得可靠电量，突跳与 100% 需独立证据");
+                if (bucket.Battery >= 0) bucket.BatterySource = stale ? "VGN F7 上次状态" :
+                    bucket.Battery == 100 ? "VGN F7 接收器上报 100%，未独立确认充满" : "VGN F7 状态查询";
+                else bucket.BatteryFailures.Add("VGN F7 未取得可靠电量，请唤醒键盘后刷新");
             }
 
             // 专用电量接口不会参与输入类型归并。按归并后的设备读取一次。

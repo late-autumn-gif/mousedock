@@ -1,4 +1,5 @@
 using MouseDock.Services.Detection;
+using MouseDock.Models;
 
 internal static class Neon75Regression
 {
@@ -48,6 +49,39 @@ internal static class Neon75Regression
         Check(history.TryAccept(95, 700000), "Allow a higher battery value after a long observation gap");
         var other = new VendorProtocol.Neon75BatteryHistory();
         Check(other.TryAccept(90, 59000), "Do not borrow another receiver's reading history");
+        var full = new VendorProtocol.Neon75BatteryHistory();
+        Check(full.TryAccept(100, 0) && full.TryAccept(100, 30000), "Confirmed receiver 100 is allowed on startup");
+        Check(full.TryAccept(99, 60000) && full.TryAccept(100, 90000), "99 to 100 is a normal step");
+        Check(!full.TryAccept(101, 100000) && !full.TryAccept(0, 100000), "Invalid data cannot replace the previous level");
+        foreach (int lower in new[] { 86, 87, 98 })
+        {
+            var cable = new VendorProtocol.Neon75BatteryHistory();
+            Check(cable.TryAccept(lower, 0), "Unplugged baseline");
+            for (int n = 1; n <= 8; n++)
+                Check(!cable.TryAccept(100, n * 30000) && cable.Level == lower, "Repeated cable plateau stays stale");
+            Check(cable.TryAccept(lower + 1, 250000), "Recovery after cable removal");
+            Check(cable.TryAccept(100, 500000), "New baseline after observation gap");
+        }
+        var cache = new Dictionary<string, int> { ["a"] = 100, ["b"] = 87, ["c"] = 0 };
+        Check(VendorProtocol.Neon75CachedLevel(cache, "a") == -1, "Do not revive an unverified legacy 100");
+        Check(VendorProtocol.Neon75CachedLevel(cache, "b") == 87, "Keep a previous normal value for stale fallback");
+        Check(VendorProtocol.Neon75CachedLevel(cache, "c") == -1, "Legacy zero is unavailable for F7");
+        cache["a:neon75-f7-v2"] = 100;
+        Check(VendorProtocol.Neon75CachedLevel(cache, "a") == 100 && VendorProtocol.Neon75CachedLevel(cache, "d") == -1,
+            "Only the same instance may reuse a confirmed F7 value after restart");
+        var bucket = new HidDiscovery.Bucket
+        {
+            Vid = 0x391D, Pid = 0x2A05, InstanceId = "test-neon",
+            Product = "VGN Neon75 Air 2.4G Dongle", Kind = DeviceKind.Keyboard, Battery = 100
+        };
+        var detected = bucket.ToDevice();
+        Check(detected is { Level: 100, Charging: false, ChargeFull: false, IsStale: false, Kind: DeviceKind.Keyboard },
+            "Production discovery keeps the reported 100 separate from charging completion");
+        var device = new DeviceInfo { Connected = true, Level = detected!.Level, ChargeFull = detected.ChargeFull };
+        Check(device.LevelText == "100%" && device.CompactLevelText == "100" && !device.IsFullActive,
+            "Full and compact displays show 100 without a full-charge alert");
+        bucket.ReadStale = true;
+        Check(bucket.ToDevice() is { Level: 100, IsStale: true }, "Last accepted 100 stays stale after sleep");
         return checks;
     }
 }

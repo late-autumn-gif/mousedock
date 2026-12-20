@@ -69,6 +69,39 @@ internal static class FeedbackReportRegression
             "Replay rejects cross-instance evidence");
         Check(query.Samples.All(sample => sample.At.HasValue), "I/O events have timestamps");
 
+        // 只保留 F7 状态字段，覆盖实机唤醒/休眠和合成的错误序列。
+        BatteryReplay.Sample NeonReply(byte percent, byte sleep = 0, byte charge = 0)
+        {
+            byte[] data = new byte[65];
+            data[2] = percent;
+            data[4] = sleep;
+            data[10] = charge;
+            return query.Samples[1] with { Hex = Convert.ToHexString(data) };
+        }
+        var send = query.Samples[0];
+        var awake = NeonReply(100);
+        var reported = query with { Status = "Online", ObservedPercent = 100, Samples = [send, awake, send, awake] };
+        Check(BatteryReplay.Replay(reported, single.Collections) is { Percent: 100, Charging: false },
+            "Two awake F7 100 replies verify the receiver value");
+        foreach (var interrupted in new[] { NeonReply(100, 1), NeonReply(0), NeonReply(101),
+            awake with { Ok = false }, awake with { Hex = new string('Z', 130) } })
+            Check(BatteryReplay.Replay(reported with { Samples = [send, awake, send, interrupted, send, awake] },
+                single.Collections).Percent == null, "Interrupted replies do not confirm 100");
+        Check(BatteryReplay.Replay(reported with { Samples = [send, NeonReply(87), send, awake, send, awake] },
+            single.Collections).Percent == null, "Cable jump during the same transaction is not full");
+        Check(BatteryReplay.Replay(reported with { Samples = [send, NeonReply(100, 0, 1), send, awake] },
+            single.Collections).Percent == null, "Changing charging flag interrupts confirmation");
+        Check(BatteryReplay.Replay(reported with { Samples = [send, NeonReply(100, 1), send, awake, send, awake] },
+            single.Collections).Percent == 100, "Wake-up followed by two good replies");
+        Check(BatteryReplay.Replay(reported with { Status = "Reported100Unverified" }, single.Collections).Percent == null,
+            "A historical rejected jump does not become fresh in replay");
+        Check(BatteryReplay.Replay(reported with { Status = "Charging" }, single.Collections).Percent == null,
+            "Do not manufacture a charge flag");
+        Check(BatteryReplay.Replay(reported with { ObservedPercent = 99 }, single.Collections).Percent == null,
+            "Reject an inconsistent reported result");
+        Check(BatteryReplay.Replay(reported with { Samples = [send, awake, send with { Ok = false }, send, awake] },
+            single.Collections).Percent == null, "Failed request interrupts confirmation");
+
         var later = new BatteryReplay.Scan(aliases);
         later.AddCollection(targetId, path, 0x391D, 0x2A05, "VGN Neon75 Air", 0xFFFF, 2, 0, 0, 65, false);
         Check(later.Finish(null).Collections[0].Receiver == query.Receiver, "Alias remains stable across rounds");
