@@ -124,6 +124,7 @@ internal static class ZowieProtocol
     internal static Reading Exchange(ushort pid, Link input, Link output, BatteryReplay.Trace trace)
     {
         long deadline = input.Now + 2100;
+        bool pairingChanged = false;
         byte[] Transfer(byte cmd, long limit, BatteryReplay.Trace evidence)
         {
             var request = Request(pid, cmd);
@@ -141,7 +142,12 @@ internal static class ZowieProtocol
                 evidence?.Add("zowie-deadline", false, cmd);
                 return null;
             }
-            if (!Valid(pid, cmd, raw)) return null;
+            if (!Valid(pid, cmd, raw))
+            {
+                // 明确的离线或重新配对会使本轮电量也失效。普通 DPI 读失败不影响电量。
+                pairingChanged = EwReceiver(pid) && cmd is 0x55 or 0x53 && EwShortReply(raw);
+                return null;
+            }
             // CW 和 EW 只保留已解释的前缀，尾部可能含有与电量无关的信息。
             if (evidence != null) evidence.Add("zowie-response", true, cmd, raw[..Prefix(pid, cmd)], keep: true);
             return raw;
@@ -167,6 +173,11 @@ internal static class ZowieProtocol
             }
             if (EwReceiver(pid) && (Transfer(0x55, dpiEnd, null) == null || Transfer(0x53, dpiEnd, null) == null))
             {
+                if (pairingChanged)
+                {
+                    trace?.Add("zowie-response-invalid", false, result: "pairing-changed");
+                    return Reading.Failed("EW 读取 DPI 时在线状态或配对型号变化");
+                }
                 trace?.Add("dpi-read", false, result: "unconfirmed-pairing");
                 return result;
             }
@@ -200,6 +211,10 @@ internal static class ZowieProtocol
         int x = r[8] + 256 * r[9], y = r[10] + 256 * r[11];
         return x == y && x is >= 50 and <= 26000 && x % 50 == 0 ? x : -1;
     }
+
+    // 延迟的 DPI 回复也可能以 09 22 C8 开头，必须排除它及较长的电池回复。
+    private static bool EwShortReply(byte[] raw) =>
+        raw is { Length: 16 } && raw[0] == 9 && raw[2] == 0xC8 && raw[4] != 0xC8 && raw[5] != 0xC8;
 
     internal static bool Valid(ushort pid, byte cmd, byte[] r)
     {
@@ -245,8 +260,8 @@ internal static class ZowieProtocol
         // 短回复与部分电池数据共用前缀，不能把延迟到达的电池包当成在线证明。
         return (EwReceiver(pid) || pid == EwUsb) && cmd switch
         {
-            0x55 => r[2] == 0xC8 && r[5] != 0xC8 && r[1] == 1,
-            0x53 => r[2] == 0xC8 && r[5] != 0xC8 && r[1] == 0x22,
+            0x55 => EwShortReply(r) && r[1] == 1,
+            0x53 => EwShortReply(r) && r[1] == 0x22,
             0x15 => r[5] == 0xC8 && Big(r) is >= 300 and <= 450 && r[3] <= 100 && r[4] <= 1,
             _ => false
         };
@@ -265,8 +280,16 @@ internal static class ZowieProtocol
         if (pid == EwUsb)
         {
             // 直连无配对查询，复读同一接口核对百分比及独立充电位。
-            if (query(0x15) is not { } a || query(0x15) is not { } b || a[3] != b[3] || a[4] != b[4])
+            if (query(0x15) is not { } a || query(0x15) is not { } b || a[4] != b[4])
                 return Reading.Failed("U2-EW USB 两次电池应答未确认");
+            if (a[3] != b[3])
+            {
+                // 跨过 1% 边界时最多补读一次，后两帧必须同值，且全程充电状态一致。
+                if (Math.Abs(a[3] - b[3]) != 1 || query(0x15) is not { } last ||
+                    last[3] != b[3] || last[4] != b[4])
+                    return Reading.Failed("U2-EW USB 电量变化未确认");
+                b = last;
+            }
             return EwBattery(b, "EW USB 电池状态");
         }
         if (VoltageUsb(pid))

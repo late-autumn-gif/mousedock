@@ -151,7 +151,7 @@ internal static class ReferenceQueryGate
     }
 
     internal static ReferenceBatteryProtocol.Reading Run(string path,
-        Func<ReferenceBatteryProtocol.Reading> operation, int timeoutMs)
+        Func<ReferenceBatteryProtocol.Reading> operation, int timeoutMs, bool usePool = false)
     {
         string instance = InstanceScope.Current ?? InstanceScope.ForPath(path, path);
         Task<ReferenceBatteryProtocol.Reading> worker;
@@ -173,7 +173,7 @@ internal static class ReferenceQueryGate
                         : operation();
                 }
                 catch (Exception ex) { return ReferenceBatteryProtocol.Reading.Failed("接口查询失败：" + ex.Message); }
-            }, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
+            }, CancellationToken.None, usePool ? TaskCreationOptions.None : TaskCreationOptions.LongRunning, TaskScheduler.Default);
             pending[path] = worker;
         }
         if (!worker.Wait(timeoutMs))

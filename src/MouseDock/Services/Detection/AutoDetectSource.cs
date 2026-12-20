@@ -19,10 +19,12 @@ namespace MouseDock.Services.Detection
         private readonly DevicePreferences _preferences;
         public AutoDetectSource(DevicePreferences preferences = null) => _preferences = preferences;
 
-        public IEnumerable<DeviceInfo> Read()
+        public IEnumerable<DeviceInfo> Read() => Read(null);
+
+        internal IEnumerable<DeviceInfo> Read(Action<List<DetectedDevice>> hidReady)
         {
             List<DetectedDevice> detected;
-            try { detected = Detect(_preferences); }
+            try { detected = Detect(_preferences, hidReady); }
             catch { detected = new List<DetectedDevice>(); }
             return UpdateFromDetection(detected);
         }
@@ -70,6 +72,7 @@ namespace MouseDock.Services.Detection
                     // 别让任何读取路径把「电量低」画成「充电中」。
                     device.Charging = merged.Charging && !VendorMap.IsReplaceableBattery(merged.Name);
                     device.IsStale = merged.IsStale;
+                    device.IsSleeping = merged.IsSleeping;
                     device.ChargeFull = merged.ChargeFull;
                     device.DetectionIds = group.SelectMany(d => new[] { d.Id, d.PhysicalKey })
                         .Where(id => !string.IsNullOrWhiteSpace(id)).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
@@ -91,7 +94,7 @@ namespace MouseDock.Services.Detection
                         RawName = d.RawName, ConfirmedModel = d.ConfirmedModel, InterfaceDiscovered = d.InterfaceDiscovered, ReceiverDiscovered = d.ReceiverDiscovered, PeripheralConfirmed = d.PeripheralConfirmed, HandledByLabel = d.HandledByLabel, Dpi = d.Dpi,
                         Id = d.Id, Name = d.Name, Kind = d.Kind, Source = d.Source,
                         Transport = d.Transport, Detail = d.Detail, Note = d.Note, DpiSettings = d.DpiSettings,
-                        Connected = d.Connected, Level = d.Level, Sc580ZeroCandidate = d.Sc580ZeroCandidate, IsBatteryEstimated = d.IsBatteryEstimated, BatteryBand = d.BatteryBand, Charging = d.Charging, ChargeFull = d.ChargeFull, IsStale = d.IsStale,
+                        Connected = d.Connected, Level = d.Level, Sc580ZeroCandidate = d.Sc580ZeroCandidate, IsBatteryEstimated = d.IsBatteryEstimated, BatteryBand = d.BatteryBand, Charging = d.Charging, ChargeFull = d.ChargeFull, IsStale = d.IsStale, IsSleeping = d.IsSleeping,
                         ZowieMouseFirmware = d.ZowieMouseFirmware,
                         CachedCentivolts = d.CachedCentivolts, Millivolts = d.Millivolts, DetectionIds = d.DetectionIds.ToArray()
                     })
@@ -99,11 +102,13 @@ namespace MouseDock.Services.Detection
             }
         }
 
-        private static List<DetectedDevice> Detect(DevicePreferences preferences)
+        private static List<DetectedDevice> Detect(DevicePreferences preferences, Action<List<DetectedDevice>> hidReady)
         {
             var list = new List<DetectedDevice>();
 
             try { list.AddRange(HidDiscovery.Enumerate(preferences)); } catch { }
+            // 已确认的 HID 读数可以先显示，不等蓝牙枚举。完整列表仍由同一轮扫描统一合并。
+            if (list.Count > 0) hidReady?.Invoke(list.ToList());
             try { ExtraDeviceRoutes.AddSystemDevices(list, preferences, HidDiscovery.IsSafeMode); } catch { }
 
             // 蓝牙设备常常不给 Appearance，用 HID 里已经识别出的同名设备当提示
@@ -163,7 +168,7 @@ namespace MouseDock.Services.Detection
                 DpiSettings = best.DpiSettings,
                 Charging = best.Charging,
                 ChargeFull = best.ChargeFull,
-                IsStale = best.IsStale,
+                IsStale = best.IsStale, IsSleeping = best.IsSleeping,
                 Connected = best.Connected,
                 Detail = best.Detail,
                 Note = best.Note
@@ -182,6 +187,7 @@ namespace MouseDock.Services.Detection
                     merged.Charging = item.Charging;
                     merged.ChargeFull = item.ChargeFull;
                     merged.IsStale = item.IsStale;
+                    merged.IsSleeping = item.IsSleeping;
                     merged.Note = item.Note;                  // 有电量时用能读到的那条通道的说明
                 }
                 if (merged.Kind == DeviceKind.Other && item.Kind != DeviceKind.Other) merged.Kind = item.Kind;

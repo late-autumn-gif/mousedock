@@ -353,6 +353,7 @@ namespace MouseDock.Services
             _refreshSeconds = Math.Max(5, settings.RefreshSeconds);
             _timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(_refreshSeconds) };
             _timer.Tick += (_, __) => Poll();
+            _powerTimer.Tick += RefreshPower;
             _sc580Timer = new DispatcherTimer();
             _sc580Timer.Tick += (_, __) =>
             {
@@ -408,17 +409,106 @@ namespace MouseDock.Services
         public void Poll() => _ = PollAsync();
 
         private bool _polling;
+        private readonly DispatcherTimer _powerTimer = new() { Interval = TimeSpan.FromMilliseconds(225) };
+        private readonly Dictionary<string, (long Due, int Failures)> _powerRetry = new();
+        private int _scanVersion;
+        private bool _readingPower;
+        private bool _hidComplete;
+        private readonly HashSet<string> _newerPower = new();
+
+        private bool CanRefreshPower(DeviceInfo d) =>
+            (d.Detail == "391D:2A05" || d.Detail is "3837:1018" or "3837:4031" &&
+                string.Equals(d.RawName?.Trim(), Detection.VendorProtocol.A7V3ProProduct, StringComparison.OrdinalIgnoreCase)) &&
+            d.Connected && d.RecognitionEnabled && _absent.GetValueOrDefault(d.Id) == 0;
+
+        private void SchedulePower()
+        {
+            if (_disposed || !_timer.IsEnabled || _source is not Detection.AutoDetectSource ||
+                Detection.HidDiscovery.IsSafeMode || !Devices.Any(CanRefreshPower)) return;
+            _powerTimer.Start();
+        }
+
+        private async void RefreshPower(object sender, EventArgs e)
+        {
+            if (_disposed || _readingPower || (_polling && !_hidComplete) || Detection.HidDiscovery.IsSafeMode) return;
+            long now = Environment.TickCount64;
+            var candidates = Devices.Where(d => CanRefreshPower(d) && now >= _powerRetry.GetValueOrDefault(d.Id).Due)
+                .OrderBy(d => d.Detail != "391D:2A05")
+                .Select(d => (Device: d, d.Id, d.Detail)).ToArray();
+            if (candidates.Length == 0) return;
+            int scan = _scanVersion;
+            var preferences = _preferences;
+            int generation = preferences.Generation;
+            _readingPower = true;
+            try
+            {
+                foreach (var (device, id, detail) in candidates)
+                {
+                    if (_disposed || scan != _scanVersion || generation != preferences.Generation) return;
+                    Detection.HidDiscovery.PowerReading? sample;
+                    try
+                    {
+                        sample = await System.Threading.Tasks.Task.Run(() =>
+                            Detection.HidDiscovery.RefreshPower(id, detail, preferences));
+                    }
+                    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ExternalException)
+                    {
+                        sample = null;
+                    }
+                    // 全量刷新、取消识别或设置变化后，旧回调不能覆盖新一轮数据。
+                    if (_disposed || scan != _scanVersion || generation != preferences.Generation ||
+                        Detection.HidDiscovery.IsSafeMode || !CanRefreshPower(device)) return;
+                    if (sample is not { } reading || !reading.Sleeping && (reading.Stale || reading.Level < 0))
+                    {
+                        int failures = Math.Min(5, _powerRetry.GetValueOrDefault(id).Failures + 1);
+                        // 两轮短暂超时在真机上可自行恢复。持续无应答才降级并延长间隔。
+                        _powerRetry[id] = (failures < 3 ? 0 : Environment.TickCount64 + (125 << failures), failures);
+                        if (failures < 3) continue;
+                        reading = new(-1, false, true, false);
+                    }
+                    else _powerRetry.Remove(id);
+                    if (_polling) _newerPower.Add(id);
+                    if (!ApplyPowerReading(device, reading)) continue;
+                    if (!device.IsStale && device.HasLevel)
+                        _lastKnown[id] = (device.Level, false, DateTime.UtcNow);
+                    RefreshVisible();
+                }
+            }
+            finally { _readingPower = false; }
+        }
+
+        internal static bool ApplyPowerReading(DeviceInfo device, Detection.HidDiscovery.PowerReading reading)
+        {
+            int level = reading.Level >= 0 ? reading.Level : device.Level;
+            bool stale = level >= 0 && (reading.Stale || reading.Sleeping || reading.Level < 0);
+            bool charging = !stale && reading.Level >= 0 && reading.Charging;
+            if (device.Level == level && device.IsStale == stale && device.IsSleeping == reading.Sleeping &&
+                device.Charging == charging) return false;
+            device.Level = level;
+            device.Charging = charging;
+            device.IsStale = stale;
+            device.IsSleeping = reading.Sleeping;
+            device.PeripheralConfirmed = level >= 0 && !stale;
+            device.Note = reading.Sleeping ? "VGN F7 键盘休眠中" : stale ? "上次有效电量，待刷新" :
+                level < 0 ? "未取得可靠电量" : device.Detail == "391D:2A05" ? "VGN F7 接收器上报" : "MHUB 0900 双帧确认";
+            return true;
+        }
 
         /// <summary>探测要访问 P/Invoke 与 WinRT，放到线程池跑，避免卡住 UI。</summary>
         public async System.Threading.Tasks.Task PollAsync()
         {
             if (_disposed) return;
             if (_polling) { _refreshRequested = true; return; }
+            _powerTimer.Stop();
+            _scanVersion++;
+            _hidComplete = false;
+            _newerPower.Clear();
             _polling = true;
             try { await PollCoreAsync(); }
             finally
             {
                 _polling = false;
+                _newerPower.Clear();
                 if (_refreshRequested && !_disposed)
                 {
                     _refreshRequested = false;
@@ -428,10 +518,36 @@ namespace MouseDock.Services
             }
         }
 
+        // 只提前更新同一物理设备已核实的状态。设备增删、历史、充满提醒和 DPI 留给完整快照。
+        internal void ApplyEarlyPower(IEnumerable<DeviceInfo> readings)
+        {
+            bool changed = false;
+            foreach (var reading in readings)
+            {
+                var device = _mirror.FirstOrDefault(d => d.Id == reading.Id);
+                if (device == null || !device.Connected || !device.RecognitionEnabled || !reading.Connected ||
+                    device.Detail != reading.Detail || device.Transport != reading.Transport || reading.IsStale ||
+                    reading.IsSleeping || reading.Sc580ZeroCandidate.HasValue || !reading.HasLevel ||
+                    !_preferences.CanRead(DevicePreferences.Keys(device)) ||
+                    (device.Charging == reading.Charging && device.ChargeFull == reading.ChargeFull &&
+                     !device.IsStale && !device.IsSleeping && device.Level == reading.Level)) continue;
+                device.Level = reading.Level;
+                device.IsBatteryEstimated = reading.IsBatteryEstimated;
+                device.Millivolts = reading.Millivolts;
+                device.Charging = reading.Charging;
+                device.ChargeFull = reading.ChargeFull;
+                device.IsSleeping = device.IsStale = false;
+                device.Note = reading.Note;
+                changed = true;
+            }
+            if (changed) RefreshVisible();
+        }
+
         private async System.Threading.Tasks.Task PollCoreAsync()
         {
             var source = _source;
             int generation = _preferences.Generation;
+            int version = _scanVersion;
             string[] reset = _pendingCacheReset.ToArray();
             _pendingCacheReset.Clear();
             List<DeviceInfo> snapshot = null;
@@ -441,14 +557,32 @@ namespace MouseDock.Services
                 snapshot = await System.Threading.Tasks.Task.Run(() =>
                 {
                     foreach (string id in reset) Detection.HidDiscovery.InvalidateDeviceHints(id);
-                    return source.Read()?.Select(d => new DeviceInfo
+                    IEnumerable<DeviceInfo> read = source is Detection.AutoDetectSource auto
+                        ? auto.Read(hid =>
+                        {
+                            var early = new Detection.AutoDetectSource().UpdateFromDetection(hid)
+                                .Where(d => d.Connected && !d.IsStale && !d.Sc580ZeroCandidate.HasValue &&
+                                    (d.HasLevel || d.IsChargingActive || d.IsFullActive)).ToList();
+                            if (early.Count == 0 && !hid.Any(d => d.IsSleeping)) return;
+                            _ = _timer.Dispatcher.BeginInvoke(new Action(() =>
+                            {
+                                if (!_disposed && _polling && version == _scanVersion && generation == _preferences.Generation &&
+                                    ReferenceEquals(source, _source) && !Detection.HidDiscovery.IsSafeMode)
+                                {
+                                    ApplyEarlyPower(early);
+                                    _hidComplete = true;
+                                    SchedulePower();
+                                }
+                            }));
+                        }) : source.Read();
+                    return read?.Select(d => new DeviceInfo
                     {
                         RawName = d.RawName, ConfirmedModel = d.ConfirmedModel, InterfaceDiscovered = d.InterfaceDiscovered, ReceiverDiscovered = d.ReceiverDiscovered, PeripheralConfirmed = d.PeripheralConfirmed, HandledByLabel = d.HandledByLabel, Dpi = d.Dpi,
                         DpiCapturedAt = d.Dpi > 0 && !d.IsStale ? DateTimeOffset.UtcNow : default,
                         Id = d.Id, Name = d.Name, Kind = d.Kind, Source = d.Source,
                         Transport = d.Transport, Detail = d.Detail, Note = d.Note, DpiSettings = d.DpiSettings,
                         Connected = d.Connected, Level = d.Level, Sc580ZeroCandidate = d.Sc580ZeroCandidate, IsBatteryEstimated = d.IsBatteryEstimated, BatteryBand = d.BatteryBand, Charging = d.Charging, ChargeFull = d.ChargeFull,
-                        Selected = d.Selected, IsStale = d.IsStale,
+                        Selected = d.Selected, IsStale = d.IsStale, IsSleeping = d.IsSleeping,
                         CachedCentivolts = d.CachedCentivolts,
                         ZowieMouseFirmware = d.ZowieMouseFirmware,
                         Millivolts = d.RecognitionEnabled && d.Connected && !d.IsStale ? d.Millivolts : null,
@@ -470,9 +604,21 @@ namespace MouseDock.Services
             foreach (var incoming in snapshot)
             {
                 _preferences.Apply(incoming);
-                if (!incoming.RecognitionEnabled) { incoming.Level = -1; incoming.IsBatteryEstimated = false; incoming.BatteryBand = ""; incoming.Charging = false; incoming.ChargeFull = false; incoming.IsStale = false; incoming.Dpi = -1; incoming.DpiSettings = null; }
+                if (!incoming.RecognitionEnabled) { incoming.Level = -1; incoming.IsBatteryEstimated = false; incoming.BatteryBand = ""; incoming.Charging = false; incoming.ChargeFull = false; incoming.IsStale = false; incoming.IsSleeping = false; incoming.Dpi = -1; incoming.DpiSettings = null; }
                 bool confirmedSc580Zero = ApplySc580ZeroConfirmation(incoming, scanStarted);
                 var existing = _mirror.FirstOrDefault(x => x.Id == incoming.Id);
+                // 蓝牙枚举期间到达的较新电量，不能被本轮较早的 HID 快照改回去。
+                if (existing != null && incoming.RecognitionEnabled && incoming.Connected &&
+                    _newerPower.Contains(incoming.Id) && incoming.Detail == existing.Detail &&
+                    incoming.Transport == existing.Transport)
+                {
+                    incoming.Level = existing.Level;
+                    incoming.Charging = existing.Charging;
+                    incoming.IsStale = existing.IsStale;
+                    incoming.IsSleeping = existing.IsSleeping;
+                    incoming.PeripheralConfirmed = existing.PeripheralConfirmed;
+                    incoming.Note = existing.Note;
+                }
                 if (!incoming.Connected)
                 {
                     if (existing != null)
@@ -523,7 +669,7 @@ namespace MouseDock.Services
                     _misses[incoming.Id] = misses;
                     incoming.Level = existing.Level;
                     incoming.IsBatteryEstimated = existing.IsBatteryEstimated;
-                    incoming.Charging = existing.Charging;
+                    incoming.Charging = !incoming.IsSleeping && existing.Charging;
                     incoming.IsStale = true; // Cached charge flags must not keep a live charging animation running.
                 }
                 else if (!string.IsNullOrEmpty(incoming.BatteryBand) && !incoming.IsStale)
@@ -577,6 +723,7 @@ namespace MouseDock.Services
                     existing.Detail = incoming.Detail;
                     existing.Note = incoming.Note;
                     existing.IsStale = incoming.IsStale;
+                    existing.IsSleeping = incoming.IsSleeping;
                     existing.Dpi = incoming.Dpi;
                     existing.DpiCapturedAt = incoming.DpiCapturedAt;
                     existing.RawName = incoming.RawName; existing.ConfirmedModel = incoming.ConfirmedModel;
@@ -611,6 +758,7 @@ namespace MouseDock.Services
                         ClearZowieDpi(Devices[i]);
                         Devices[i].IsStale = false;
                     }
+                    Devices[i].IsSleeping = false;
                     Devices[i].Millivolts = null;
                     if (Devices[i].CachedCentivolts.HasValue)
                     {
@@ -633,6 +781,10 @@ namespace MouseDock.Services
                 ? Math.Min(_refreshSeconds, 8) : _refreshSeconds);
             if (_timer.Interval != target) _timer.Interval = target;
 
+            foreach (string key in _powerRetry.Keys.ToArray())
+                if (!alive.Contains(key) || Devices.Any(d => d.Id == key && (d.IsSleeping || d.HasLevel && !d.IsStale)))
+                    _powerRetry.Remove(key);
+            SchedulePower();
             UpdateChargeSessions(Devices.Where(d => alive.Contains(d.Id)));
             RefreshVisible();
             if (migratedPreferences) PreferencesChanged?.Invoke(this, EventArgs.Empty);
@@ -720,6 +872,7 @@ namespace MouseDock.Services
             // identity. An asleep device must not turn a rescan into permanent "—".
             device.Charging = false;
             device.ChargeFull = false;
+            device.IsSleeping = false;
             device.IsStale = device.HasLevel;
             device.Note = device.HasLevel ? "正在重新识别；待刷新，保留上次有效电量。" : "正在重新识别；尚未取得有效电量。";
             _applyingPreferences = true;
@@ -753,6 +906,7 @@ namespace MouseDock.Services
             device.Charging = false;
             device.ChargeFull = false;
             device.IsStale = false;
+            device.IsSleeping = false;
         }
 
         private bool ApplySc580ZeroConfirmation(DeviceInfo incoming, long scanStarted)
@@ -821,6 +975,7 @@ namespace MouseDock.Services
         {
             _disposed = true;
             _timer?.Stop();
+            _powerTimer.Stop();
             _sc580Timer.Stop();
             foreach (var d in Devices) d.PropertyChanged -= OnDeviceChanged;
         }

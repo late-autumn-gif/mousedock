@@ -83,9 +83,9 @@ internal sealed class HomeCard : StackPanel
 
     // 相同读数沿用当前视觉树。快照不参与设备匹配，也不向 UI 提供任何缓存电量。
     private readonly record struct ReadingState(string Id, string Name, DeviceKind Kind, bool Connected, int Level,
-        bool Stale, bool Estimated, bool Charging, bool Full, bool Enabled, int? Voltage, int? Cached, string Band)
+        bool Stale, bool Sleeping, bool Estimated, bool Charging, bool Full, bool Enabled, int? Voltage, int? Cached, string Band)
     {
-        internal ReadingState(DeviceInfo d) : this(d.Id, d.DisplayName, d.Kind, d.Connected, d.Level, d.IsStale,
+        internal ReadingState(DeviceInfo d) : this(d.Id, d.DisplayName, d.Kind, d.Connected, d.Level, d.IsStale, d.IsSleeping,
             d.IsBatteryEstimated, d.Charging, d.ChargeFull, d.RecognitionEnabled, d.Millivolts, d.CachedCentivolts, d.BatteryBand) { }
     }
 
@@ -229,7 +229,7 @@ internal sealed class HomeCard : StackPanel
 
     private (string, string, Brush) Reading(DeviceInfo d) =>
         (d.DisplayName, !d.Connected ? "—" : d.CachedCentivolts.HasValue ? "缓存 " + d.LevelText :
-            d.IsStale ? "已过期" : d.LevelText + (d.IsChargingActive ? " ↑" : d.IsFullActive ? " ✓" : ""), StateBrush(d));
+            d.IsSleeping ? d.LevelText : d.IsStale ? "已过期" : d.LevelText + (d.IsChargingActive ? " ↑" : d.IsFullActive ? " ✓" : ""), StateBrush(d));
 
     private Brush StateBrush(DeviceInfo device)
     {
@@ -260,7 +260,7 @@ internal sealed class HomeCard : StackPanel
 
     private void ShowBattery(DeviceInfo device)
     {
-        bool active = device is { Connected: true, IsStale: false };
+        bool active = device is { Connected: true } && (!device.IsStale || device.IsSleeping);
         string level = active || device is { Connected: true, CachedCentivolts: not null } ? device.LevelText : "—";
         string status = device?.StatusText ?? (tile.DeviceId == "" ? "等待设备" : "绑定设备未连接");
         if (device != null && tile.Kind == HomeKind.Battery) details.Add(device.DisplayName);
@@ -273,7 +273,9 @@ internal sealed class HomeCard : StackPanel
             {
                 Width = tile.Face == BatteryFace.Ring ? 22 : 26, Height = 22, Margin = new(0, 0, 6, 0)
             });
-        var percent = Label(level, tile.Face == BatteryFace.Number ? 29 : 21, true, color == accent ? ink : color);
+        var percent = Label(level, tile.Face == BatteryFace.Number ? 29 : 21, true,
+            color == accent || device?.IsSleeping == true ? ink : color);
+        if (device?.IsSleeping == true) percent.Opacity = device.ValueOpacity;
         percent.Margin = new(0, 0, 8, 0);
         line.Children.Add(percent);
         if (tile.Large) line.Children.Add(Label(status, 11, false, dim));

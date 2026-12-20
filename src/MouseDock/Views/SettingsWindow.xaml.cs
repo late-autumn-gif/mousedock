@@ -254,7 +254,6 @@ namespace MouseDock.Views
             if (_loading) return;
             App.Settings.SafeMode = SafeModeChoice.IsChecked == true;
             App.Battery.Configure(App.Settings);
-            App.ScheduleDeviceRefresh();
             App.SaveSettings();
         }
         private void OnCheckUpdateClick(object sender, RoutedEventArgs e) => App.CheckUpdatesFromSettings();

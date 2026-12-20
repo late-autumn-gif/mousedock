@@ -226,10 +226,14 @@ if (args.Length > 0 && args[0] == "--verify-neon75")
 }
 if (args.Length > 0 && args[0] == "--inspect-neon75-battery")
 {
+    var channels = HidInventory.Enumerate(0x391D, 0x2A05).Where(c => c.CapsKnown &&
+        VendorProtocol.IsNeon75StatusChannel(c.Vid,c.Pid,c.UsagePage,c.Usage,c.Feature)).ToArray();
+    if (channels.Length != 1) throw new InvalidOperationException("Expected one Neon75 status channel");
     for (int i=0;i<3;i++)
     {
-        int level=VendorProtocol.TryReadNeon75(0x391D,0x2A05,true,out bool charging,out bool stale);
-        Console.WriteLine(System.Text.Json.JsonSerializer.Serialize(new { time=DateTimeOffset.Now,level,charging,stale }));
+        var elapsed = System.Diagnostics.Stopwatch.StartNew();
+        int level=VendorProtocol.TryReadNeon75(0x391D,0x2A05,true,out bool charging,out bool stale,out bool sleeping,channels[0].Path);
+        Console.WriteLine(System.Text.Json.JsonSerializer.Serialize(new { time=DateTimeOffset.Now,level,charging,stale,sleeping,ms=elapsed.ElapsedMilliseconds }));
         Thread.Sleep(300);
     }
     return;

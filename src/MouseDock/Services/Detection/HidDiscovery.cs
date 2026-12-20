@@ -93,6 +93,36 @@ namespace MouseDock.Services.Detection
 
         private static readonly object ScanGate = new();
 
+        // 仅由完整枚举建立，不持有句柄。使用原始实例键访问历史，避免 UI 小写化导致缓存分裂。
+        private static readonly Dictionary<string, (string Instance, string Path, ushort Pid)> PowerRoutes =
+            new(StringComparer.OrdinalIgnoreCase);
+
+        internal readonly record struct PowerReading(int Level, bool Charging, bool Stale, bool Sleeping);
+        internal static PowerReading? RefreshPower(string id, string detail, DevicePreferences preferences)
+        {
+            // 诊断、全量扫描或 DPI 操作优先，快速轮询不排队。
+            if (!System.Threading.Monitor.TryEnter(ScanGate)) return null;
+            try
+            {
+                if (IsSafeMode || BatteryReplay.Current != null || !PowerRoutes.TryGetValue(id, out var route)) return null;
+                using var scope = InstanceScope.Enter(route.Instance);
+                if (route.Pid == 0x2A05)
+                {
+                    if (detail != "391D:2A05" || !preferences.CanRead(id, "hid-391D-2A05", "vgn-neon75")) return null;
+                    int level = VendorProtocol.TryReadNeon75(0x391D, route.Pid, true, out bool charging,
+                        out bool stale, out bool sleeping, route.Path);
+                    return new(level, charging, stale, sleeping);
+                }
+                if (detail != $"3837:{route.Pid:X4}" || !preferences.CanRead(id, $"hid-3837-{route.Pid:X4}",
+                    VendorMap.PhysicalKeyFromName(VendorProtocol.A7V3ProProduct))) return null;
+                var mouse = VendorProtocol.ReadModernPower(route.Path, route.Pid);
+                return mouse is { ChargingKnown: true, Level: >= 0 and <= 100 } &&
+                    string.Equals(mouse.Model, VendorProtocol.A7V3ProProduct, StringComparison.OrdinalIgnoreCase)
+                    ? new(mouse.Level, mouse.Charging, false, false) : null;
+            }
+            finally { System.Threading.Monitor.Exit(ScanGate); }
+        }
+
         public static List<DetectedDevice> Enumerate(DevicePreferences preferences = null)
         {
             lock (ScanGate) return ScanDevices(preferences);
@@ -150,6 +180,7 @@ namespace MouseDock.Services.Detection
         {
             LastDiagnostics.Clear();
             InstanceScope.BeginScan();
+            if (scope == null && BatteryReplay.Current == null) PowerRoutes.Clear();
             lock (_logiHints) _logiHints.Clear();
             int scanStarted = Environment.TickCount;
             var buckets = new Dictionary<string, Bucket>();
@@ -226,12 +257,30 @@ namespace MouseDock.Services.Detection
                         IsSafeMode ? "SafeMode" : "RecognitionDisabled", "VGN Neon75 Air");
                     continue;
                 }
+                var matches = vendorCollections.Where(c =>
+                    VendorProtocol.IsNeon75StatusChannel(c.Vid, c.Pid, c.UsagePage, c.Usage, c.Feature) &&
+                    InstanceScope.MatchesUsbInstance(bucket.InstanceId, c.Path, bucket.Vid, bucket.Pid)).Take(2).ToArray();
+                if (matches.Length != 1)
+                {
+                    BatteryReplay.Current?.AddQuery(bucket.InstanceId, null, "Neon75Feature",
+                        "NoUniqueChannel", "VGN Neon75 Air");
+                    bucket.BatteryFailures.Add("VGN F7 未找到唯一的同实例状态接口");
+                    continue;
+                }
+                string path = matches[0].Path;
+                if (scope == null && BatteryReplay.Current == null && !IsSafeMode)
+                    PowerRoutes[bucket.InstanceId] = (bucket.InstanceId, path, bucket.Pid);
                 using var scopeForRead = InstanceScope.Enter(bucket.InstanceId);
                 bucket.Battery = VendorProtocol.TryReadNeon75(bucket.Vid, bucket.Pid, !IsSafeMode,
-                    out bool charging, out bool stale);
+                    out bool charging, out bool stale, out bucket.Sleeping, path);
                 bucket.Charging = charging;
                 bucket.ReadStale = stale;
-                if (bucket.Battery >= 0) bucket.BatterySource = stale ? "VGN F7 上次状态" :
+                if (bucket.Sleeping)
+                {
+                    bucket.BatterySource = "VGN F7 键盘休眠中";
+                    if (bucket.Battery < 0) bucket.BatteryFailures.Add(bucket.BatterySource);
+                }
+                else if (bucket.Battery >= 0) bucket.BatterySource = stale ? "VGN F7 上次状态" :
                     bucket.Battery == 100 ? "VGN F7 接收器上报 100%，未独立确认充满" : "VGN F7 状态查询";
                 else bucket.BatteryFailures.Add("VGN F7 未取得可靠电量，请唤醒键盘后刷新");
             }
@@ -347,7 +396,8 @@ namespace MouseDock.Services.Detection
             QueryRogScope(legacyBuckets, vendorCollections, safeMode, preferences, readDpi: true, dpiChange: dpiChange);
             bool readModernDpi = BatteryReplay.Current == null;
             QueryScopedModernMouse(legacyBuckets, vendorCollections, safeMode, preferences,
-                (path, vid, pid, product) => VendorProtocol.ReadScopedModernMouse(path, vid, pid, product, dpiChange, readModernDpi));
+                (path, vid, pid, product) => VendorProtocol.ReadScopedModernMouse(path, vid, pid, product, dpiChange, readModernDpi),
+                rememberPower: scope == null && BatteryReplay.Current == null);
             QueryScopedG7(legacyBuckets,vendorCollections,safeMode,preferences,VendorProtocol.ReadScopedG7);
             if (BatteryReplay.Current == null) QueryMchoseDpi(legacyBuckets, vendorCollections, safeMode, preferences);
             bool readAtkDpi = BatteryReplay.Current == null;
@@ -1366,7 +1416,15 @@ namespace MouseDock.Services.Detection
         internal static void InvalidateDeviceHints(string id)
         {
             if (id.StartsWith("instance-", StringComparison.OrdinalIgnoreCase))
-            { lock (_logiHints) _logiHints.Remove(id); VendorProtocol.ForgetInstance(id); return; }
+            {
+                // 清缓存不能与接收器快速查询同时改写同一实例的历史。
+                lock (ScanGate)
+                {
+                    lock (_logiHints) _logiHints.Remove(id);
+                    VendorProtocol.ForgetInstance(id);
+                }
+                return;
+            }
             string[] parts = id.Split('-');
             if (parts.Length != 3 || !parts[0].Equals("hid", StringComparison.OrdinalIgnoreCase) ||
                 !ushort.TryParse(parts[1], System.Globalization.NumberStyles.HexNumber, null, out ushort vid) ||
@@ -1508,6 +1566,7 @@ namespace MouseDock.Services.Detection
             public bool Charging;
             public bool ChargeFull;
             public bool ReadStale;
+            public bool Sleeping;
             public bool MchoseQueried;
             public bool HeadsetQueried;
             public bool RainyIdentified;
@@ -1825,7 +1884,7 @@ namespace MouseDock.Services.Detection
                     DpiText = DpiText ?? "",
                     Charging = charging,
                     ChargeFull = ChargeFull,
-                    IsStale = ReadStale,
+                    IsStale = ReadStale, IsSleeping = Sleeping,
                     Connected = true,
                     Detail = $"{Vid:X4}:{Pid:X4}",
                     PhysicalKey = InstanceId,

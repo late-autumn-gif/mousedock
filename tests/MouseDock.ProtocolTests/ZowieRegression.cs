@@ -287,6 +287,15 @@ internal static class ZowieRegression
             !Rules(Dw, false).OutputAllowed!(Request(EcUsb, 7)), "no cross-family queries");
         Reject(EwUsb, [EwCable(0)[0], EwCable(1)[0]], "unstable USB percentage");
         Reject(EwUsb, [EwCable(80, 1)[0], EwCable(80)[0]], "unstable USB charge");
+        foreach (var (start, end, charge) in new[] { (100, 99, 0), (1, 0, 0), (99, 100, 1), (0, 1, 1) })
+        {
+            var transition = Read(EwUsb, [EwCable(start, charge)[0], .. EwCable(end, charge), Frame("0924060EC8")]);
+            Check(transition.Level == end && transition.Charging == (charge == 1) && transition.DpiValue == 1600,
+                "USB stable 1% transition keeps DPI and charge");
+        }
+        Reject(EwUsb, [EwCable(99)[0], EwCable(98)[0], EwCable(99)[0]], "unstable third frame");
+        Reject(EwUsb, [EwCable(99)[0], EwCable(98)[0], EwCable(98, 1)[0]], "third charge change");
+        Reject(EwUsb, [EwCable(96)[0], .. EwCable(98)], "large USB jump");
         Reject(EwUsb, EwCable(101), "invalid USB level");
         Reject(EwUsb, EwCable(30, 2), "invalid USB flag");
         foreach (string hex in new[] { "09270000C8", "09260063C8", "0926A411C8", "09240000E6", "08240000C8" })
@@ -303,7 +312,14 @@ internal static class ZowieRegression
             "unsupported firmware stops before the new command");
         var rebound = WithDpi(0x8020, 3);
         rebound[^1][1] = 0x23;
-        Check(Read(0x8020, rebound).DpiValue == -1, "repaired to different mouse during DPI read");
+        Reject(0x8020, rebound, "paired to different mouse during DPI read");
+        var offline = WithDpi(0x8021, 2);
+        offline[^2][1] = 0;
+        Reject(0x8021, offline, "went offline after DPI");
+        Check(Read(0x8020, rebound[..^1]) is { Level: 57, DpiValue: -1 }, "DPI timeout alone preserves battery");
+        var delayed = EwReplies();
+        delayed[1] = Frame("0922C800C8");
+        Reject(0x8020, delayed, "delayed DPI cannot confirm pairing");
         Reject(0x8020, EwReplies(101), "invalid EW percentage");
         Reject(0x8020, EwReplies(80, 2), "invalid EW charging");
         foreach (int i in new[] { 0, 1, 3, 4 })

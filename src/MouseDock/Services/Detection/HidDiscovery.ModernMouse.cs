@@ -7,7 +7,7 @@ public static partial class HidDiscovery
 {
     internal static void QueryScopedModernMouse(Dictionary<string, Bucket> buckets, List<VendorCollectionInfo> collections,
         bool safe, DevicePreferences preferences,
-        Func<string, ushort, ushort, string, ReferenceBatteryProtocol.Reading> query)
+        Func<string, ushort, ushort, string, ReferenceBatteryProtocol.Reading> query, bool rememberPower = false)
     {
         foreach (var b in buckets.Values)
         {
@@ -56,6 +56,10 @@ public static partial class HidDiscovery
                 b.ChargeFull = r.Status == ReferenceBatteryProtocol.State.Full;
                 b.BatterySource = r.Diagnostic;
                 b.ModernModel = r.Model;
+                if (rememberPower && b.Pid is 0x1018 or 0x4031 &&
+                    string.Equals(r.Model, VendorProtocol.A7V3ProProduct, StringComparison.OrdinalIgnoreCase) &&
+                    InstanceScope.MatchesUsbInstance(b.InstanceId, channels[0].Path, b.Vid, b.Pid))
+                    PowerRoutes[b.InstanceId] = (b.InstanceId, channels[0].Path, b.Pid);
                 if (r.Dpi is { } dpi)
                 {
                     b.DpiSettings = dpi;

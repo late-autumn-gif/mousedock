@@ -200,6 +200,18 @@ namespace MouseDock.Models
 
         private string BandLabel => HasZowieUsbVoltage ? ZowieProtocol.VoltageText(Millivolts.Value / 10) :
             _batteryBand.Length == 0 ? "—" : CachedCentivolts.HasValue ? _batteryBand : "档位";
+        private bool _sleeping;
+        public bool IsSleeping
+        {
+            get => _sleeping;
+            set
+            {
+                if (_sleeping == value) return;
+                _sleeping = value;
+                Raise(nameof(IsSleeping)); Raise(nameof(StatusText)); Raise(nameof(ValueOpacity));
+            }
+        }
+
         public string CompactLevelText => _level < 0 ? (CachedCentivolts.HasValue || HasZowieUsbVoltage ? BandLabel : "—") : $"{(_isBatteryEstimated ? "≈" : "")}{_level}";
 
         public string LevelText => !_connected ? "--" : (_level >= 0 ? FormattedLevel : BandLabel);
@@ -222,7 +234,7 @@ namespace MouseDock.Models
             }
         }
 
-        public double ValueOpacity => _stale ? 0.45 : 1.0;
+        public double ValueOpacity => _stale || _sleeping ? 0.45 : 1.0;
 
         /// <summary>迷你格用的短文案：有电量为 86%，否则明确写「未知」。</summary>
         public string MiniText => !_connected ? "离线" : (_level >= 0 ? FormattedLevel : _batteryBand.Length > 0 || HasZowieUsbVoltage ? BandLabel : "未知");
@@ -257,6 +269,7 @@ namespace MouseDock.Models
         public bool HasChargeMark => IsFullActive;
         public string ChargeMark => IsFullActive ? "✓" : "";
         public string StatusText => !_connected ? "待机" :
+            IsSleeping ? (_level < 0 ? "电量暂不可用" : "已连接") :
             CachedCentivolts is int cv && _batteryBand.Length > 0 ? "接收器缓存 · " + ZowieProtocol.Band(cv, null) :
             _stale ? "已过期 · 上次读数待刷新" :
             HasZowieUsbVoltage ? "USB 电压 · 充电状态未知" :

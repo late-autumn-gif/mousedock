@@ -18,6 +18,7 @@ internal static class Program
     private static int Main(string[] args)
     {
         // 手动真机检查，只读本机唯一、已核对描述符的 A7 V3 Pro。禁止打印路径或实例编号。
+        if (args is ["--a7-v3-power-watch"]) return PowerEventChecks.Watch();
         if (args is ["--a7-v3-read-only"])
         {
             const string product = "MCHOSE A7 V3 Pro";
@@ -130,6 +131,8 @@ internal static class Program
             ("Home layout tray selection fills both edges in light and dark", HomeLayoutChecks.Menu),
             ("Device quick actions rescan discovery without overriding preferences", DeviceQuickActionsChecks.Discovery),
             ("Device display name can be edited, persisted and restored per device", DeviceNameChecks.Run),
+            ("Power transitions respond to device messages without a visible window", PowerEventChecks.Run),
+            ("Neon75 dim last value during sleep and refresh on wake", Neon75Checks.Run),
             ("ZOWIE model menu keeps receivers separate and shows cached voltage", ZowieChecks.Run),
             ("Device quick actions choose and draw both battery ring variants", DeviceQuickActionsChecks.Rings),
             ("Dock audio slider shows playback and switches available audio endpoints", DeviceQuickActionsChecks.DockAudioButtons),

@@ -33,6 +33,7 @@ namespace MouseDock.Services.Detection
         public string DpiText { get; set; } = "";
         public bool Charging { get; set; }
         public bool IsStale { get; set; }
+        public bool IsSleeping { get; set; }
         public bool Connected { get; set; } = true;
         public string Detail { get; set; } = "";      // VID:PID 或地址，供排查
         internal HandledBy HandledBy { get; set; }   // 实际接管这台设备的读取器

@@ -342,6 +342,22 @@ internal static class ModernMouseRegression
     {
         int count=0;void Check(bool ok,string why){count++;if(!ok)throw new Exception(why);}
         VerifyA7V3ProFallback(Check);
+        const int powerBudget = 200;
+        foreach (int charging in new[] { 0, 1, 0 })
+        {
+            var rapid = new Link { Reply = _ => [Frame(0x4026, 39, charging)] };
+            var fast = VendorProtocol.ReadModernMouseExchange(rapid, VendorProtocol.A7V3ProProduct,
+                2, requireTransport: true, budgetMs: powerBudget);
+            Check(rapid.Writes == 2 && rapid.Now <= powerBudget && fast.Level == 39 && fast.ChargingKnown &&
+                fast.Charging == (charging == 1), "A7 power transition without a DPI request");
+        }
+        var timeout = new Link();
+        Check(VendorProtocol.ReadModernMouseExchange(timeout, VendorProtocol.A7V3ProProduct,
+            2, requireTransport: true, budgetMs: powerBudget).Level < 0 && timeout.Now <= powerBudget,
+            "A7 fast query cannot wait for the regular timeout");
+        var wrongTransport = new Link { Reply = _ => [Frame(0x4031, 39, 1)] };
+        Check(VendorProtocol.ReadModernMouseExchange(wrongTransport, VendorProtocol.A7V3ProProduct,
+            1, requireTransport: true, budgetMs: powerBudget).Level < 0, "Do not trust another A7 transport");
         foreach(var (name,p) in VendorProtocol.ModernMouseProfiles)
         {
             Check(DeviceRoutes.IsKnown(0x3837,p.Wired,name),"Wired exact model admitted");

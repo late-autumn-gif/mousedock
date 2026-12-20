@@ -83,12 +83,12 @@ internal static partial class VendorProtocol
 
     internal static ReferenceBatteryProtocol.Reading ReadModernMouseExchange(ReferenceBatteryProtocol.ILink link, string product,
         byte? expectedLink = null, BatteryReplay.Trace evidence = null, Action<int> drainedCount = null,
-        bool requireTransport = false)
+        bool requireTransport = false, int budgetMs = 3000)
     {
         product = product?.Trim() ?? "";
         if (!ModernMouseProfiles.ContainsKey(product)) return ReferenceBatteryProtocol.Reading.Failed("未收录的MHUB型号");
         bool v7Receiver = expectedLink == 2 && string.Equals(product, V7ProProduct, StringComparison.OrdinalIgnoreCase);
-        long deadline = link.Now + 3000;
+        long deadline = link.Now + budgetMs;
         var tx = BuildMchoseModernRequest();
         int level = -1, retries = 0, drained = 0;
         State status = State.Invalid;
@@ -99,12 +99,13 @@ internal static partial class VendorProtocol
             while (drained < 32 && link.Now < deadline && link.Read(1) is { Length: > 0 }) drained++;
             if (drained == 32 || link.Now >= deadline) return ReferenceBatteryProtocol.Reading.Failed("MHUB旧输入未排空或超时");
             evidence?.Add("battery-request", true, raw: tx, keep: true);
-            if (!link.Write(tx, 300)) return ReferenceBatteryProtocol.Reading.Failed("MHUB请求未完整发送");
+            if (!link.Write(tx, (int)Math.Min(300, Math.Max(1, deadline - link.Now)))) return ReferenceBatteryProtocol.Reading.Failed("MHUB请求未完整发送");
             long end = Math.Min(deadline, link.Now + 1000);
             bool ok = false, rejected = false;
             while (link.Now < end)
             {
                 var raw = link.Read((int)Math.Max(1, Math.Min(100, end - link.Now)));
+                if (link.Now > end) break;
                 if (raw is not { Length: > 0 } || raw.AsSpan().SequenceEqual(tx)) continue;
                 // M HUB 对 FF 忙响应等待 30 ms 后重查。两轮合计最多补查两次，不延长原有期限。
                 if (v7Receiver && raw.Length == 64 && raw[3] == 1 && retries < 2 && end - link.Now > 30 &&
@@ -164,6 +165,20 @@ internal static partial class VendorProtocol
         string expectedProduct, MouseDpiChange dpiChange, bool readDpi)
     {
         if(InstanceScope.Current==null||!InstanceScope.Allows(path))return ReferenceBatteryProtocol.Reading.Failed("MHUB物理实例不符");
+        return ReadModernChannel(path, vid, pid, expectedProduct, dpiChange, readDpi, false);
+    }
+
+    // 快查仅复用已核实的同实例接口，打开后仍核对产品、报告号和两轮 0900。
+    internal static ReferenceBatteryProtocol.Reading ReadModernPower(string path, ushort pid)
+    {
+        if (InstanceScope.Current == null || pid is not (0x1018 or 0x4031))
+            return ReferenceBatteryProtocol.Reading.Failed("A7 接口未确认");
+        return ReadModernChannel(path, 0x3837, pid, A7V3ProProduct, null, false, true);
+    }
+
+    private static ReferenceBatteryProtocol.Reading ReadModernChannel(string path, ushort vid, ushort pid,
+        string expectedProduct, MouseDpiChange dpiChange, bool readDpi, bool quick)
+    {
         // 诊断上下文是线程局部的，切换到原生查询线程前只传递当前实例的线程安全记录器。
         var evidence = BatteryReplay.Current?.Active;
         return ReferenceQueryGate.Run(path,()=>{
@@ -186,6 +201,7 @@ internal static partial class VendorProtocol
                     dpiReports = inputIds.Contains(0x4D) && outputIds.Contains(0x4D);
                     HidInventory.ParsePath(path, out _, out _, out string label);
                     bool a7V3ProReports = AllowsA7V3ProReports(vid, pid, product, label, inputIds, outputIds);
+                    if (quick && !a7V3ProReports) throw new IOException("A7 快查报告不符");
                     if (profile.RequireLink && !dpiReports) throw new IOException("MHUB 缺少双向 4D 报告");
                     if (a7V3ProReports || profile.RequireLink) expectedLink = pid == profile.Wired ? (byte)1 : (byte)2;
                     if (!a7V3ProReports &&
@@ -196,7 +212,8 @@ internal static partial class VendorProtocol
                 signal=CreateEvent(IntPtr.Zero,true,false,IntPtr.Zero);if(signal==IntPtr.Zero)throw new IOException("MHUB事件创建失败");
                 var link = new G7Link(h, signal, 64);
                 int drained = 0;
-                var reading = ReadModernMouseExchange(link, product, expectedLink, evidence, count => drained = count);
+                var reading = ReadModernMouseExchange(link, product, expectedLink, evidence, count => drained = count,
+                    requireTransport: quick, budgetMs: quick ? 200 : 3000);
                 // The vendor driver uses these commands for its modern mouse profiles.
                 // The battery identity exchange first confirms the exact product on this handle.
                 if (readDpi && dpiReports && reading.Level >= 0)
@@ -204,6 +221,6 @@ internal static partial class VendorProtocol
                         profile.MaxDpi, product.Trim()) };
                 return reading;
             }finally{if(signal!=IntPtr.Zero)CloseHandle(signal);CloseHandle(h);}
-        },readDpi ? 5500 : 4000);
+        }, quick ? 225 : readDpi ? 5500 : 4000, usePool: quick);
     }
 }

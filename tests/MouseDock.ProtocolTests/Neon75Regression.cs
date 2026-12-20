@@ -82,6 +82,35 @@ internal static class Neon75Regression
             "Full and compact displays show 100 without a full-charge alert");
         bucket.ReadStale = true;
         Check(bucket.ToDevice() is { Level: 100, IsStale: true }, "Last accepted 100 stays stale after sleep");
+        var replies = new VendorProtocol.Neon75Replies();
+        var sleep = new byte[65];
+        sleep[2] = 100; sleep[4] = 1;
+        Check(!replies.ConfirmSleep(sleep), "One sleep frame is insufficient");
+        replies.Interrupted();
+        Check(!replies.ConfirmSleep(sleep) && replies.ConfirmSleep(sleep), "Consecutive sleep frames required");
+        foreach (var (index, value) in new[] { (0,1), (1,1), (2,101), (4,2), (10,2) })
+        {
+            var bad = sleep.ToArray();
+            bad[index] = (byte)value;
+            Check(!replies.ConfirmSleep(bad) && !replies.ConfirmSleep(sleep), "Reject invalid sleep field " + index);
+        }
+        Check(!replies.ConfirmSleep(sleep[..64]) && !replies.ConfirmSleep(new byte[65]), "Timeout is not sleep");
+        Check(!replies.ConfirmSleep(sleep) && !replies.Confirm(100, false) && !replies.ConfirmSleep(sleep),
+            "Awake reply interrupts sleep confirmation");
+        Check(!replies.Confirm(100,false) && replies.Confirm(99,false), "First lower reading after wake");
+        Check(full.TryAccept(98, 102000) && full.Level == 98, "Decline replaces 100 without a cache reset");
+        bucket.Sleeping = true;
+        var source = new AutoDetectSource();
+        var asleep = source.UpdateFromDetection([bucket.ToDevice()!]).Single();
+        Check(asleep is { IsSleeping: true, IsStale: true, LevelText: "100%", ValueOpacity: 0.45, StatusText: "已连接" },
+            "Keep the last reading dimmed through detection and merge");
+        bucket.Battery = -1;
+        Check(source.UpdateFromDetection([bucket.ToDevice()!]).Single() is
+            { IsSleeping: true, LevelText: "—", ValueOpacity: 0.45 }, "No history means unknown while sleeping");
+        bucket.Sleeping = bucket.ReadStale = false;
+        bucket.Battery = 98;
+        Check(source.UpdateFromDetection([bucket.ToDevice()!]).Single() is
+            { Level: 98, ValueOpacity: 1, IsSleeping: false, IsStale: false }, "Wake updates the same device");
         return checks;
     }
 }

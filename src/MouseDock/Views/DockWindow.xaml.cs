@@ -352,7 +352,6 @@ namespace MouseDock.Views
         {
             if (msg == WM_DEVICECHANGE)
             {
-                App.ScheduleDeviceRefresh();
                 if (_watchAudioEndpoints && _audioEndpointListener == null) InvalidateAudioInventory();
             }
             if (TaskbarCreated != 0 && msg == TaskbarCreated) App.RestoreTrayIcon();

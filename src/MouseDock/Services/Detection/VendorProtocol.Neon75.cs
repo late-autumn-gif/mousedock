@@ -14,11 +14,28 @@ namespace MouseDock.Services.Detection
             private bool _previousFull;
             private bool _previousCharge;
             private bool _lowerSeen;
+            private int _sleepFrames;
 
-            internal void Interrupted() => _previousFull = false;
+            internal void Interrupted()
+            {
+                _previousFull = false;
+                _sleepFrames = 0;
+            }
+
+            // 仅主动请求的连续两帧明确休眠才算休眠，超时、忙及被动缓存均不算。
+            internal bool ConfirmSleep(ReadOnlySpan<byte> frame)
+            {
+                bool asleep = frame.Length == 65 && frame[0] == 0 && frame[1] == 0 &&
+                    frame[2] <= 100 && frame[4] == 1 && frame[10] <= 1;
+                _previousFull = false;
+                if (!asleep) { _sleepFrames = 0; return false; }
+                _valid = 0;
+                return ++_sleepFrames >= 2;
+            }
 
             internal bool Confirm(int level, bool charging)
             {
+                _sleepFrames = 0;
                 _valid++;
                 _lowerSeen |= level < 99;
                 bool confirmed = level == 100
@@ -66,7 +83,7 @@ namespace MouseDock.Services.Detection
             }
         }
 
-        private static readonly Dictionary<string, Neon75BatteryHistory> Neon75History = new();
+        private static readonly Dictionary<string, Neon75BatteryHistory> Neon75History = new(StringComparer.OrdinalIgnoreCase);
 
         // 旧版通用缓存中的 100 可能来自未验证的历史数据，只信任新版独立键。
         private static string Neon75CacheKey(string key) => key + ":neon75-f7-v2";
@@ -105,10 +122,11 @@ namespace MouseDock.Services.Detection
             return true;
         }
 
-        public static int TryReadNeon75(ushort vid, ushort pid, bool allowQuery, out bool charging, out bool stale)
+        public static int TryReadNeon75(ushort vid, ushort pid, bool allowQuery, out bool charging, out bool stale,
+            out bool sleeping, string path)
         {
-            charging = false; stale = false;
-            if (!IsNeon75Air(vid, pid)) return -1;
+            charging = false; stale = false; sleeping = false;
+            if (!IsNeon75Air(vid, pid) || string.IsNullOrEmpty(path)) return -1;
             string key = InstanceScope.Current ?? $"{vid:X4}:{pid:X4}";
             var scan = BatteryReplay.Current;
             bool persistentCache = InstanceScope.Current != null && scan == null;
@@ -120,85 +138,99 @@ namespace MouseDock.Services.Detection
             string channel = null;
             void Record(string status, int level = -1) =>
                 scan?.AddQuery(instance ?? key, channel, "Neon75Feature", status, "VGN Neon75 Air", level, trace);
-            foreach (string path in Paths(vid, pid))
+            IntPtr h = CreateFile(path, GENERIC_READ | GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE,
+                IntPtr.Zero, OPEN_EXISTING, 0, IntPtr.Zero);
+            if (h == IntPtr.Zero || h == new IntPtr(-1))
             {
-                IntPtr h = CreateFile(path, GENERIC_READ | GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE,
-                    IntPtr.Zero, OPEN_EXISTING, 0, IntPtr.Zero);
-                if (h == IntPtr.Zero || h == new IntPtr(-1))
-                {
-                    trace?.Add("open", false, nativeError: Marshal.GetLastWin32Error());
-                    continue;
-                }
-                try
-                {
-                    var caps = Caps(h);
-                    if (!IsNeon75StatusChannel(vid, pid, caps.UsagePage, caps.Usage, caps.FeatureReportByteLength)) continue;
-                    // 同一实例若有多个匹配接口，回放也只使用本接口的请求与应答。
-                    if (channel != null && scan != null) trace = new BatteryReplay.Trace();
-                    channel = path;
-                    var replies = new Neon75Replies();
-                    for (int attempt = 0; attempt < (allowQuery ? 3 : 1); attempt++)
-                    {
-                        if (allowQuery)
-                        {
-                            var request = BuildNeon75StatusRequest();
-                            bool sent = HidD_SetFeature(h, request, request.Length);
-                            trace?.Add("set-feature", sent, raw: request, keep: true,
-                                nativeError: sent ? null : Marshal.GetLastWin32Error());
-                            if (!sent) { replies.Interrupted(); continue; }
-                            Thread.Sleep(20);
-                        }
-                        var response = new byte[65];
-                        bool received = HidD_GetFeature(h, response, response.Length);
-                        int? error = received ? null : Marshal.GetLastWin32Error();
-                        int level = -1;
-                        bool charge = false;
-                        bool valid = received && TryParseNeon75Status(response, out level, out charge);
-                        if (trace != null)
-                        {
-                            var evidence = received ? new byte[response.Length] : null;
-                            if (received)
-                                foreach (int index in new[] { 0, 1, 2, 4, 10 }) evidence[index] = response[index];
-                            trace.Add("get-feature", valid, raw: evidence, keep: received,
-                                result: !received ? "read-failed" : valid ? "accepted" :
-                                    response[4] != 0 ? "asleep-or-not-ready" : "invalid-status-frame",
-                                nativeError: error);
-                        }
-                        if (!valid) { replies.Interrupted(); continue; }
-                        if (!allowQuery)
-                        {
-                            int cached = history.Level >= 0 ? history.Level : level == 100 ? PreviousLevel() : level;
-                            stale = cached >= 0;
-                            Record("Cached");
-                            return cached;
-                        }
-                        if (!replies.Confirm(level, charge)) continue;
-                        // 显示接收器上报值。百分比本身不代表充电中或已充满。
-                        if (!history.TryAccept(level, Environment.TickCount64))
-                        {
-                            Record(level == 100 ? "Reported100Unverified" : "ReportedJumpUnverified", level);
-                            int previous = PreviousLevel();
-                            stale = previous >= 0;
-                            return previous;
-                        }
-                        charging = charge;
-                        if (persistentCache && (!_lastGood.TryGetValue(Neon75CacheKey(key), out int saved) || saved != level))
-                        {
-                            _lastGood.Remove(key);
-                            _lastGood[Neon75CacheKey(key)] = level;
-                            SaveBatteryCache();
-                        }
-                        Record(charge ? "Charging" : "Online", level);
-                        return level;
-                    }
-                }
-                catch (Exception ex) { trace?.Add("exception", false, result: ex.GetType().Name); }
-                finally { CloseHandle(h); }
+                trace?.Add("open", false, nativeError: Marshal.GetLastWin32Error());
+                return Unavailable(out stale);
             }
-            Record(channel == null ? "NoMatchingChannel" : "NoValidatedReply");
-            int lastKnown = PreviousLevel();
-            stale = lastKnown >= 0;
-            return lastKnown;
+            try
+            {
+                var attributes = new HIDD_ATTRIBUTES { Size = Marshal.SizeOf<HIDD_ATTRIBUTES>() };
+                if (!HidD_GetAttributes(h, ref attributes) || attributes.VendorID != vid || attributes.ProductID != pid) return Unavailable(out stale);
+                var caps = Caps(h);
+                if (!IsNeon75StatusChannel(vid, pid, caps.UsagePage, caps.Usage, caps.FeatureReportByteLength)) return Unavailable(out stale);
+                channel = path;
+                var replies = new Neon75Replies();
+                for (int attempt = 0; attempt < (allowQuery ? 3 : 1); attempt++)
+                {
+                    if (allowQuery)
+                    {
+                        var request = BuildNeon75StatusRequest();
+                        bool sent = HidD_SetFeature(h, request, request.Length);
+                        trace?.Add("set-feature", sent, raw: request, keep: true,
+                            nativeError: sent ? null : Marshal.GetLastWin32Error());
+                        if (!sent) { replies.Interrupted(); continue; }
+                        Thread.Sleep(attempt == 2 ? 20 : 5);
+                    }
+                    var response = new byte[65];
+                    bool received = HidD_GetFeature(h, response, response.Length);
+                    int? error = received ? null : Marshal.GetLastWin32Error();
+                    int level = -1;
+                    bool charge = false;
+                    bool valid = received && TryParseNeon75Status(response, out level, out charge);
+                    if (trace != null)
+                    {
+                        var evidence = received ? new byte[response.Length] : null;
+                        if (received)
+                            foreach (int index in new[] { 0, 1, 2, 4, 10 }) evidence[index] = response[index];
+                        trace.Add("get-feature", valid, raw: evidence, keep: received,
+                            result: !received ? "read-failed" : valid ? "accepted" :
+                                response[4] != 0 ? "asleep-or-not-ready" : "invalid-status-frame",
+                            nativeError: error);
+                    }
+                    if (!valid)
+                    {
+                        if (!received || !allowQuery) replies.Interrupted();
+                        else if (replies.ConfirmSleep(response))
+                        {
+                            sleeping = true;
+                            int last = PreviousLevel();
+                            stale = last >= 0;
+                            Record("Sleeping");
+                            return last;
+                        }
+                        continue;
+                    }
+                    if (!allowQuery)
+                    {
+                        int cached = history.Level >= 0 ? history.Level : level == 100 ? PreviousLevel() : level;
+                        stale = cached >= 0;
+                        Record("Cached");
+                        return cached;
+                    }
+                    if (!replies.Confirm(level, charge)) continue;
+                    // 显示接收器上报值。百分比本身不代表充电中或已充满。
+                    if (!history.TryAccept(level, Environment.TickCount64))
+                    {
+                        Record(level == 100 ? "Reported100Unverified" : "ReportedJumpUnverified", level);
+                        int previous = PreviousLevel();
+                        stale = previous >= 0;
+                        return previous;
+                    }
+                    charging = charge;
+                    if (persistentCache && (!_lastGood.TryGetValue(Neon75CacheKey(key), out int saved) || saved != level))
+                    {
+                        _lastGood.Remove(key);
+                        _lastGood[Neon75CacheKey(key)] = level;
+                        SaveBatteryCache();
+                    }
+                    Record(charge ? "Charging" : "Online", level);
+                    return level;
+                }
+            }
+            catch (Exception ex) { trace?.Add("exception", false, result: ex.GetType().Name); }
+            finally { CloseHandle(h); }
+            return Unavailable(out stale);
+
+            int Unavailable(out bool cached)
+            {
+                Record(channel == null ? "NoMatchingChannel" : "NoValidatedReply");
+                int last = PreviousLevel();
+                cached = last >= 0;
+                return last;
+            }
 
             int PreviousLevel()
             {

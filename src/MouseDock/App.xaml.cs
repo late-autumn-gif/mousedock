@@ -208,7 +208,6 @@ namespace MouseDock
                 UpdateTrayIcon();
                 SaveSettings();
             };
-            Battery.Poll();
 
             if (e.Args.Contains("--shot"))
             {
@@ -302,6 +301,13 @@ namespace MouseDock
                 return;
             }
 
+            // 接收顶层窗口广播，即使只有托盘或悬浮图标也能及时发现设备变化。
+            _deviceEvents = new DeviceChangeListener(Battery);
+            Exit += (_, _) =>
+            {
+                _deviceEvents?.Dispose();
+                Battery?.Dispose();
+            };
             RestoreStartupSurface();
             SessionEnding += (_, _) => SaveWindowPositions();
             Dispatcher.BeginInvoke(new Action(() => ShowStartupNotice(existingProfile)), DispatcherPriority.ApplicationIdle);
@@ -1063,23 +1069,9 @@ namespace MouseDock
             // 设置窗口不跟面板缩放：它是固定尺寸的配置面板，放大缩小只会让控件挤成一团。
         }
 
-        private static DispatcherTimer _deviceDebounce;
+        private DeviceChangeListener _deviceEvents;
 
-        /// <summary>设备插拔后立即刷新（去抖 700ms，等系统枚举完）。</summary>
-        public static void ScheduleDeviceRefresh()
-        {
-            if (_deviceDebounce == null)
-            {
-                _deviceDebounce = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(700) };
-                _deviceDebounce.Tick += (_, __) =>
-                {
-                    _deviceDebounce.Stop();
-                    Battery?.Poll();
-                };
-            }
-            _deviceDebounce.Stop();
-            _deviceDebounce.Start();
-        }
+        public static void ScheduleDeviceRefresh() => Battery?.Poll();
 
         public static void SaveDeviceSelection()
         {

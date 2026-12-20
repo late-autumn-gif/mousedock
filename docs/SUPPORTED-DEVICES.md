@@ -42,7 +42,7 @@
 
 - **DW** 使用同一实例唯一的 `FF03` 输出和 `FF04` 输入集合，报告号分别为 `08` 和 `09`，各 16 字节。依次查询接收器版本、鼠标版本、电压、鼠标版本。限定接收器 `8507/8511`、鼠标 `2524/2526` 或初代 U2 的 `2511`。前后版本不一致、清零或电压超界时丢弃读数。电压可能滞后，非零固件版本不能证明采样时间。所选档位显示为「≈低」「≈中」「≈高」，不参与百分比历史和低电量提醒，也不据此判断充电或满电。依据见 [U2-DW 关机对照记录](https://github.com/0Mercy/U2-dw-battery-monitor/blob/main/diagnostics/PROTOCOL.md)和[各系列的固件阈值](https://github.com/SHISGAY114514/pulse-wireless-battery/blob/main/docs/ZOWIE_SUPPORT.md)。
 - **EC-CW** 限定[实测的 `00FF:0001` 集合](https://github.com/victorsalomao/peribattery/commit/bc1e689bf1a8d558dc8df8876849ef01595328d0)，Windows 无编号输入和输出各 65 字节。仅查询 `A5 03`，校验小端毫伏、百分比和 `EC` 标记，要求连续两轮百分比相同。仅相差 1% 时在原时限内补读一次。USB 供电不等于正在充电。[有线 PID 与字段资料](https://github.com/victorsalomao/peribattery/blob/887bae849f770ba508a61cb2c81c9caa66c3bcc4/src/devices/zowie.rs)。零电压不产生鼠标条目。依据见 [EC1-CW 公开协议](https://github.com/yleshchuk/zowie-battery)和 [EC2-CW 读取记录](https://github.com/victorsalomao/peribattery/commit/22514076474c29f723475007fb3710b852337a78)。
-- **U2-EW** 使用同实例的 `FF03/FF04` 接口对，在电池查询前后分别检查连接和配对型号。仅接受在线的 `22` 型号、0–100% 和明确的 0/1 充电标志。含报告号的 `09 VH VL SOC CH C8` 中，电压为大端厘伏，SOC 是原生百分比，CH 为 1 才显示充电。依据见[卓威官方下载页](https://zowie.benq.com/en-us/support/products/mouse/u2-ew/download.html)及[公开实机回包](https://github.com/SHISGAY114514/pulse-wireless-battery/blob/main/docs/ZOWIE_SUPPORT.md)。
+- **U2-EW** 使用同实例的 `FF03/FF04` 接口对，在电池查询前后分别检查连接和配对型号。仅接受在线的 `22` 型号、0–100% 和明确的 0/1 充电标志。含报告号的 `09 VH VL SOC CH C8` 中，电压为大端厘伏，SOC 是原生百分比，CH 为 1 才显示充电。USB 两次百分比相差 1 点时仅补查一次，要求后两帧一致且三次充电标志不变。无线 DPI 后若明确收到离线或型号变更回复，整轮失效。仅 DPI 超时则保留已核实电量。排除与配对短包前缀相同的延迟 DPI 回包。均为离线验证。依据见[卓威官方下载页](https://zowie.benq.com/en-us/support/products/mouse/u2-ew/download.html)及[公开实机回包](https://github.com/SHISGAY114514/pulse-wireless-battery/blob/main/docs/ZOWIE_SUPPORT.md)。
 
 #### DW 和初代 U2 的 USB 直连证据
 
@@ -815,7 +815,7 @@ Sprime PM1 先接入 `1915:AC1C` 接收器。只读取本实例唯一匹配的 `
 | AULA 其它接收器 | `3554:FA09` | ✅ | ⚠️ 待验证 | 同系列协议，多数可用 |
 | 狼蛛 AULA F99 | `3554:FA09` 2.4G / `258A:010C` 有线 | ✅ 仅能按产品名 | ❌ 2.4G 读不到 | 520 字节 Feature 已由 OemDrv.exe `FUN_00491210` 证实（`09 chk 09 01 01 seq len`，reply[8] 电量）；但实机 2.4G 接收器 3554:FA09 的 HID 集合最大 Feature 只有 8 字节，没有 520 字节集合；有线 258A:010C 待实机 |
 | 狼蛛 AULA SC630 Pro | 精确产品串 `AULA-SC630Pro Gaming Mouse` | ✅ 需匹配专用集合 | ⚠️ 已启用，待实机验证 | FF01/0001，41 字节 Feature 6，命令 `81` + seq，`[10]&0x7F` 电量、bit7 充电；两次有效响应，拒绝错误非零 seq，兼容零回显并记录诊断；连接模式不猜 |
-| VGN Neon75 Air | `391D:2A05` | ✅ | ✅ F7 状态查询 | 本机实测82%、未充电；见 [协议说明](VGN-NEON75-AIR.md) |
+| VGN Neon75 Air | `391D:2A05` | ✅ | ✅ F7 状态查询 | 本机 2.4G 已读到 82%、100% 和 99%，连续两帧确认休眠时调暗上次读数。充电精度待测。见 [协议说明](VGN-NEON75-AIR.md) |
 | WOB Rainy 75 | `320F:5055` 有线 / `320F:5088` 2.4G | ✅ 明确名称确认型号；泛称保留原名 | ⚠️ 专用路径启用，待实机 | FF1C/0092 64/64/0；两次有效电量；[8]百分比、[9]==1充电，响应校验和不要求回显20；共享电量响应不确认型号，见[说明](ATK-ZERO-RAINY75.md) |
 | ATK V75X | `320F:5088` 2.4G / `320F:5055` 有线 | ✅ 需产品名 | ⚠️ 已实现，待实机验证 | FF1C/0092，`04 lo hi 1A`；应答 `[8]` 电量、`[9]==2` 充电；与 Rainy/VGN 共用号 |
 | ATK ZERO | `373B:1154` 有线 / `373B:1155`、`124F` 接收器 | ✅ 接收器两次身份确认 | ⚠️ 专用路径启用，待实机 | FF05/0001 64/64/0 report08；两次0x89 CID/MID=1/1后两次电量，充电独立，未就绪帧跳过；11D8参考COMPX路径保持 |
