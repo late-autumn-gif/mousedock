@@ -68,8 +68,9 @@ namespace MouseDock.Models
         public int Dpi
         {
             get => _dpi;
-            set { if (_dpi == value) return; _dpi = value; Raise(nameof(Dpi)); Raise(nameof(DpiLabel)); Raise(nameof(DpiTooltip)); }
+            set { if (_dpi == value) return; _dpi = value; Raise(nameof(Dpi)); Raise(nameof(ShowZowieDpi)); Raise(nameof(DpiLabel)); Raise(nameof(DpiTooltip)); }
         }
+        public bool ShowZowieDpi => IsZowieMouse && _dpi > 0 && _connected && _recognitionEnabled && !_stale;
         public string DpiLabel => _dpi <= 0 ? (_dpiSettings?.HardwareStages != null
                 ? $"DPI — · 档位 {_dpiSettings.StageNumber(_dpiSettings.Index)}" : "DPI —") :
             _dpiSettings?.SeparateAxes == true
@@ -128,7 +129,7 @@ namespace MouseDock.Models
         public bool Connected
         {
             get => _connected;
-            set { if (_connected == value) return; _connected = value; Raise(nameof(Connected)); Raise(nameof(CanChangeDpi)); Raise(nameof(LevelText)); Raise(nameof(StatusText)); Raise(nameof(IsChargingActive)); Raise(nameof(IsFullActive)); Raise(nameof(ChargeMark)); Raise(nameof(HasChargeMark)); Raise(nameof(IsDisplayEligible)); Raise(nameof(MiniText)); }
+            set { if (_connected == value) return; _connected = value; Raise(nameof(Connected)); Raise(nameof(ShowZowieDpi)); Raise(nameof(CanChangeDpi)); Raise(nameof(LevelText)); Raise(nameof(StatusText)); Raise(nameof(IsChargingActive)); Raise(nameof(IsFullActive)); Raise(nameof(ChargeMark)); Raise(nameof(HasChargeMark)); Raise(nameof(IsDisplayEligible)); Raise(nameof(MiniText)); }
         }
 
         public bool Selected
@@ -145,7 +146,7 @@ namespace MouseDock.Models
         public bool RecognitionEnabled
         {
             get => _recognitionEnabled;
-            set { if (_recognitionEnabled == value) return; _recognitionEnabled = value; Raise(nameof(RecognitionEnabled)); Raise(nameof(CanChangeDpi)); Raise(nameof(IsDisplayEligible)); Raise(nameof(ManagementStatus)); }
+            set { if (_recognitionEnabled == value) return; _recognitionEnabled = value; Raise(nameof(RecognitionEnabled)); Raise(nameof(ShowZowieDpi)); Raise(nameof(CanChangeDpi)); Raise(nameof(IsDisplayEligible)); Raise(nameof(ManagementStatus)); }
         }
         public bool IsDisplayEligible => Connected && Selected && !Hidden && RecognitionEnabled;
         public string ManagementStatus => !RecognitionEnabled ? "已取消识别 · 右键可重新识别" : Hidden ? "已隐藏 · 勾选可恢复" : Selected ? "已显示" : "未显示";
@@ -213,7 +214,7 @@ namespace MouseDock.Models
             {
                 if (_stale == value) return;
                 _stale = value;
-                Raise(nameof(IsStale));
+                Raise(nameof(IsStale)); Raise(nameof(ShowZowieDpi));
                 if (IsZowieMouse) { Raise(nameof(LevelText)); Raise(nameof(CompactLevelText)); Raise(nameof(MiniText)); }
                 Raise(nameof(ValueOpacity));
                 Raise(nameof(IsChargingActive)); Raise(nameof(IsFullActive)); Raise(nameof(ChargeMark)); Raise(nameof(HasChargeMark));

@@ -22,6 +22,18 @@ internal static class ZowieRegression
     private static byte[][] EwReplies(int level = 57, int charging = 0) =>
         [Frame("0901C8"), Frame("0922C8"), Frame($"090185{level:X2}{charging:X2}C802"), Frame("0901C8"), Frame("0922C8")];
 
+    private static byte[][] EwCable(int level = 57, int charging = 0) =>
+        [EwReplies(level, charging)[2], EwReplies(level, charging)[2]];
+    private static byte[][] U2Cache() => [Frame("09802701C8"), Voltage(397)];
+    // 六份固件用相同的合成配置运行 07 读取处理程序，得到下面的 USB 响应布局。
+    private static byte[] Settings(int stage) => Frame($"09FF{stage:X2}02020000000E060E06C8");
+    private static byte[][] WithDpi(ushort pid, int stage) => pid switch
+    {
+        EwUsb => [.. EwCable(), Frame($"09{32 + stage:X2}060EC8")],
+        0x8020 or 0x8021 => [.. EwReplies(), Frame($"09{32 + stage:X2}060EC8"), Frame("0901C8"), Frame("0922C8")],
+        _ => [.. Wired(pid, 2), Settings(stage)]
+    };
+
     private sealed class Wire(ushort pid, byte[][] replies) : ReferenceBatteryProtocol.ILink
     {
         internal readonly List<byte> Commands = [];
@@ -61,16 +73,21 @@ internal static class ZowieRegression
             var invalid = Read(pid, frames);
             Check(invalid is { Level: -1, Model: null, CachedCentivolts: null, ChargingKnown: false }, why);
         }
-        foreach (ushort pid in new ushort[] { Dw, Cw, CwUsb, FkUsb, S2Usb, ZaUsb, EcUsb, U2Usb, U2DwUsb, 0x8020, 0x8021 })
+        foreach (ushort pid in new ushort[] { Dw, Cw, CwUsb, FkUsb, S2Usb, ZaUsb, EcUsb, U2Usb, U2DwUsb, 0x8020, 0x8021, EwUsb, U2Receiver })
         {
             Check(DeviceRoutes.IsKnown(Vid, pid, "") && DeviceRoutes.Find(Vid, pid, "") is { Reader: Reader, Kind: DeviceKind.Other },
                 "receiver not a mouse until its reply");
-            Check(!Matches(0x0C45, pid) && !Matches(Vid, 0x8008) && !Matches(Vid, 0x8022), "unsupported transport");
+            Check(!Matches(0x0C45, pid) && !Matches(Vid, 0x8023) && !Matches(Vid, 0x8027), "unsupported transport");
             var trace = new BatteryReplay.Trace();
-            byte[][] frames = pid switch { Dw => DwReplies(), Cw or CwUsb => [CwReply(10), CwReply(10)], _ when VoltageUsb(pid) => Wired(pid, 2), _ => EwReplies() };
+            byte[][] frames = pid switch { Dw => DwReplies(), U2Receiver => U2Cache(), EwUsb => EwCable(), Cw or CwUsb => [CwReply(10), CwReply(10)], _ when VoltageUsb(pid) => Wired(pid, 2), _ => EwReplies() };
             var wire = new Wire(pid, frames);
             var result = Exchange(pid, wire, wire, trace);
-            byte[] order = pid switch { Dw => [0x40, 0x25, 0x15, 0x25], Cw or CwUsb => [3, 3], _ when VoltageUsb(pid) => [0x40, 0x15, 0x40], _ => [0x55, 0x53, 0x15, 0x55, 0x53] };
+            byte[] order = pid switch
+            {
+                Dw => [0x40, 0x25, 0x15, 0x25], U2Receiver => [0x40, 0x15], Cw or CwUsb => [3, 3],
+                EwUsb => [0x15, 0x15, 0x35], _ when VoltageUsb(pid) => [0x40, 0x15, 0x40, 0x07],
+                _ => [0x55, 0x53, 0x15, 0x55, 0x53, 0x35]
+            };
             Check(wire.Commands.SequenceEqual(order), "strict request order");
             var allow = Rules(pid, IsCw(pid)).OutputAllowed!;
             byte[] wrong = Request(pid, order[0]);
@@ -106,26 +123,66 @@ internal static class ZowieRegression
             string identity = pid switch
             {
                 U2Usb => "ZOWIE U2", S2Usb => "ZOWIE S2-DW", U2DwUsb => "ZOWIE U2-DW",
-                0x8020 or 0x8021 => EwModel, _ => ""
+                0x8020 or 0x8021 or EwUsb => EwModel, _ => ""
             };
-            Check(detected is { Kind: DeviceKind.Mouse, PeripheralConfirmed: true } &&
+            Check(detected is { Kind: DeviceKind.Mouse } && detected.PeripheralConfirmed == (pid != U2Receiver) &&
                 detected.ReceiverDiscovered == !IsUsb(pid) && detected.Transport == (IsUsb(pid) ? "USB" : "2.4G") &&
                 detected.Level == result.Level && detected.ConfirmedModel == identity, $"physical identity {pid:X4}");
             var displayed = new AutoDetectSource().UpdateFromDetection([detected!]).Single();
             Check(displayed.IsZowieMouse && displayed.Millivolts == result.Millivolts &&
                 (!VoltageUsb(pid) || displayed is { LevelText: "3.97V", HasLevel: false, Charging: false, IsStale: false }),
                 $"UI source {pid:X4} {displayed.Name} {displayed.LevelText}");
+            if (VoltageUsb(pid) || pid is EwUsb or 0x8020 or 0x8021)
+            {
+                int[] values = [400, 800, 1000, 1200, 1600, 3200, 1550];
+                for (int i = 0; i < values.Length; i++)
+                {
+                    var dpiTrace = new BatteryReplay.Trace();
+                    var sample = Read(pid, WithDpi(pid, i), dpiTrace);
+                    Check(sample.DpiValue == values[i] && sample.Dpi == null && sample.Level == result.Level,
+                        $"read-only stage {pid:X4}/{i}");
+                    Check(!dpiTrace.Snapshot().Any(s => s.Sequence is 7 or 0x35), "exclude settings from raw trace");
+                    Discover(sample);
+                    var item = physical.ToDevice();
+                    if (i == 4)
+                    {
+                        var scanDpi = new BatteryReplay.Scan();
+                        scanDpi.AddCollection(key, "test-path", Vid, pid, "ZOWIE", 0xFF04, 0, 16, 0, 0, false);
+                        scanDpi.Detected.Add(item);
+                        Check(scanDpi.Finish([key]).DpiObservations.Single() is
+                            { Current: 1600, Writable: false, Protocol: "Zowie", Slots.Length: 0 }, "read-only diagnostic");
+                    }
+                    var mouse = new AutoDetectSource().UpdateFromDetection([item]).Single();
+                    Check(mouse.ShowZowieDpi && mouse.DpiLabel == $"{values[i]} DPI" && !mouse.CanChangeDpi, "DPI display");
+                }
+                if (!VoltageUsb(pid))
+                {
+                    var chargingDpi = WithDpi(pid, 1);
+                    if (pid == EwUsb) chargingDpi[0][4] = chargingDpi[1][4] = 1;
+                    else chargingDpi[2][4] = 1;
+                    Discover(Read(pid, chargingDpi));
+                    var chargingMouse = new AutoDetectSource().UpdateFromDetection([physical.ToDevice()]).Single();
+                    Check(chargingMouse is { LevelText: "57%", IsChargingActive: true, Dpi: 800, ShowZowieDpi: true },
+                        "EW charge, percentage and DPI reach UI together");
+                }
+                Discover(result);
+                Check(physical.ToDevice().Dpi == -1, "DPI timeout clears last stage while keeping battery");
+            }
+            if (pid == U2Receiver)
+                Check(displayed.IsStale && displayed.LevelText == "3.97V" && !displayed.PeripheralConfirmed &&
+                    !displayed.HasLevel && !displayed.Charging, "original U2 cached voltage only");
             Discover(Reading.Failed("offline"));
             Check(physical.ToDevice() == null, "failed receiver cannot survive a successful scan");
             Check(pid switch
             {
+                U2Receiver => result is { Level: -1, ChargingKnown: false, CachedCentivolts: 397 },
                 Dw => result is { Level: -1, ChargingKnown: false, CachedCentivolts: 386 },
                 Cw or CwUsb => result is { Level: 10, ChargingKnown: false, Millivolts: 3713 },
                 _ when VoltageUsb(pid) => result is { Level: -1, ChargingKnown: false, Millivolts: 3970 },
                 _ => result is { Level: 57, ChargingKnown: true, Charging: false, Model: EwModel }
             }, "captured fields");
             BatteryReplay.Collection Endpoint(int n, ushort page, int input, int output, string ids) =>
-                new("r", n, Vid, pid, "ZOWIE", page, VoltageUsb(pid) ? (ushort)0 : (ushort)1, input, output, 0, false, false, ReportIds: ids);
+                new("r", n, Vid, pid, "ZOWIE", page, VoltageUsb(pid) || pid == U2Receiver ? (ushort)0 : (ushort)1, input, output, 0, false, false, ReportIds: ids);
             BatteryReplay.Collection[] endpoints = IsCw(pid) ? [Endpoint(1, 255, 65, 65, "IN[00] OUT[00] FEATURE[]")] :
                 [Endpoint(1, 0xFF03, 0, 16, "IN[] OUT[08] FEATURE[]"), Endpoint(2, 0xFF04, 16, 0, "IN[09] OUT[] FEATURE[]")];
             var query = new BatteryReplay.Query("r", null, Reader, result.Status.ToString(), result.Model, 99, trace.Snapshot());
@@ -133,6 +190,7 @@ internal static class ZowieRegression
             var replay = Replay(query.Samples);
             Check(pid switch
             {
+                U2Receiver => replay is { Percent: null, Charging: null, BatteryBand: "3.97V" },
                 Dw => replay is { Percent: null, Charging: null, BatteryBand: "3.86V" },
                 Cw or CwUsb => replay is { Percent: 10, Charging: null, Millivolts: 3713 },
                 _ when VoltageUsb(pid) => replay is { Percent: null, Charging: null, Millivolts: 3970, ValueKind: "usb-voltage" },
@@ -141,14 +199,16 @@ internal static class ZowieRegression
             Check(BatteryReplay.Replay(query with { Interface = 99 }, endpoints).ValueKind == "unavailable" &&
                 BatteryReplay.Replay(query, [.. endpoints, endpoints[0] with { Vid = 1 }]).ValueKind == "unavailable",
                 "foreign interface or vendor");
-            Check(Replay(query.Samples[..^1]).ValueKind == "unavailable" &&
+            // DPI 的独立失败诊断可能排在电池帧之后，截断必须针对最后一条电池响应。
+            var batterySamples = query.Samples.Where(s => s.Stage.StartsWith("zowie-", StringComparison.Ordinal)).ToArray();
+            Check(Replay(batterySamples[..^1]).ValueKind == "unavailable" &&
                 BatteryReplay.Replay(query, [.. endpoints, endpoints[0]]).ValueKind == "unavailable" &&
                 BatteryReplay.Replay(query, [endpoints[0] with { Receiver = "other" }, .. endpoints.Skip(1)]).ValueKind == "unavailable",
                 "incomplete or ambiguous capture");
-            var damaged = query.Samples.ToArray();
+            var damaged = batterySamples.ToArray();
             damaged[^1] = damaged[^1] with { Hex = new string('0', damaged[^1].Length * 2) };
             Check(Replay(damaged).ValueKind == "unavailable", "damaged response");
-            damaged[^1] = query.Samples[^1] with { At = query.Samples[0].At!.Value.AddSeconds(3) };
+            damaged[^1] = batterySamples[^1] with { At = batterySamples[0].At!.Value.AddSeconds(3) };
             Check(Replay(damaged).ValueKind == "unavailable", "late capture");
             for (int i = 0; i < frames.Length; i++)
             {
@@ -166,6 +226,8 @@ internal static class ZowieRegression
             foreach (int charge in new[] { 0, 1 })
             {
                 var ew = Read(0x8020, EwReplies(level, charge));
+                Check(Read(EwUsb, EwCable(level, charge)) is { ChargingKnown: true } cable &&
+                    cable.Level == level && cable.Charging == (charge == 1) && cable.Status == ew.Status, "EW cable SOC and charge");
                 Check(Read(0x8021, EwReplies(level, charge)) == ew, "EW second receiver");
                 Check(ew.Level == level && ew.Charging == (charge == 1), "EW level and independent charge");
             }
@@ -176,6 +238,16 @@ internal static class ZowieRegression
         {
             for (byte state = 0; state <= 2; state++)
                 Check(Read(pid, Wired(pid, state)) is { ChargingKnown: false, Millivolts: 3970, Level: -1 }, "opaque voltage status");
+            Check(Request(pid, 7).SequenceEqual(Convert.FromHexString("08B40700000000000000000000000044")) &&
+                !Rules(pid, false).OutputAllowed!(Frame("08B407")) && !Rules(pid, false).OutputAllowed!(Frame("08B406")),
+                "Only the exact read request is allowed");
+            foreach (int i in new[] { 0, 1, 2, 5, 8, 12, 15 })
+            {
+                var settings = Settings(6);
+                settings[i] ^= 0x80;
+                Check(Read(pid, [.. Wired(pid, 1), settings]) is { DpiValue: -1, Millivolts: 3970 },
+                    "Bad stage, padding or unequal axes never replace voltage");
+            }
             Reject(pid, Wired(pid, 3), "unknown status");
             Reject(pid, Wired(pid == U2Usb ? EcUsb : U2Usb, 0), "wrong firmware");
             foreach (string hex in new[] { "09012C00C8", "0901F400C8", "0901C300C8", "09018D01C801", "09018D0100", "08018D00C8" })
@@ -205,6 +277,33 @@ internal static class ZowieRegression
         Reject(Cw, [CwReply(101)], "CW out of range");
         var cw = CwReply(0); cw[0] = cw[1] = 0; Reject(Cw, [cw, cw], "CW disconnected");
         cw = CwReply(4); cw[3] = 0; Reject(Cw, [cw, cw], "CW marker");
+        var mismatch = U2Cache();
+        mismatch[0][3] = 0;
+        var stopped = new Wire(U2Receiver, mismatch);
+        Check(Exchange(U2Receiver, stopped, stopped, null).Model == null && stopped.Commands.Count == 1,
+            "Wrong receiver signature suppresses B415");
+        Reject(U2Receiver, [U2Cache()[0], Voltage(300)], "saturated cache");
+        Check(!Rules(U2Receiver, false).OutputAllowed!(Frame("08B425")) &&
+            !Rules(Dw, false).OutputAllowed!(Request(EcUsb, 7)), "no cross-family queries");
+        Reject(EwUsb, [EwCable(0)[0], EwCable(1)[0]], "unstable USB percentage");
+        Reject(EwUsb, [EwCable(80, 1)[0], EwCable(80)[0]], "unstable USB charge");
+        Reject(EwUsb, EwCable(101), "invalid USB level");
+        Reject(EwUsb, EwCable(30, 2), "invalid USB flag");
+        foreach (string hex in new[] { "09270000C8", "09260063C8", "0926A411C8", "09240000E6", "08240000C8" })
+            Check(Read(EwUsb, [.. EwCable(75, 1), Frame(hex)]) is { Level: 75, Charging: true, DpiValue: -1 },
+                "invalid DPI must not suppress charging level");
+        Check(Read(EwUsb, [.. EwCable(), Frame("0926A410C8")]).DpiValue == 42000 &&
+            Read(EwUsb, [.. EwCable(), Frame("09260064C8")]).DpiValue == 100, "custom DPI boundaries");
+        Check(!Rules(EwUsb, false).OutputAllowed!(Frame("08B434")) &&
+            !Rules(EwUsb, false).OutputAllowed!(Frame("08B455")), "no settings writes or receiver commands");
+        var slow = new Wire(EwUsb, WithDpi(EwUsb, 5)) { DelayMs = 370 };
+        Check(Exchange(EwUsb, slow, slow, null) is { Level: 57, DpiValue: -1 }, "DPI time limit independent of power");
+        var failedFirmware = new Wire(EcUsb, [Frame("09252400C8"), .. Wired(EcUsb, 2), Settings(1)]);
+        Check(Exchange(EcUsb, failedFirmware, failedFirmware, null).Model == null && failedFirmware.Commands.Count == 1,
+            "unsupported firmware stops before the new command");
+        var rebound = WithDpi(0x8020, 3);
+        rebound[^1][1] = 0x23;
+        Check(Read(0x8020, rebound).DpiValue == -1, "repaired to different mouse during DPI read");
         Reject(0x8020, EwReplies(101), "invalid EW percentage");
         Reject(0x8020, EwReplies(80, 2), "invalid EW charging");
         foreach (int i in new[] { 0, 1, 3, 4 })

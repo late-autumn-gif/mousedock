@@ -169,6 +169,10 @@ internal static partial class BatteryReplay
                 return new(receiver, SafeLabel(device.ConfirmedModel), null, Array.Empty<int>(), null,
                     null, null, "unavailable", SafeLabel(device.DpiText));
 
+            if (hasCurrent && device.HandledBy == HandledBy.ExtraMouse &&
+                device.Detail?.StartsWith("04A5:", StringComparison.OrdinalIgnoreCase) == true)
+                return new(receiver, SafeLabel(device.ConfirmedModel), device.Dpi, [], null,
+                    "Zowie", false, "captured", "只读当前 DPI");
             return new(receiver, SafeLabel(device.ConfirmedModel), hasCurrent ? device.Dpi : null,
                 state?.Values?.ToArray() ?? device.DpiSlots ?? Array.Empty<int>(), state?.Index,
                 state?.Protocol.ToString(), state?.Writable, "captured", SafeLabel(device.DpiText));

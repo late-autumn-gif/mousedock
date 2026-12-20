@@ -391,6 +391,14 @@
                                                   StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
                                         </Grid>
                                     </Button>
+                                    <!-- 卓威只有经过校验的当前值，不显示切档箭头或写入入口。 -->
+                                    <Grid x:Name="ZowieDpiRow" Grid.Row="1" Grid.ColumnSpan="2" Visibility="Collapsed"
+                                          Margin="0,7,0,0" ToolTip="{Binding DpiTooltip}">
+                                        <TextBlock x:Name="ZowieDpiTitle" Style="{StaticResource DockReadableText}"
+                                                   FontSize="12" Text="当前 DPI"/>
+                                        <TextBlock x:Name="ZowieDpiValue" Style="{StaticResource DockReadableText}"
+                                                   FontSize="12" Text="{Binding DpiLabel}" HorizontalAlignment="Right"/>
+                                    </Grid>
                                     <Border x:Name="DpiInlineHost" Grid.Row="2" Grid.ColumnSpan="2" Visibility="Collapsed"
                                             Margin="0,4,0,0" Background="Transparent"/>
                                 </Grid>
@@ -434,6 +442,9 @@
                                 <Setter TargetName="DeviceDpiButton" Property="Margin" Value="0,6,0,0"/>
                                 <Setter TargetName="DeviceDpiButton" Property="Padding" Value="0,6"/>
                             </DataTrigger>
+                            <DataTrigger Binding="{Binding ShowZowieDpi}" Value="True">
+                                <Setter TargetName="ZowieDpiRow" Property="Visibility" Value="Visible"/>
+                            </DataTrigger>
                             <DataTrigger Binding="{Binding HasContent, ElementName=HomeReading}" Value="True">
                                 <Setter TargetName="SeparatorLine" Property="Visibility" Value="Collapsed"/>
                                 <Setter TargetName="DeviceStack" Property="Margin" Value="0"/>
@@ -464,6 +475,8 @@
                                 <Setter TargetName="DeviceDpiButton" Property="Padding" Value="6,3"/>
                                 <Setter TargetName="DeviceDpiButton" Property="Margin" Value="0,5,0,0"/>
                                 <Setter TargetName="DeviceDpiButton" Property="Background" Value="{Binding Readability.AudioTrack, RelativeSource={RelativeSource AncestorType=Window}}"/>
+                                <Setter TargetName="ZowieDpiTitle" Property="Visibility" Value="Collapsed"/>
+                                <Setter TargetName="ZowieDpiValue" Property="HorizontalAlignment" Value="Center"/>
                                 <Setter TargetName="DpiSettingTitle" Property="Visibility" Value="Collapsed"/>
                                 <Setter TargetName="DpiSettingValue" Property="Visibility" Value="Visible"/>
                                 <Setter TargetName="DpiSettingValue" Property="FontSize" Value="12"/>

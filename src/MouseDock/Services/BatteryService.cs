@@ -608,6 +608,7 @@ namespace MouseDock.Services
                         Devices[i].Level = -1;
                         Devices[i].Charging = Devices[i].ChargeFull = false;
                         Devices[i].PeripheralConfirmed = false;
+                        ClearZowieDpi(Devices[i]);
                         Devices[i].IsStale = false;
                     }
                     Devices[i].Millivolts = null;
@@ -712,6 +713,7 @@ namespace MouseDock.Services
         {
             _sc580Zeros.Remove(device.Id);
             ScheduleSc580Confirmation();
+            ClearZowieDpi(device);
             _preferences.Enable(device, forceRefresh: true);
             foreach (string key in DevicePreferences.Keys(device)) _pendingCacheReset.Add(key);
             // Query again without deleting the last real percentage or confirmed
@@ -727,8 +729,17 @@ namespace MouseDock.Services
             Poll();
         }
 
+        private static void ClearZowieDpi(DeviceInfo device)
+        {
+            if (!device.IsZowieMouse) return;
+            device.Dpi = -1;
+            device.DpiSettings = null;
+            device.DpiCapturedAt = default;
+        }
+
         private void ClearReading(DeviceInfo device)
         {
+            ClearZowieDpi(device);
             _sc580Zeros.Remove(device.Id);
             ScheduleSc580Confirmation();
             _lastKnown.Remove(device.Id);

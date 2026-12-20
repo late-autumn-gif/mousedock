@@ -42,6 +42,11 @@ public static partial class HidDiscovery
                 bucket.BatterySource = ""; bucket.ExtraModel = null;
                 bucket.CachedCentivolts = null;
                 bucket.ZowieMouseFirmware = null;
+                if (route.Family == ZowieProtocol.Family)
+                {
+                    bucket.Dpi = -1;
+                    bucket.DpiSettings = null;
+                }
                 bucket.Millivolts = null;
             }
             var trace = new BatteryReplay.Trace();
@@ -111,11 +116,11 @@ public static partial class HidDiscovery
             bool valid = reading.Level is >= 0 and <= 100 && active;
             trace.Add("reader-result", active, result: BatteryReplay.SafeLabel(reading.Diagnostic));
             Record(reading.Status.ToString(), reading.Model, valid && !reading.IsBatteryEstimated ? reading.Level : -1);
-            bool dwCache = route.Family == ZowieProtocol.Family && bucket.Pid == ZowieProtocol.Dw &&
+            bool zowieCache = route.Family == ZowieProtocol.Family && ZowieProtocol.CachedReceiver(bucket.Pid) &&
                 reading.CachedCentivolts is > 300 and <= 450;
             bool wiredVoltage = route.Family == ZowieProtocol.Family && ZowieProtocol.VoltageUsb(bucket.Pid) &&
                 reading.Millivolts is > 3000 and <= 4500 && !string.IsNullOrEmpty(reading.Model);
-            bool confirmedIdentity = dwCache || wiredVoltage || (route.MouseIdentityName != null && reading.MouseTypeConfirmed &&
+            bool confirmedIdentity = zowieCache || wiredVoltage || (route.MouseIdentityName != null && reading.MouseTypeConfirmed &&
                 reading.Model == route.MouseIdentityName);
             if (active && (valid || reading.ChargingKnown || confirmedIdentity))
             {
@@ -141,7 +146,7 @@ public static partial class HidDiscovery
                 destination.ChargeFull = reading.Status == ReferenceBatteryProtocol.State.Full;
                 destination.BatterySource = route.Reader + " · " + reading.Diagnostic;
                 destination.ExtraModel = reading.Model;
-                if (dwCache)
+                if (zowieCache)
                 {
                     destination.ReadStale = true;
                     destination.CachedCentivolts = reading.CachedCentivolts;

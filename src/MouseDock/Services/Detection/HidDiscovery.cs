@@ -1849,9 +1849,9 @@ namespace MouseDock.Services.Detection
                 if (ExtraRoute?.Family == ZowieProtocol.Family)
                 {
                     // DW/CW 的尺寸与型号选择属于本机偏好，不能作为硬件确认的型号写入报告。
-                    device.PeripheralConfirmed = ExtraModel != null;
+                    device.PeripheralConfirmed = ExtraModel != null && Pid != ZowieProtocol.U2Receiver;
                     device.ReceiverDiscovered = !ZowieProtocol.IsUsb(Pid);
-                    if (Pid is ZowieProtocol.Dw or ZowieProtocol.FkUsb or ZowieProtocol.EcUsb or ZowieProtocol.ZaUsb ||
+                    if (Pid is ZowieProtocol.U2Receiver or ZowieProtocol.Dw or ZowieProtocol.FkUsb or ZowieProtocol.EcUsb or ZowieProtocol.ZaUsb ||
                         ZowieProtocol.IsCw(Pid)) device.ConfirmedModel = "";
                     if (ZowieProtocol.VoltageUsb(Pid) && Millivolts.HasValue) device.Note = BatterySource;
                     if (CachedCentivolts is int cv)

@@ -17,6 +17,7 @@ internal static class ZowieChecks
         public string Key => "offline";
         public string Label => "ZOWIE fixture";
         internal bool Online = true;
+        internal bool DpiReady = true;
         public IEnumerable<DeviceInfo> Read()
         {
             if (!Online) yield break;
@@ -36,6 +37,7 @@ internal static class ZowieChecks
                     Detail = dw ? "04A5:800A" : id == "usb" ? "04A5:800D" : id == "cable" ? "04A5:8005" : id == "cw" ? "04A5:8006" : "04A5:8020",
                     Level = dw || id == "usb" ? -1 : 57,
                     Charging = id == "ew",
+                    Dpi = DpiReady ? id switch { "ew" => 42000, "usb" => 1600, _ => -1 } : -1,
                     IsStale = dw,
                     CachedCentivolts = dw ? 388 : null,
                     BatteryBand = dw ? "3.88V" : ""
@@ -122,12 +124,25 @@ internal static class ZowieChecks
             throw new Exception($"Unexpected ZOWIE DPI buttons in card window ({buttons.Length})");
         bool VisibleText(string text) => Descendants(board).OfType<TextBlock>().Any(b => b.IsVisible && b.Text == text);
         if (!VisibleText("3.97V") || !VisibleText("57%")) throw new Exception("Live card readings missing");
+        if (!VisibleText("42000 DPI") || !VisibleText("1600 DPI") || ew.CanChangeDpi || usb.CanChangeDpi)
+            throw new Exception("Missing read-only DPI or unexpected write access");
+        source.DpiReady = false;
+        Poll();
+        TaskbarEmbeddingChecks.Pump(240);
+        if (VisibleText("42000 DPI") || VisibleText("1600 DPI") || !VisibleText("57%") ||
+            !VisibleText("3.97V") || !ew.IsChargingActive) throw new Exception("DPI failure affected battery or left old DPI");
+        source.DpiReady = true;
+        Poll();
+        TaskbarEmbeddingChecks.Pump(240);
+        if (!VisibleText("42000 DPI") || !VisibleText("1600 DPI")) throw new Exception("DPI did not recover");
         source.Online = false;
         Poll();
         if (first.LevelText != "—" || second.LevelText != "—" || ew.IsChargingActive || ew.Charging || ew.HasLevel ||
             cable.HasLevel || usb.LevelText != "—" || usb.Millivolts.HasValue || ew.Millivolts.HasValue)
             throw new Exception("Missed scan retained battery or charge");
         TaskbarEmbeddingChecks.Pump(450);
+        if (ew.Dpi > 0 || usb.Dpi > 0 || VisibleText("42000 DPI") || VisibleText("1600 DPI"))
+            throw new Exception("Card retained old DPI");
         if (VisibleText("3.97V") || VisibleText("57%")) throw new Exception("Card retained old reading");
         dock.Close();
         settings.Close();
