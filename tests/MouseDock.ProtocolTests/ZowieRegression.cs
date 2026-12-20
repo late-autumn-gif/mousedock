@@ -25,7 +25,7 @@ internal static class ZowieRegression
     private static byte[][] EwCable(int level = 57, int charging = 0) =>
         [EwReplies(level, charging)[2], EwReplies(level, charging)[2]];
     private static byte[][] U2Cache() => [Frame("09802701C8"), Voltage(397)];
-    // 六份固件用相同的合成配置运行 07 读取处理程序，得到下面的 USB 响应布局。
+    // 十一份固件用相同的合成配置运行 07 读取处理程序，得到下面的 USB 响应布局。
     private static byte[] Settings(int stage) => Frame($"09FF{stage:X2}02020000000E060E06C8");
     private static byte[][] WithDpi(ushort pid, int stage) => pid switch
     {
@@ -130,6 +130,7 @@ internal static class ZowieRegression
                 detected.Level == result.Level && detected.ConfirmedModel == identity, $"physical identity {pid:X4}");
             var displayed = new AutoDetectSource().UpdateFromDetection([detected!]).Single();
             Check(displayed.IsZowieMouse && displayed.Millivolts == result.Millivolts &&
+                displayed.ZowieChargeMode == (VoltageUsb(pid) ? true : (bool?)null) &&
                 (!VoltageUsb(pid) || displayed is { LevelText: "3.97V", HasLevel: false, Charging: false, IsStale: false }),
                 $"UI source {pid:X4} {displayed.Name} {displayed.LevelText}");
             if (VoltageUsb(pid) || pid is EwUsb or 0x8020 or 0x8021)
@@ -193,7 +194,7 @@ internal static class ZowieRegression
                 U2Receiver => replay is { Percent: null, Charging: null, BatteryBand: "3.97V" },
                 Dw => replay is { Percent: null, Charging: null, BatteryBand: "3.86V" },
                 Cw or CwUsb => replay is { Percent: 10, Charging: null, Millivolts: 3713 },
-                _ when VoltageUsb(pid) => replay is { Percent: null, Charging: null, Millivolts: 3970, ValueKind: "usb-voltage" },
+                _ when VoltageUsb(pid) => replay is { Percent: null, Charging: null, Millivolts: 3970, ValueKind: "usb-voltage", ZowieChargeMode: true },
                 _ => replay is { Percent: 57, Charging: false, Millivolts: 3890 }
             }, "redacted replay ignores summary");
             Check(BatteryReplay.Replay(query with { Interface = 99 }, endpoints).ValueKind == "unavailable" &&
@@ -237,7 +238,11 @@ internal static class ZowieRegression
         foreach (ushort pid in new ushort[] { FkUsb, S2Usb, ZaUsb, EcUsb, U2Usb, U2DwUsb })
         {
             for (byte state = 0; state <= 2; state++)
-                Check(Read(pid, Wired(pid, state)) is { ChargingKnown: false, Millivolts: 3970, Level: -1 }, "opaque voltage status");
+            {
+                var power = Read(pid, Wired(pid, state));
+                Check(power is { ChargingKnown: false, Charging: false, Millivolts: 3970, Level: -1 } &&
+                    power.ZowieChargeMode == (state != 0), "power mode separate from charge/full and percent");
+            }
             Check(Request(pid, 7).SequenceEqual(Convert.FromHexString("08B40700000000000000000000000044")) &&
                 !Rules(pid, false).OutputAllowed!(Frame("08B407")) && !Rules(pid, false).OutputAllowed!(Frame("08B406")),
                 "Only the exact read request is allowed");
@@ -247,6 +252,23 @@ internal static class ZowieRegression
                 settings[i] ^= 0x80;
                 Check(Read(pid, [.. Wired(pid, 1), settings]) is { DpiValue: -1, Millivolts: 3970 },
                     "Bad stage, padding or unequal axes never replace voltage");
+            }
+            var older = Frame("09252400C8");
+            if (pid == U2Usb)
+                Reject(pid, [older, Voltage(397), older], "DW 2524 is not original U2");
+            else
+            {
+                int[] stages = [400, 800, 1000, 1200, 1600, 3200, 1550];
+                for (int stage = 0; stage < stages.Length; stage++)
+                {
+                    var read = Read(pid, [older, Wired(pid, 1)[1], older, Settings(stage)]);
+                    Check(read is { Level: -1, ChargingKnown: false, Millivolts: 3970, ZowieChargeMode: true } &&
+                        read.DpiValue == stages[stage], "DW 2524 charge mode, voltage and DPI");
+                }
+                var swapped = new Wire(pid, [older, Voltage(397), Wired(pid, 0)[0], Settings(0)]);
+                Check(Exchange(pid, swapped, swapped, null).Model == null && swapped.Commands.Count == 3,
+                    "known but changed firmware must stop before DPI");
+                Reject(pid, [Wired(pid, 0)[0], Voltage(397), older], "reverse firmware change");
             }
             Reject(pid, Wired(pid, 3), "unknown status");
             Reject(pid, Wired(pid == U2Usb ? EcUsb : U2Usb, 0), "wrong firmware");
@@ -307,7 +329,7 @@ internal static class ZowieRegression
             !Rules(EwUsb, false).OutputAllowed!(Frame("08B455")), "no settings writes or receiver commands");
         var slow = new Wire(EwUsb, WithDpi(EwUsb, 5)) { DelayMs = 370 };
         Check(Exchange(EwUsb, slow, slow, null) is { Level: 57, DpiValue: -1 }, "DPI time limit independent of power");
-        var failedFirmware = new Wire(EcUsb, [Frame("09252400C8"), .. Wired(EcUsb, 2), Settings(1)]);
+        var failedFirmware = new Wire(EcUsb, [Frame("09252500C8"), .. Wired(EcUsb, 2), Settings(1)]);
         Check(Exchange(EcUsb, failedFirmware, failedFirmware, null).Model == null && failedFirmware.Commands.Count == 1,
             "unsupported firmware stops before the new command");
         var rebound = WithDpi(0x8020, 3);
@@ -387,11 +409,17 @@ internal static class ZowieRegression
             var d = list[0];
             var pref = new DevicePreferences(new AppSettings { ZowieModels = new() { [d.Id] = model } });
             pref.Apply(d);
-            Check(d.Name == "ZOWIE " + model && d.LevelText == (model is "FK1-DW" or "ZA12-DW" ? "3.88V" : model.StartsWith("EC") ? "≈中" : "≈高") &&
+            Check(d.Name == "ZOWIE " + model && d.LevelText == ((model is "FK1-DW" or "ZA12-DW" || model.StartsWith("EC")) ? "3.88V" : "≈高") &&
                 d.ConfirmedModel == "" && d.StatusText.Contains("3.88V"), "model selection and thresholds");
         }
+        Check(UsbStatus("04A5:8009", "ZOWIE FK1-DW", 397, true) == "充电或已满" &&
+            UsbStatus("04A5:800C", "ZOWIE ZA12-DW", 397, false) == "常规模式" &&
+            UsbStatus("04A5:8009", "ZOWIE FK2-DW", 397, true) == "充电或已满 · ≈高" &&
+            UsbStatus("04A5:800C", "ZOWIE ZA13-DW", 375, false) == "常规模式 · ≈中" &&
+            UsbStatus("04A5:8007", "", 380, true) == "充电或已满", "USB bands require verified threshold and unambiguous voltage");
         Check(Band(375, "EC1-DW") == "≈低" && Band(376, "EC3-DW") == "≈中" && Band(390, "EC2-DW") == "≈高" &&
-            Band(373, "U2-DW") == "≈低" && Band(374, "S2-DW") == "≈中" && Band(381, "FK2-DW") == "≈高",
+            Band(387, "EC2-DW") == "≈中" && Band(389, "EC2-DW") == "≈高" &&
+            Band(372, "U2-DW") == "≈低" && Band(373, "U2-DW") == "3.73V" && Band(380, "ZA13-DW") == "3.80V" && Band(374, "S2-DW") == "≈中" && Band(381, "FK2-DW") == "≈高",
             "conservative LED boundaries");
         // 同一接收器换成 2511 时，先前的 EC 偏好不能给 U2 套用 EC 阈值。
         var oldReceiver = buckets[a];

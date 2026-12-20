@@ -83,10 +83,10 @@ internal sealed class HomeCard : StackPanel
 
     // 相同读数沿用当前视觉树。快照不参与设备匹配，也不向 UI 提供任何缓存电量。
     private readonly record struct ReadingState(string Id, string Name, DeviceKind Kind, bool Connected, int Level,
-        bool Stale, bool Sleeping, bool Estimated, bool Charging, bool Full, bool Enabled, int? Voltage, int? Cached, string Band)
+        bool Stale, bool Sleeping, bool Estimated, bool Charging, bool Full, bool Enabled, int? Voltage, int? Cached, string Band, bool? ZowieChargeMode)
     {
         internal ReadingState(DeviceInfo d) : this(d.Id, d.DisplayName, d.Kind, d.Connected, d.Level, d.IsStale, d.IsSleeping,
-            d.IsBatteryEstimated, d.Charging, d.ChargeFull, d.RecognitionEnabled, d.Millivolts, d.CachedCentivolts, d.BatteryBand) { }
+            d.IsBatteryEstimated, d.Charging, d.ChargeFull, d.RecognitionEnabled, d.Millivolts, d.CachedCentivolts, d.BatteryBand, d.ZowieChargeMode) { }
     }
 
     private readonly List<ReadingState> readings = [];

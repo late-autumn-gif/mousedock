@@ -35,7 +35,9 @@ internal static partial class BatteryReplay
     internal sealed record Result(string Receiver, int? Interface, string Protocol, string Status, string Model,
         int? Percent, bool? Charging, string ValueKind, string BatteryBand = null,
         [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
-        int? Millivolts = null);
+        int? Millivolts = null,
+        [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+        bool? ZowieChargeMode = null);
 
     internal sealed class Trace
     {

@@ -17,6 +17,7 @@ internal static class ZowieChecks
         public string Key => "offline";
         public string Label => "ZOWIE fixture";
         internal bool Online = true;
+        internal bool? Mode = true;
         internal bool DpiReady = true;
         public IEnumerable<DeviceInfo> Read()
         {
@@ -37,10 +38,11 @@ internal static class ZowieChecks
                     Detail = dw ? "04A5:800A" : id == "usb" ? "04A5:800D" : id == "cable" ? "04A5:8005" : id == "cw" ? "04A5:8006" : "04A5:8020",
                     Level = dw || id == "usb" ? -1 : 57,
                     Charging = id == "ew",
+                    ZowieChargeMode = id == "usb" ? Mode : null,
                     Dpi = DpiReady ? id switch { "ew" => 42000, "usb" => 1600, _ => -1 } : -1,
                     IsStale = dw,
-                    CachedCentivolts = dw ? 388 : null,
-                    BatteryBand = dw ? "3.88V" : ""
+                    CachedCentivolts = dw ? 387 : null,
+                    BatteryBand = dw ? "3.87V" : ""
                 };
             }
         }
@@ -79,18 +81,19 @@ internal static class ZowieChecks
         MenuItem Choice(DeviceInfo d, string label) => Models(d)!.Items.OfType<MenuItem>().Single(m => Equals(m.Header, label));
         void Choose(DeviceInfo d, string label) => Choice(d, label).RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
         if (Models(ew) != null || !ew.IsChargingActive || Models(first)?.Items.Count != 10 || Models(cw)?.Items.Count != 4 ||
-            first.LevelText != "3.88V" || service.SetZowieModel(first, "EC1-CW")) throw new Exception("Wrong receiver menu");
+            first.LevelText != "3.87V" || service.SetZowieModel(first, "EC1-CW")) throw new Exception("Wrong receiver menu");
         var usb = Device("usb");
         var cable = Device("cable");
         Choose(usb, "EC3-DW");
         Choose(cable, "EC3-CW");
-        if (usb.LevelText != "3.97V" || usb.HasLevel || usb.IsChargingActive || !usb.StatusText.Contains("充电状态未知") ||
+        if (usb.LevelText != "3.97V" || usb.HasLevel || usb.IsChargingActive || usb.StatusText != "充电或已满 · ≈高" ||
+            usb.IsFullActive || !cable.StatusText.Contains("USB 供电") || cable.IsChargingActive ||
             usb.DisplayName != "ZOWIE EC3-DW" || cable.DisplayName != "ZOWIE EC3-CW" || cable.LevelText != "57%" ||
             !ew.StatusText.Contains("4.04 V") || service.SetZowieModel(usb, "FK1-DW") ||
             !new HomeCard(new(HomeKind.Device, usb.Id)).Summary.Contains("3.97V"))
             throw new Exception("USB vs radio display");
         Choose(first, "FK1-DW");
-        if (first.LevelText != "3.88V") throw new Exception("Unverified threshold");
+        if (first.LevelText != "3.87V") throw new Exception("Unverified threshold");
         Choose(first, "EC2-DW");
         Choose(second, "FK2-DW");
         Choose(cw, "EC1-CW");
@@ -103,12 +106,12 @@ internal static class ZowieChecks
             first.LevelText != "≈中" || second.LevelText != "≈高" || first.HasLevel || first.IsChargingActive)
             throw new Exception("Receiver choices or voltage bands crossed");
         var card = new HomeCard(new(HomeKind.Device, first.Id));
-        if (!card.Summary.Contains("≈中") || !card.Summary.Contains("缓存") || !card.Summary.Contains("3.88V"))
+        if (!card.Summary.Contains("≈中") || !card.Summary.Contains("缓存") || !card.Summary.Contains("3.87V"))
             throw new Exception("DW card lost cache provenance " + card.Summary);
         if (DrawIcon(first).SequenceEqual(DrawIcon(second))) throw new Exception("DW bands missing from floating icon");
         if (service.SetDisplayName(first, "工作鼠标") != null) throw new Exception("Custom name failed");
         Choose(first, "不指定型号");
-        if (first.DisplayName != "工作鼠标" || first.LevelText != "3.88V" || SettingsStore.Load().ZowieModels.ContainsKey(first.Id))
+        if (first.DisplayName != "工作鼠标" || first.LevelText != "3.87V" || SettingsStore.Load().ZowieModels.ContainsKey(first.Id))
             throw new Exception("Clearing the model must preserve custom name");
         fixture.Settings.Home.Tiles = [new(HomeKind.Device, usb.Id), new(HomeKind.Device, ew.Id)];
         var dock = new DockWindow((_, _) => Task.FromResult<WallpaperContent?>(null),
@@ -123,9 +126,21 @@ internal static class ZowieChecks
         if (buttons.Length < 2 || buttons.Any(b => b.Visibility != Visibility.Collapsed))
             throw new Exception($"Unexpected ZOWIE DPI buttons in card window ({buttons.Length})");
         bool VisibleText(string text) => Descendants(board).OfType<TextBlock>().Any(b => b.IsVisible && b.Text == text);
+        bool VisibleStatus(string text) => Descendants(board).OfType<TextBlock>().Any(b => b.IsVisible &&
+            b.DataContext == usb && b.Text.Contains(text) && b.ActualHeight > 0 && b.ActualWidth > 0);
+        if (!VisibleStatus("充电或已满 · ≈高")) throw new Exception("USB charge mode missing from device card");
         if (!VisibleText("3.97V") || !VisibleText("57%")) throw new Exception("Live card readings missing");
         if (!VisibleText("42000 DPI") || !VisibleText("1600 DPI") || ew.CanChangeDpi || usb.CanChangeDpi)
             throw new Exception("Missing read-only DPI or unexpected write access");
+        source.Mode = false;
+        Poll();
+        TaskbarEmbeddingChecks.Pump(240);
+        if (!VisibleStatus("常规模式 · ≈高") || VisibleStatus("充电或已满") || usb.StatusText != "常规模式 · ≈高" || usb.IsChargingActive || usb.IsFullActive ||
+            !VisibleText("3.97V") || !VisibleText("1600 DPI")) throw new Exception("Power mode changed at constant voltage");
+        source.Mode = null;
+        Poll();
+        if (!usb.StatusText.Contains("充电状态未知")) throw new Exception("Power mode survived missing field");
+        source.Mode = true;
         source.DpiReady = false;
         Poll();
         TaskbarEmbeddingChecks.Pump(240);
@@ -138,7 +153,7 @@ internal static class ZowieChecks
         source.Online = false;
         Poll();
         if (first.LevelText != "—" || second.LevelText != "—" || ew.IsChargingActive || ew.Charging || ew.HasLevel ||
-            cable.HasLevel || usb.LevelText != "—" || usb.Millivolts.HasValue || ew.Millivolts.HasValue)
+            cable.HasLevel || usb.ZowieChargeMode.HasValue || usb.LevelText != "—" || usb.Millivolts.HasValue || ew.Millivolts.HasValue)
             throw new Exception("Missed scan retained battery or charge");
         TaskbarEmbeddingChecks.Pump(450);
         if (ew.Dpi > 0 || usb.Dpi > 0 || VisibleText("42000 DPI") || VisibleText("1600 DPI"))

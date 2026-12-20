@@ -534,6 +534,7 @@ namespace MouseDock.Services
                 device.Level = reading.Level;
                 device.IsBatteryEstimated = reading.IsBatteryEstimated;
                 device.Millivolts = reading.Millivolts;
+                device.ZowieChargeMode = reading.ZowieChargeMode;
                 device.Charging = reading.Charging;
                 device.ChargeFull = reading.ChargeFull;
                 device.IsSleeping = device.IsStale = false;
@@ -585,6 +586,7 @@ namespace MouseDock.Services
                         Selected = d.Selected, IsStale = d.IsStale, IsSleeping = d.IsSleeping,
                         CachedCentivolts = d.CachedCentivolts,
                         ZowieMouseFirmware = d.ZowieMouseFirmware,
+                        ZowieChargeMode = d.RecognitionEnabled && d.Connected && !d.IsStale ? d.ZowieChargeMode : null,
                         Millivolts = d.RecognitionEnabled && d.Connected && !d.IsStale ? d.Millivolts : null,
                         DetectionIds = d.DetectionIds?.ToArray()
                     }).ToList();
@@ -712,6 +714,7 @@ namespace MouseDock.Services
                     existing.IsBatteryEstimated = incoming.IsBatteryEstimated;
                     existing.CachedCentivolts = incoming.CachedCentivolts;
                     existing.ZowieMouseFirmware = incoming.ZowieMouseFirmware;
+                    existing.ZowieChargeMode = incoming.RecognitionEnabled && incoming.Connected && !incoming.IsStale ? incoming.ZowieChargeMode : null;
                     existing.Millivolts = incoming.RecognitionEnabled && !incoming.IsStale ? incoming.Millivolts : null;
                     existing.BatteryBand = incoming.BatteryBand;
                     existing.Dpi = incoming.Dpi;
@@ -760,6 +763,7 @@ namespace MouseDock.Services
                     }
                     Devices[i].IsSleeping = false;
                     Devices[i].Millivolts = null;
+                    Devices[i].ZowieChargeMode = null;
                     if (Devices[i].CachedCentivolts.HasValue)
                     {
                         Devices[i].CachedCentivolts = null;
@@ -901,6 +905,7 @@ namespace MouseDock.Services
             device.CachedCentivolts = null;
             device.ZowieMouseFirmware = null;
             device.Millivolts = null;
+            device.ZowieChargeMode = null;
             device.BatteryBand = "";
             device.IsBatteryEstimated = false;
             device.Charging = false;

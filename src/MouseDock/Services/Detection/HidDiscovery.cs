@@ -1525,6 +1525,7 @@ namespace MouseDock.Services.Detection
             public string ReferenceModel;
             public ExtraDeviceRoutes.Route ExtraRoute;
             public int? ZowieMouseFirmware;
+            public bool? ZowieChargeMode;
             public int? CachedCentivolts;
             public int? Millivolts;
             public string ExtraModel;
@@ -1877,6 +1878,7 @@ namespace MouseDock.Services.Detection
                     Transport = transport,
                     Level = unreliableMadRLevel ? -1 : Battery,
                     Millivolts = ReadStale ? null : Millivolts,
+                    ZowieChargeMode = ReadStale ? null : ZowieChargeMode,
                     IsBatteryEstimated = Battery >= 0 && IsBatteryEstimated,
                     Dpi = Dpi,
                     DpiSettings = DpiSettings,

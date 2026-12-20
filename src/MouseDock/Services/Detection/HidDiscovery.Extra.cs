@@ -42,6 +42,7 @@ public static partial class HidDiscovery
                 bucket.BatterySource = ""; bucket.ExtraModel = null;
                 bucket.CachedCentivolts = null;
                 bucket.ZowieMouseFirmware = null;
+                bucket.ZowieChargeMode = null;
                 if (route.Family == ZowieProtocol.Family)
                 {
                     bucket.Dpi = -1;
@@ -141,6 +142,7 @@ public static partial class HidDiscovery
                     reading.ChargingKnown && reading.Charging)) destination.Kind = route.Kind;
                 destination.Battery = valid ? reading.Level : -1;
                 destination.Millivolts = reading.Millivolts;
+                destination.ZowieChargeMode = wiredVoltage ? reading.ZowieChargeMode : null;
                 destination.IsBatteryEstimated = valid && reading.IsBatteryEstimated;
                 destination.Charging = reading.ChargingKnown && reading.Charging;
                 destination.ChargeFull = reading.Status == ReferenceBatteryProtocol.State.Full;

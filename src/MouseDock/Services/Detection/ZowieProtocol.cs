@@ -54,7 +54,28 @@ internal static class ZowieProtocol
     {
         if (model is "FK1-DW" or "ZA12-DW" || (model != "U2" && !DwModels.Contains(model))) return VoltageText(cv);
         bool ec = model.StartsWith("EC", StringComparison.Ordinal);
-        return cv >= (ec ? 390 : 381) ? "≈高" : cv >= (ec ? 376 : 374) ? "≈中" : "≈低";
+        // 固件按 ADC > 3472/3590（EC）或 > 3446/3510 切档，回包截断为厘伏。
+        // ADC * 0x3CA50 / 0x38000 / 10 的同一厘伏可能跨档，临界点只保留电压。
+        if (ec ? cv == 388 : cv is 373 or 380) return VoltageText(cv);
+        return cv >= (ec ? 389 : 381) ? "≈高" : cv >= (ec ? 376 : 374) ? "≈中" : "≈低";
+    }
+
+    internal static string UsbStatus(string detail, string name, int cv, bool? mode)
+    {
+        if (!mode.HasValue) return "USB 电压 · 充电状态未知";
+        string model = detail switch
+        {
+            "04A5:8007" => "U2",
+            "04A5:800B" => "S2-DW",
+            "04A5:800D" => "EC1-DW", // EC 三个尺寸共用阈值
+            "04A5:800E" => "U2-DW",
+            "04A5:8009" when name == "ZOWIE FK2-DW" => "FK2-DW",
+            "04A5:800C" when name == "ZOWIE ZA13-DW" => "ZA13-DW",
+            _ => null
+        };
+        string band = Band(cv, model);
+        string label = mode.Value ? "充电或已满" : "常规模式";
+        return band.StartsWith("≈", StringComparison.Ordinal) ? label + " · " + band : label;
     }
 
     internal static bool Input(ushort pid, ushort page, ushort usage, int input, int output) => IsCw(pid)
@@ -84,7 +105,7 @@ internal static class ZowieProtocol
     internal static byte[] Request(ushort pid, byte command)
     {
         if (!IsQuery(pid, command)) throw new InvalidDataException("不支持的卓威查询");
-        // 2526/2511 的只读配置查询要求字节 1..15 的和为 FF。写入指令不在白名单。
+        // 2524/2526/2511 的只读配置查询要求字节 1..15 的和为 FF。写入指令不在白名单。
         if (command == 0x07)
         {
             var settings = Packet(16, 8, 0xB4, command);
@@ -236,11 +257,11 @@ internal static class ZowieProtocol
         }
         if (VoltageUsb(pid))
         {
-            // 官方 2526/2511 有线固件 0x15 返回厘伏和三态码。不能把状态码当百分比或充电位。
+            // 官方 2524/2526/2511 有线固件 0x15 返回厘伏和三态码。不能把状态码当百分比或充电位。
             if (r[4] != 0xC8 || r.AsSpan(5).ContainsAnyExcept((byte)0)) return false;
             return cmd switch
             {
-                0x40 => r[3] == 0 && Big(r) == (pid == U2Usb ? 0x2511 : 0x2526),
+                0x40 => r[3] == 0 && (pid == U2Usb ? Big(r) == 0x2511 : Big(r) is 0x2524 or 0x2526),
                 0x15 => Big(r) is > 300 and <= 450 && r[3] <= 2,
                 _ => false
             };
@@ -294,10 +315,14 @@ internal static class ZowieProtocol
         }
         if (VoltageUsb(pid))
         {
-            if (query(0x40) == null || query(0x15) is not { } wired || query(0x40) == null)
+            if (query(0x40) is not { } start || query(0x15) is not { } wired ||
+                query(0x40) is not { } end || Big(start) != Big(end))
                 return Reading.Failed("卓威 USB 固件或电压未确认");
+            // 两种供电信号均进入充电灯分支，充满还依赖独立引脚和计数器，回包没有该位。
+            bool mode = wired[3] != 0;
             return new Reading(-1, false, false, State.Online,
-                $"USB 电压 · 状态码 {wired[3]:X2}，充电含义未确认", UsbName(pid)) { Millivolts = Big(wired) * 10 };
+                mode ? "USB 电压 · 充电或已满" : "USB 电压 · 常规模式", UsbName(pid))
+                { Millivolts = Big(wired) * 10, ZowieChargeMode = mode };
         }
         if (pid == Dw)
         {

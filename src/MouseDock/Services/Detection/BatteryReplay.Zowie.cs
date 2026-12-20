@@ -58,6 +58,6 @@ internal static partial class BatteryReplay
                 "receiver-cached-voltage", ZowieProtocol.Band(cv, null));
         return new(query.Receiver, null, query.Protocol, query.Status, reading.Model, reading.Level < 0 ? null : reading.Level,
             reading.ChargingKnown ? reading.Charging : null, ZowieProtocol.VoltageUsb(pid) ? "usb-voltage" : "captured-redacted",
-            Millivolts: reading.Millivolts);
+            Millivolts: reading.Millivolts, ZowieChargeMode: reading.ZowieChargeMode);
     }
 }

@@ -39,7 +39,7 @@ namespace MouseDock.Models
         private string _customName = "";
         private DeviceKind _kind = DeviceKind.Mouse;
         private string _transport = "";
-        public string Name { get => _name; set { if (_name == value) return; _name = value; Raise(nameof(Name)); Raise(nameof(DisplayName)); Raise(nameof(DpiTooltip)); } }
+        public string Name { get => _name; set { if (_name == value) return; _name = value; Raise(nameof(Name)); Raise(nameof(StatusText)); Raise(nameof(DisplayName)); Raise(nameof(DpiTooltip)); } }
         internal string CustomName
         {
             get => _customName;
@@ -166,6 +166,12 @@ namespace MouseDock.Models
             }
         }
         internal int? ZowieMouseFirmware { get; set; }
+        private bool? _zowieChargeMode;
+        internal bool? ZowieChargeMode
+        {
+            get => _zowieChargeMode;
+            set { if (_zowieChargeMode == value) return; _zowieChargeMode = value; Raise(nameof(StatusText)); }
+        }
         internal int? CachedCentivolts
         {
             get => _cachedCentivolts;
@@ -272,7 +278,9 @@ namespace MouseDock.Models
             IsSleeping ? (_level < 0 ? "电量暂不可用" : "已连接") :
             CachedCentivolts is int cv && _batteryBand.Length > 0 ? "接收器缓存 · " + ZowieProtocol.Band(cv, null) :
             _stale ? "已过期 · 上次读数待刷新" :
-            HasZowieUsbVoltage ? "USB 电压 · 充电状态未知" :
+            HasZowieUsbVoltage ? ZowieProtocol.UsbStatus(Detail, Name, _millivolts.Value / 10, ZowieChargeMode) :
+            IsZowieMouse && Detail == "04A5:8005" && _recognitionEnabled && HasLevel && _millivolts is >= 3000 and <= 4500 ?
+                FormattableString.Invariant($"USB 供电 · {_millivolts.Value / 1000.0:0.00#} V") :
             IsZowieMouse && _recognitionEnabled && _millivolts is >= 3000 and <= 4500 ?
                 (_charging ? "充电中" : "已连接") + FormattableString.Invariant($" · {_millivolts.Value / 1000.0:0.00#} V") :
             _recognitionEnabled && _millivolts is >= 3000 and <= 4500 && !_chargeFull ?
