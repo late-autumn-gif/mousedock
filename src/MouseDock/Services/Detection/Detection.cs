@@ -21,6 +21,7 @@ namespace MouseDock.Services.Detection
         public bool IsBatteryEstimated { get; set; }
         internal int? Sc580ZeroCandidate { get; set; }
         internal int? ZowieMouseFirmware { get; set; }
+        internal bool ZowieReceivedPackets { get; set; }
         internal bool? ZowieChargeMode { get; set; }
         internal int? CachedCentivolts { get; set; }
         internal int? Millivolts { get; set; }

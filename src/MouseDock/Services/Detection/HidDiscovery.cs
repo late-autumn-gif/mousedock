@@ -1525,6 +1525,7 @@ namespace MouseDock.Services.Detection
             public string ReferenceModel;
             public ExtraDeviceRoutes.Route ExtraRoute;
             public int? ZowieMouseFirmware;
+            public bool ZowieReceivedPackets;
             public bool? ZowieChargeMode;
             public int? CachedCentivolts;
             public int? Millivolts;
@@ -1919,6 +1920,7 @@ namespace MouseDock.Services.Detection
                     {
                         device.CachedCentivolts = cv;
                         device.ZowieMouseFirmware = ZowieMouseFirmware;
+                        device.ZowieReceivedPackets = ZowieReceivedPackets;
                         device.BatteryBand = ZowieProtocol.Band(cv, null);
                         device.Note = BatterySource;
                     }

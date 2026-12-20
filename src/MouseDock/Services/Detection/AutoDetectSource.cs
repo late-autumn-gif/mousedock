@@ -65,6 +65,7 @@ namespace MouseDock.Services.Detection
                     device.Sc580ZeroCandidate = merged.Sc580ZeroCandidate;
                     device.CachedCentivolts = merged.CachedCentivolts;
                     device.ZowieMouseFirmware = merged.ZowieMouseFirmware;
+                    device.ZowieReceivedPackets = merged.ZowieReceivedPackets;
                     device.ZowieChargeMode = merged.ZowieChargeMode;
                     device.Millivolts = merged.Millivolts;
                     device.BatteryBand = merged.BatteryBand;
@@ -97,6 +98,7 @@ namespace MouseDock.Services.Detection
                         Transport = d.Transport, Detail = d.Detail, Note = d.Note, DpiSettings = d.DpiSettings,
                         Connected = d.Connected, Level = d.Level, Sc580ZeroCandidate = d.Sc580ZeroCandidate, IsBatteryEstimated = d.IsBatteryEstimated, BatteryBand = d.BatteryBand, Charging = d.Charging, ChargeFull = d.ChargeFull, IsStale = d.IsStale, IsSleeping = d.IsSleeping,
                         ZowieMouseFirmware = d.ZowieMouseFirmware,
+                        ZowieReceivedPackets = d.ZowieReceivedPackets,
                         ZowieChargeMode = d.ZowieChargeMode,
                         CachedCentivolts = d.CachedCentivolts, Millivolts = d.Millivolts, DetectionIds = d.DetectionIds.ToArray()
                     })
@@ -163,6 +165,7 @@ namespace MouseDock.Services.Detection
                 Sc580ZeroCandidate = best.Sc580ZeroCandidate,
                 CachedCentivolts = best.CachedCentivolts,
                 ZowieMouseFirmware = best.ZowieMouseFirmware,
+                ZowieReceivedPackets = best.ZowieReceivedPackets,
                 ZowieChargeMode = best.ZowieChargeMode,
                 Millivolts = best.Millivolts,
                 IsBatteryEstimated = best.IsBatteryEstimated,
@@ -186,6 +189,7 @@ namespace MouseDock.Services.Detection
                     merged.BatteryBand = item.BatteryBand;
                     merged.CachedCentivolts = item.CachedCentivolts;
                     merged.ZowieMouseFirmware = item.ZowieMouseFirmware;
+                    merged.ZowieReceivedPackets = item.ZowieReceivedPackets;
                     merged.ZowieChargeMode = item.ZowieChargeMode;
                     merged.Millivolts = item.Millivolts;
                     merged.Charging = item.Charging;

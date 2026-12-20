@@ -166,6 +166,12 @@ namespace MouseDock.Models
             }
         }
         internal int? ZowieMouseFirmware { get; set; }
+        private bool _zowieReceivedPackets;
+        internal bool ZowieReceivedPackets
+        {
+            get => _zowieReceivedPackets;
+            set { if (_zowieReceivedPackets == value) return; _zowieReceivedPackets = value; Raise(nameof(StatusText)); }
+        }
         private bool? _zowieChargeMode;
         internal bool? ZowieChargeMode
         {
@@ -276,7 +282,8 @@ namespace MouseDock.Models
         public string ChargeMark => IsFullActive ? "✓" : "";
         public string StatusText => !_connected ? "待机" :
             IsSleeping ? (_level < 0 ? "电量暂不可用" : "已连接") :
-            CachedCentivolts is int cv && _batteryBand.Length > 0 ? "接收器缓存 · " + ZowieProtocol.Band(cv, null) :
+            CachedCentivolts is int cv && _batteryBand.Length > 0 ?
+                ZowieProtocol.CachedStatus(cv, _batteryBand, ZowieReceivedPackets) :
             _stale ? "已过期 · 上次读数待刷新" :
             HasZowieUsbVoltage ? ZowieProtocol.UsbStatus(Detail, Name, _millivolts.Value / 10, ZowieChargeMode) :
             IsZowieMouse && Detail == "04A5:8005" && _recognitionEnabled && HasLevel && _millivolts is >= 3000 and <= 4500 ?

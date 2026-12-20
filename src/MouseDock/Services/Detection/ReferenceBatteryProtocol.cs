@@ -18,6 +18,7 @@ internal static class ReferenceBatteryProtocol
         internal int DpiValue { get; init; } = -1;
         internal bool MouseTypeConfirmed { get; init; }
         internal int? ZowieMouseFirmware { get; init; }
+        internal bool ZowieReceivedPackets { get; init; }
         internal bool? ZowieChargeMode { get; init; }
         internal int? CachedCentivolts { get; init; }
         internal int? Millivolts { get; init; }

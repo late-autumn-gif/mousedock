@@ -27,7 +27,9 @@ internal static partial class BatteryReplay
         string Reader = null, bool ReceiverPresent = false, bool PeripheralConfirmed = false, string Product = null,
         string Name = null, string Source = null, string BatteryBand = null, bool IsBatteryEstimated = false);
     internal sealed record DpiObservation(string Receiver, string Model, int? Current, int[] Slots,
-        int? Active, string Protocol, bool? Writable, string Status, string Diagnostic);
+        int? Active, string Protocol, bool? Writable, string Status, string Diagnostic,
+        [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+        int? CurrentY = null);
     internal sealed record Capture(int Schema, string AppVersion, Guid BuildId, string WindowsVersion, string ScanError,
         DateTimeOffset StartedAt, DateTimeOffset FinishedAt,
         Collection[] Collections, Query[] Queries, Observation[] Observations,
@@ -37,7 +39,9 @@ internal static partial class BatteryReplay
         [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
         int? Millivolts = null,
         [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
-        bool? ZowieChargeMode = null);
+        bool? ZowieChargeMode = null,
+        [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+        bool? ZowieReceivedPackets = null);
 
     internal sealed class Trace
     {
@@ -174,7 +178,8 @@ internal static partial class BatteryReplay
             if (hasCurrent && device.HandledBy == HandledBy.ExtraMouse &&
                 device.Detail?.StartsWith("04A5:", StringComparison.OrdinalIgnoreCase) == true)
                 return new(receiver, SafeLabel(device.ConfirmedModel), device.Dpi, [], null,
-                    "Zowie", false, "captured", "只读当前 DPI");
+                    "Zowie", false, "captured", "只读当前 DPI",
+                    state is { Protocol: MouseDpiProtocol.Zowie, SeparateAxes: true } ? state.CurrentY : null);
             return new(receiver, SafeLabel(device.ConfirmedModel), hasCurrent ? device.Dpi : null,
                 state?.Values?.ToArray() ?? device.DpiSlots ?? Array.Empty<int>(), state?.Index,
                 state?.Protocol.ToString(), state?.Writable, "captured", SafeLabel(device.DpiText));

@@ -394,9 +394,13 @@
                                     <!-- 卓威只有经过校验的当前值，不显示切档箭头或写入入口。 -->
                                     <Grid x:Name="ZowieDpiRow" Grid.Row="1" Grid.ColumnSpan="2" Visibility="Collapsed"
                                           Margin="0,7,0,0" ToolTip="{Binding DpiTooltip}">
-                                        <TextBlock x:Name="ZowieDpiTitle" Style="{StaticResource DockReadableText}"
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="Auto"/>
+                                            <ColumnDefinition Width="*"/>
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock x:Name="ZowieDpiTitle" Margin="0,0,6,0" Style="{StaticResource DockReadableText}"
                                                    FontSize="12" Text="当前 DPI"/>
-                                        <TextBlock x:Name="ZowieDpiValue" Style="{StaticResource DockReadableText}"
+                                        <TextBlock x:Name="ZowieDpiValue" Grid.Column="1" TextWrapping="Wrap" TextAlignment="Right" Style="{StaticResource DockReadableText}"
                                                    FontSize="12" Text="{Binding DpiLabel}" HorizontalAlignment="Right"/>
                                     </Grid>
                                     <Border x:Name="DpiInlineHost" Grid.Row="2" Grid.ColumnSpan="2" Visibility="Collapsed"

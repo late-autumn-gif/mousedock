@@ -18,6 +18,8 @@ internal static class ZowieProtocol
     internal const string Reader = "ExtraMouse:" + Family;
     internal const ushort Vid = 0x04A5, Dw = 0x800A, Cw = 0x8006, CwUsb = 0x8005;
     internal const ushort U2Receiver = 0x8008, EwUsb = 0x8022;
+    // 已核对过鼠标端版本、报告描述符、B415、B407 和档位表的版本。
+    private static bool DwFirmware(int version) => version is 0x2519 or 0x2523 or 0x2524 or 0x2526;
     internal static bool CachedReceiver(ushort pid) => pid is Dw or U2Receiver;
     private static bool EwReceiver(ushort pid) => pid is 0x8020 or 0x8021;
     internal const ushort U2Usb = 0x8007, FkUsb = 0x8009, S2Usb = 0x800B, ZaUsb = 0x800C, EcUsb = 0x800D, U2DwUsb = 0x800E;
@@ -60,6 +62,23 @@ internal static class ZowieProtocol
         return cv >= (ec ? 389 : 381) ? "≈高" : cv >= (ec ? 376 : 374) ? "≈中" : "≈低";
     }
 
+    // 手册给的是开机/充电指示灯范围。三格无法排除已满，不缩窄成 51–99%。
+    private static string BandRange(string band) => band switch
+    {
+        "≈低" => "≈0–25%",
+        "≈中" => "≈26–50%",
+        "≈高" => "≈51–100%",
+        _ => ""
+    };
+
+    internal static string CachedStatus(int cv, string band, bool received)
+    {
+        // 缓存不带供电模式，不使用常规模式独有的低电量警示阈值。
+        string range = BandRange(band);
+        string status = "缓存 " + VoltageText(cv) + (range == "" ? "" : " · " + range);
+        return received ? status + " · 有收包记录" : status;
+    }
+
     internal static string UsbStatus(string detail, string name, int cv, bool? mode)
     {
         if (!mode.HasValue) return "USB 电压 · 充电状态未知";
@@ -74,8 +93,10 @@ internal static class ZowieProtocol
             _ => null
         };
         string band = Band(cv, model);
+        // 充电低档分支不细分 10% 警告。
+        string range = !mode.Value && band == "≈低" && cv < 368 ? "≈0–10%" : BandRange(band);
         string label = mode.Value ? "充电或已满" : "常规模式";
-        return band.StartsWith("≈", StringComparison.Ordinal) ? label + " · " + band : label;
+        return range.Length == 0 ? label : label + " · " + range;
     }
 
     internal static bool Input(ushort pid, ushort page, ushort usage, int input, int output) => IsCw(pid)
@@ -98,14 +119,14 @@ internal static class ZowieProtocol
     }
 
     private static bool IsQuery(ushort pid, byte command) => (pid, command) is
-        (Cw or CwUsb, 3) or (Dw, 0x40 or 0x25 or 0x15) or (U2Receiver, 0x40 or 0x15) or
+        (Cw or CwUsb, 3) or (Dw, 0x40 or 0x25 or 0x15 or 0x24) or (U2Receiver, 0x40 or 0x15) or
         (EwUsb, 0x15 or 0x35) or (0x8020 or 0x8021, 0x55 or 0x53 or 0x15 or 0x35) ||
         (VoltageUsb(pid) && command is 0x40 or 0x15 or 0x07);
 
     internal static byte[] Request(ushort pid, byte command)
     {
         if (!IsQuery(pid, command)) throw new InvalidDataException("不支持的卓威查询");
-        // 2524/2526/2511 的只读配置查询要求字节 1..15 的和为 FF。写入指令不在白名单。
+        // 已核对的 DW 和 U2 直连只读配置查询要求字节 1..15 的和为 FF。写入指令不在白名单。
         if (command == 0x07)
         {
             var settings = Packet(16, 8, 0xB4, command);
@@ -136,13 +157,14 @@ internal static class ZowieProtocol
             {
                 using var input = new VendorProtocol.ExpansionHidLink(Rules(pid, true), pair.Input, trace);
                 using var output = IsCw(pid) ? null : new VendorProtocol.ExpansionHidLink(Rules(pid, false), pair.Output, trace);
-                return Exchange(pid, input, output ?? input, trace);
+                return Exchange(pid, input, output ?? input, trace,
+                    pair.Input is { Usage: 0, Output: 0 } && pair.Output is { Usage: 0, Input: 0 });
             }
             finally { mutex.ReleaseMutex(); }
         }, 2600);
     }
 
-    internal static Reading Exchange(ushort pid, Link input, Link output, BatteryReplay.Trace trace)
+    internal static Reading Exchange(ushort pid, Link input, Link output, BatteryReplay.Trace trace, bool standardPair = false)
     {
         long deadline = input.Now + 2100;
         bool pairingChanged = false;
@@ -179,6 +201,26 @@ internal static class ZowieProtocol
             trace?.Add("zowie-response-invalid", false, result: result.Diagnostic);
             return result;
         }
+        // 仅 8507/8511 已验证的专用集合可查。收包记录不证明电池采样时间或当前在线。
+        if (pid == Dw && standardPair)
+        {
+            try
+            {
+                var evidence = trace == null ? null : new BatteryReplay.Trace();
+                var stats = Transfer(0x24, Math.Min(deadline, input.Now + 80), evidence);
+                if (stats != null)
+                {
+                    // 只附上成功的请求与应答，保留原时间戳。超时不影响已有电压回放。
+                    trace?.Append(evidence.Snapshot());
+                    return WithRadioEvidence(result, stats);
+                }
+            }
+            catch (Exception ex) when (ex is IOException or TimeoutException or InvalidDataException)
+            {
+                trace?.Add("receiver-statistics", false, result: ex.GetType().Name);
+            }
+            return result;
+        }
         if (!VoltageUsb(pid) && pid != EwUsb && !EwReceiver(pid)) return result;
 
         // 电量已独立核实。DPI 只占用剩余时间，不把其他配置字节收进诊断包。
@@ -202,7 +244,18 @@ internal static class ZowieProtocol
                 trace?.Add("dpi-read", false, result: "unconfirmed-pairing");
                 return result;
             }
-            return result with { DpiValue = CurrentDpi(pid, raw) };
+            int x = CurrentDpi(pid, raw);
+            if (VoltageUsb(pid) && raw[2] == 6)
+            {
+                // 自定义档的两个小端值分别送到传感器 X/Y 参数。只读快照不提供写入档位。
+                int y = raw[10] + 256 * raw[11];
+                if (x != y) return result with
+                {
+                    DpiValue = x,
+                    Dpi = new MouseDpiState(0, 0, 1, true, [x], MouseDpiProtocol.Zowie, Writable: false, CurrentY: y)
+                };
+            }
+            return result with { DpiValue = x };
         }
         catch (Exception ex) when (ex is IOException or TimeoutException or InvalidDataException)
         {
@@ -210,6 +263,12 @@ internal static class ZowieProtocol
         }
         return result;
     }
+
+    internal static Reading WithRadioEvidence(Reading reading, byte[] stats) =>
+        reading.CachedCentivolts.HasValue && reading.ZowieMouseFirmware.HasValue &&
+        Valid(Dw, 0x24, stats) && stats[1] != 0
+            ? reading with { ZowieReceivedPackets = true, Diagnostic = reading.Diagnostic + " · 接收器有收包记录" }
+            : reading;
 
     internal static int Prefix(ushort pid, byte cmd) => IsCw(pid) ? 4 : CachedReceiver(pid) || VoltageUsb(pid) ? 16 : cmd == 0x15 ? 6 : 3;
     private static int Big(byte[] r) => r[1] * 256 + r[2];
@@ -230,7 +289,8 @@ internal static class ZowieProtocol
             return dpi is >= 100 and <= 42000 ? dpi : -1;
         }
         int x = r[8] + 256 * r[9], y = r[10] + 256 * r[11];
-        return x == y && x is >= 50 and <= 26000 && x % 50 == 0 ? x : -1;
+        static bool Axis(int dpi) => dpi is >= 50 and <= 26000 && dpi % 50 == 0;
+        return Axis(x) && Axis(y) ? x : -1;
     }
 
     // 延迟的 DPI 回复也可能以 09 22 C8 开头，必须排除它及较长的电池回复。
@@ -257,23 +317,25 @@ internal static class ZowieProtocol
         }
         if (VoltageUsb(pid))
         {
-            // 官方 2524/2526/2511 有线固件 0x15 返回厘伏和三态码。不能把状态码当百分比或充电位。
+            // 官方 DW 和 U2 有线固件 0x15 返回厘伏和三态码。不能把状态码当百分比或充电位。
             if (r[4] != 0xC8 || r.AsSpan(5).ContainsAnyExcept((byte)0)) return false;
             return cmd switch
             {
-                0x40 => r[3] == 0 && (pid == U2Usb ? Big(r) == 0x2511 : Big(r) is 0x2524 or 0x2526),
+                0x40 => r[3] == 0 && (pid == U2Usb ? Big(r) == 0x2511 : DwFirmware(Big(r))),
                 0x15 => Big(r) is > 300 and <= 450 && r[3] <= 2,
                 _ => false
             };
         }
         if (pid == Dw)
         {
+            // B424 读取上个统计窗口的按包平均值。零也可能来自有效样本，不能据此判离线。
+            if (cmd == 0x24) return r[2] == 0 && r[3] == 0xC8 && !r.AsSpan(4).ContainsAnyExcept((byte)0);
             int marker = cmd == 0x25 ? 3 : 4;
             if (r[marker] != 0xC8 || (marker == 4 && r[3] != 0) || r.AsSpan(marker + 1).ContainsAnyExcept((byte)0)) return false;
             return cmd switch
             {
                 0x40 => Big(r) is 0x8507 or 0x8511,
-                0x25 => Big(r) is 0x2511 or 0x2524 or 0x2526,
+                0x25 => Big(r) == 0x2511 || DwFirmware(Big(r)),
                 0x15 => Big(r) is > 300 and <= 450,
                 _ => false
             };

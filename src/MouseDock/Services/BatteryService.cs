@@ -586,6 +586,7 @@ namespace MouseDock.Services
                         Selected = d.Selected, IsStale = d.IsStale, IsSleeping = d.IsSleeping,
                         CachedCentivolts = d.CachedCentivolts,
                         ZowieMouseFirmware = d.ZowieMouseFirmware,
+                        ZowieReceivedPackets = d.RecognitionEnabled && d.Connected && d.ZowieReceivedPackets,
                         ZowieChargeMode = d.RecognitionEnabled && d.Connected && !d.IsStale ? d.ZowieChargeMode : null,
                         Millivolts = d.RecognitionEnabled && d.Connected && !d.IsStale ? d.Millivolts : null,
                         DetectionIds = d.DetectionIds?.ToArray()
@@ -714,6 +715,7 @@ namespace MouseDock.Services
                     existing.IsBatteryEstimated = incoming.IsBatteryEstimated;
                     existing.CachedCentivolts = incoming.CachedCentivolts;
                     existing.ZowieMouseFirmware = incoming.ZowieMouseFirmware;
+                    existing.ZowieReceivedPackets = incoming.ZowieReceivedPackets;
                     existing.ZowieChargeMode = incoming.RecognitionEnabled && incoming.Connected && !incoming.IsStale ? incoming.ZowieChargeMode : null;
                     existing.Millivolts = incoming.RecognitionEnabled && !incoming.IsStale ? incoming.Millivolts : null;
                     existing.BatteryBand = incoming.BatteryBand;
@@ -768,6 +770,7 @@ namespace MouseDock.Services
                     {
                         Devices[i].CachedCentivolts = null;
                         Devices[i].ZowieMouseFirmware = null;
+                        Devices[i].ZowieReceivedPackets = false;
                         Devices[i].BatteryBand = "";
                     }
                     if (Devices[i].HasLevel) Devices[i].IsStale = true;
@@ -904,6 +907,7 @@ namespace MouseDock.Services
             device.Level = -1;
             device.CachedCentivolts = null;
             device.ZowieMouseFirmware = null;
+            device.ZowieReceivedPackets = false;
             device.Millivolts = null;
             device.ZowieChargeMode = null;
             device.BatteryBand = "";

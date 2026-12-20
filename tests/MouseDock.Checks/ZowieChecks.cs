@@ -18,7 +18,9 @@ internal static class ZowieChecks
         public string Label => "ZOWIE fixture";
         internal bool Online = true;
         internal bool? Mode = true;
+        internal bool HasTraffic = true;
         internal bool DpiReady = true;
+        internal int? Y;
         public IEnumerable<DeviceInfo> Read()
         {
             if (!Online) yield break;
@@ -40,8 +42,11 @@ internal static class ZowieChecks
                     Charging = id == "ew",
                     ZowieChargeMode = id == "usb" ? Mode : null,
                     Dpi = DpiReady ? id switch { "ew" => 42000, "usb" => 1600, _ => -1 } : -1,
+                    DpiSettings = id == "usb" && DpiReady && Y.HasValue ?
+                        new MouseDpiState(0, 0, 1, true, [1600], MouseDpiProtocol.Zowie, Writable: false, CurrentY: Y) : null,
                     IsStale = dw,
                     CachedCentivolts = dw ? 387 : null,
+                    ZowieReceivedPackets = id == "dw1" && HasTraffic,
                     BatteryBand = dw ? "3.87V" : ""
                 };
             }
@@ -86,7 +91,7 @@ internal static class ZowieChecks
         var cable = Device("cable");
         Choose(usb, "EC3-DW");
         Choose(cable, "EC3-CW");
-        if (usb.LevelText != "3.97V" || usb.HasLevel || usb.IsChargingActive || usb.StatusText != "充电或已满 · ≈高" ||
+        if (usb.LevelText != "3.97V" || usb.HasLevel || usb.IsChargingActive || usb.StatusText != "充电或已满 · ≈51–100%" ||
             usb.IsFullActive || !cable.StatusText.Contains("USB 供电") || cable.IsChargingActive ||
             usb.DisplayName != "ZOWIE EC3-DW" || cable.DisplayName != "ZOWIE EC3-CW" || cable.LevelText != "57%" ||
             !ew.StatusText.Contains("4.04 V") || service.SetZowieModel(usb, "FK1-DW") ||
@@ -108,6 +113,13 @@ internal static class ZowieChecks
         var card = new HomeCard(new(HomeKind.Device, first.Id));
         if (!card.Summary.Contains("≈中") || !card.Summary.Contains("缓存") || !card.Summary.Contains("3.87V"))
             throw new Exception("DW card lost cache provenance " + card.Summary);
+        if (!card.Summary.Contains("≈26–50%") || !card.Summary.Contains("有收包记录") ||
+            second.StatusText.Contains("有收包记录") || !second.StatusText.Contains("≈51–100%"))
+            throw new Exception("Cached ranges and receiver activity must stay separate");
+        source.HasTraffic = false;
+        Poll();
+        if (first.StatusText.Contains("有收包记录") || first.LevelText != "≈中" || !first.IsStale)
+            throw new Exception("Missing statistics retained old activity or invalidated the cached voltage");
         if (DrawIcon(first).SequenceEqual(DrawIcon(second))) throw new Exception("DW bands missing from floating icon");
         if (service.SetDisplayName(first, "工作鼠标") != null) throw new Exception("Custom name failed");
         Choose(first, "不指定型号");
@@ -128,15 +140,21 @@ internal static class ZowieChecks
         bool VisibleText(string text) => Descendants(board).OfType<TextBlock>().Any(b => b.IsVisible && b.Text == text);
         bool VisibleStatus(string text) => Descendants(board).OfType<TextBlock>().Any(b => b.IsVisible &&
             b.DataContext == usb && b.Text.Contains(text) && b.ActualHeight > 0 && b.ActualWidth > 0);
-        if (!VisibleStatus("充电或已满 · ≈高")) throw new Exception("USB charge mode missing from device card");
+        if (!VisibleStatus("充电或已满 · ≈51–100%")) throw new Exception("USB charge mode missing from device card");
         if (!VisibleText("3.97V") || !VisibleText("57%")) throw new Exception("Live card readings missing");
         if (!VisibleText("42000 DPI") || !VisibleText("1600 DPI") || ew.CanChangeDpi || usb.CanChangeDpi)
             throw new Exception("Missing read-only DPI or unexpected write access");
         source.Mode = false;
         Poll();
         TaskbarEmbeddingChecks.Pump(240);
-        if (!VisibleStatus("常规模式 · ≈高") || VisibleStatus("充电或已满") || usb.StatusText != "常规模式 · ≈高" || usb.IsChargingActive || usb.IsFullActive ||
+        if (!VisibleStatus("常规模式 · ≈51–100%") || VisibleStatus("充电或已满") || usb.StatusText != "常规模式 · ≈51–100%" || usb.IsChargingActive || usb.IsFullActive ||
             !VisibleText("3.97V") || !VisibleText("1600 DPI")) throw new Exception("Power mode changed at constant voltage");
+        source.Y = 26000;
+        Poll();
+        TaskbarEmbeddingChecks.Pump(240);
+        if (!VisibleText("X 1600 / Y 26000 DPI") || usb.CanChangeDpi || VisibleText("1600 DPI"))
+            throw new Exception("Independent axes must be visible and read only");
+        source.Y = null;
         source.Mode = null;
         Poll();
         if (!usb.StatusText.Contains("充电状态未知")) throw new Exception("Power mode survived missing field");

@@ -25,7 +25,7 @@ internal static class ZowieRegression
     private static byte[][] EwCable(int level = 57, int charging = 0) =>
         [EwReplies(level, charging)[2], EwReplies(level, charging)[2]];
     private static byte[][] U2Cache() => [Frame("09802701C8"), Voltage(397)];
-    // 十一份固件用相同的合成配置运行 07 读取处理程序，得到下面的 USB 响应布局。
+    // 二十一份固件用相同的合成配置运行 07 读取处理程序，得到下面的 USB 响应布局。
     private static byte[] Settings(int stage) => Frame($"09FF{stage:X2}02020000000E060E06C8");
     private static byte[][] WithDpi(ushort pid, int stage) => pid switch
     {
@@ -156,6 +156,27 @@ internal static class ZowieRegression
                     var mouse = new AutoDetectSource().UpdateFromDetection([item]).Single();
                     Check(mouse.ShowZowieDpi && mouse.DpiLabel == $"{values[i]} DPI" && !mouse.CanChangeDpi, "DPI display");
                 }
+                if (VoltageUsb(pid))
+                {
+                    var xyFrames = WithDpi(pid, 6);
+                    xyFrames[^1] = Frame("09FF06020200000040062003C8");
+                    var axes = Read(pid, xyFrames);
+                    Discover(axes);
+                    var xyDevice = physical.ToDevice();
+                    var xyMouse = new AutoDetectSource().UpdateFromDetection([xyDevice]).Single();
+                    Check(xyMouse is { Dpi: 1600, DpiLabel: "X 1600 / Y 800 DPI", CanChangeDpi: false,
+                        ShowZowieDpi: true, ZowieChargeMode: true, Millivolts: 3970 }, "independent XY read-only values");
+                    var xyReport = new BatteryReplay.Scan();
+                    xyReport.AddCollection(key, "test-path", Vid, pid, "ZOWIE", 0xFF04, 0, 16, 0, 0, false);
+                    xyReport.Detected.Add(xyDevice);
+                    Check(xyReport.Finish([key]).DpiObservations.Single() is
+                        { Current: 1600, CurrentY: 800, Slots.Length: 0, Writable: false, Protocol: "Zowie" }, "XY snapshot");
+                    foreach (string axesHex in new[] { "00002003", "40060000", "41062003", "40062103", "4006FFFF", "FFFF2003" })
+                    {
+                        xyFrames[^1] = Frame($"09FF060202000000{axesHex}C8");
+                        Check(Read(pid, xyFrames) is { Dpi: null, DpiValue: -1, Millivolts: 3970 }, "invalid X or Y keeps voltage");
+                    }
+                }
                 if (!VoltageUsb(pid))
                 {
                     var chargingDpi = WithDpi(pid, 1);
@@ -189,6 +210,43 @@ internal static class ZowieRegression
             var query = new BatteryReplay.Query("r", null, Reader, result.Status.ToString(), result.Model, 99, trace.Snapshot());
             BatteryReplay.Result Replay(BatteryReplay.Sample[] samples) => BatteryReplay.Replay(query with { Samples = samples }, endpoints);
             var replay = Replay(query.Samples);
+            if (pid == Dw)
+            {
+                var exact = endpoints.Select(e => e with { Usage = 0 }).ToArray();
+                foreach (string version in new[] { "2511", "2519", "2523", "2524", "2526" })
+                foreach (string receiver in new[] { "8507", "8511" })
+                foreach (string report in new[] { "092800C8", "090000C8", "092801C8", "092800C801", "082800C8", "092800E6", "" })
+                {
+                    var samples = new BatteryReplay.Trace();
+                    var packets = DwReplies(385, version);
+                    packets[0] = Frame($"09{receiver}00C8");
+                    var link = new Wire(Dw, report.Length == 0 ? packets : [.. packets, Frame(report)]);
+                    var read = Exchange(Dw, link, link, samples, standardPair: true);
+                    bool observed = report == "092800C8";
+                    Check(read.ZowieReceivedPackets == observed && read.CachedCentivolts == 385 &&
+                        !read.ChargingKnown && read.Level == -1 && link.Now <= 85 &&
+                        link.Commands.SequenceEqual(new byte[] { 0x40, 0x25, 0x15, 0x25, 0x24 }), "radio evidence is optional and bounded");
+                    var captured = query with { Samples = samples.Snapshot() };
+                    var replayStats = BatteryReplay.Replay(captured, exact);
+                    Check(replayStats is { Percent: null, Charging: null, BatteryBand: "3.85V" } &&
+                        replayStats.ZowieReceivedPackets == (observed ? true : (bool?)null), "radio statistics replay keeps cache");
+                    if (!observed) continue;
+                    Check(BatteryReplay.Replay(captured, endpoints).ValueKind == "unavailable", "statistics require exact collections");
+                    var delayedStats = captured.Samples.ToArray();
+                    delayedStats[^1] = delayedStats[^1] with { At = delayedStats[^2].At!.Value.AddMilliseconds(81) };
+                    Check(BatteryReplay.Replay(captured with { Samples = delayedStats }, exact).ValueKind == "unavailable",
+                        "statistics have independent deadline");
+                    Discover(read);
+                    var recent = new AutoDetectSource().UpdateFromDetection([physical.ToDevice()]).Single();
+                    Check(recent.IsStale && recent.StatusText.Contains("有收包记录") && !recent.HasLevel &&
+                        !recent.IsChargingActive && recent.Dpi == -1, "packet activity is not a live battery");
+                }
+                var unknownReceiver = new Wire(Dw, [Frame("09850900C8")]);
+                Check(Exchange(Dw, unknownReceiver, unknownReceiver, null, true).Model == null && unknownReceiver.Commands.Count == 1,
+                    "no statistics on unsupported receiver");
+                Check(!Rules(U2Receiver, false).OutputAllowed!(Frame("08B424")) &&
+                    !Rules(EcUsb, false).OutputAllowed!(Frame("08B424")), "only 800A supports statistics");
+            }
             Check(pid switch
             {
                 U2Receiver => replay is { Percent: null, Charging: null, BatteryBand: "3.97V" },
@@ -251,24 +309,27 @@ internal static class ZowieRegression
                 var settings = Settings(6);
                 settings[i] ^= 0x80;
                 Check(Read(pid, [.. Wired(pid, 1), settings]) is { DpiValue: -1, Millivolts: 3970 },
-                    "Bad stage, padding or unequal axes never replace voltage");
+                    "Bad stage, padding or out-of-range axes never replace voltage");
             }
-            var older = Frame("09252400C8");
-            if (pid == U2Usb)
-                Reject(pid, [older, Voltage(397), older], "DW 2524 is not original U2");
-            else
+            foreach (string version in new[] { "2519", "2523", "2524" })
             {
-                int[] stages = [400, 800, 1000, 1200, 1600, 3200, 1550];
-                for (int stage = 0; stage < stages.Length; stage++)
+                var older = Frame($"09{version}00C8");
+                if (pid == U2Usb)
+                    Reject(pid, [older, Voltage(397), older], "DW firmware is not original U2");
+                else
                 {
-                    var read = Read(pid, [older, Wired(pid, 1)[1], older, Settings(stage)]);
-                    Check(read is { Level: -1, ChargingKnown: false, Millivolts: 3970, ZowieChargeMode: true } &&
-                        read.DpiValue == stages[stage], "DW 2524 charge mode, voltage and DPI");
+                    int[] stages = [400, 800, 1000, 1200, 1600, 3200, 1550];
+                    for (int stage = 0; stage < stages.Length; stage++)
+                    {
+                        var read = Read(pid, [older, Wired(pid, 1)[1], older, Settings(stage)]);
+                        Check(read is { Level: -1, ChargingKnown: false, Millivolts: 3970, ZowieChargeMode: true } &&
+                            read.DpiValue == stages[stage], "DW charge mode, voltage and DPI");
+                    }
+                    var swapped = new Wire(pid, [older, Voltage(397), Wired(pid, 0)[0], Settings(0)]);
+                    Check(Exchange(pid, swapped, swapped, null).Model == null && swapped.Commands.Count == 3,
+                        "known but changed firmware must stop before DPI");
+                    Reject(pid, [Wired(pid, 0)[0], Voltage(397), older], "reverse firmware change");
                 }
-                var swapped = new Wire(pid, [older, Voltage(397), Wired(pid, 0)[0], Settings(0)]);
-                Check(Exchange(pid, swapped, swapped, null).Model == null && swapped.Commands.Count == 3,
-                    "known but changed firmware must stop before DPI");
-                Reject(pid, [Wired(pid, 0)[0], Voltage(397), older], "reverse firmware change");
             }
             Reject(pid, Wired(pid, 3), "unknown status");
             Reject(pid, Wired(pid == U2Usb ? EcUsb : U2Usb, 0), "wrong firmware");
@@ -414,9 +475,12 @@ internal static class ZowieRegression
         }
         Check(UsbStatus("04A5:8009", "ZOWIE FK1-DW", 397, true) == "充电或已满" &&
             UsbStatus("04A5:800C", "ZOWIE ZA12-DW", 397, false) == "常规模式" &&
-            UsbStatus("04A5:8009", "ZOWIE FK2-DW", 397, true) == "充电或已满 · ≈高" &&
-            UsbStatus("04A5:800C", "ZOWIE ZA13-DW", 375, false) == "常规模式 · ≈中" &&
+            UsbStatus("04A5:8009", "ZOWIE FK2-DW", 397, true) == "充电或已满 · ≈51–100%" &&
+            UsbStatus("04A5:800C", "ZOWIE ZA13-DW", 375, false) == "常规模式 · ≈26–50%" &&
             UsbStatus("04A5:8007", "", 380, true) == "充电或已满", "USB bands require verified threshold and unambiguous voltage");
+        Check(CachedStatus(367, "≈低", false).Contains("≈0–25%") && CachedStatus(368, "≈低", false).Contains("≈0–25%") &&
+            !CachedStatus(388, "3.88V", true).Contains('%') && UsbStatus("04A5:800D", "", 367, true).Contains("≈0–25%") &&
+            UsbStatus("04A5:800D", "", 367, false).Contains("≈0–10%"), "low battery versus low charging band");
         Check(Band(375, "EC1-DW") == "≈低" && Band(376, "EC3-DW") == "≈中" && Band(390, "EC2-DW") == "≈高" &&
             Band(387, "EC2-DW") == "≈中" && Band(389, "EC2-DW") == "≈高" &&
             Band(372, "U2-DW") == "≈低" && Band(373, "U2-DW") == "3.73V" && Band(380, "ZA13-DW") == "3.80V" && Band(374, "S2-DW") == "≈中" && Band(381, "FK2-DW") == "≈高",

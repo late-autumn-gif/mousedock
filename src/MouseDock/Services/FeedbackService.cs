@@ -394,7 +394,9 @@ namespace MouseDock.Services
             string Freshness, bool? Charging, bool? Full, string Reader, string Source, string[] Instances, string BatteryBand = null,
             int? Dpi = null, int[] DpiSlots = null, int? DpiActive = null, string DpiProtocol = null,
             bool? DpiWritable = null, string DpiStatus = null, string DpiDiagnostic = null, bool IsBatteryEstimated = false,
-            int? Millivolts = null);
+            int? Millivolts = null,
+            [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+            int? DpiY = null);
 
         private static DisplayReading[] CreateDisplaySnapshot(IEnumerable<DeviceInfo> devices,
             Dictionary<string, string> aliases = null) =>
@@ -410,10 +412,12 @@ namespace MouseDock.Services
                 aliases == null ? Array.Empty<string>() : DevicePreferences.Keys(d)
                     .Where(key => key.StartsWith("instance-", StringComparison.OrdinalIgnoreCase) || key.StartsWith("system-controller-", StringComparison.OrdinalIgnoreCase))
                     .Select(key => Detection.BatteryReplay.Alias(aliases, key)).ToArray(), d.BatteryBand,
-                d.Dpi > 0 ? d.Dpi : null, d.DpiSettings?.Values?.ToArray(),
-                d.DpiSettings?.Index, d.DpiSettings?.Protocol.ToString(), d.DpiSettings?.Writable,
+                d.Dpi > 0 ? d.Dpi : null, d.IsZowieMouse ? null : d.DpiSettings?.Values?.ToArray(),
+                d.IsZowieMouse ? null : d.DpiSettings?.Index,
+                d.ShowZowieDpi ? "Zowie" : d.DpiSettings?.Protocol.ToString(), d.ShowZowieDpi ? false : d.DpiSettings?.Writable,
                 d.Dpi > 0 || d.DpiSettings != null ? "captured" : "unavailable", null, d.IsBatteryEstimated,
-                d.Millivolts is >= 3000 and <= 4500 ? d.Millivolts : null)).ToArray();
+                d.Millivolts is >= 3000 and <= 4500 ? d.Millivolts : null,
+                d.ShowZowieDpi ? d.DpiSettings?.CurrentY : null)).ToArray();
 
         private static string ReplayEntry(int index) => index == 0 ? Detection.BatteryReplay.EntryName :
             $"samples/{index + 1:D2}.json";
@@ -447,10 +451,11 @@ namespace MouseDock.Services
             sb.AppendLine("界面快照仅记录采样前的显示状态；系统手柄另采集有界电池报告，新设备分阶段报告另列所选 BLE 设备的 GATT 读数。");
             static string BandText(string band, string source) => string.IsNullOrEmpty(band) ? "—" :
                 (source == "receiver-cached-voltage" ? "接收器缓存 " : "系统读数 ") + band;
+            static string DpiText(int? x, int? y) => x.HasValue && y.HasValue ? $"X {x} / Y {y}" : x?.ToString() ?? "—";
             foreach (var item in snapshot)
             {
                 sb.AppendLine($"  {item.Name} {item.VidPid} {item.Transport} {(item.IsBatteryEstimated ? "≈" : "")}{item.Percent?.ToString() ?? BandText(item.BatteryBand,item.Freshness)}{(item.Millivolts is int mv ? $" · {mv / 1000.0:0.000} V" : "")} ({item.Freshness})");
-                sb.AppendLine($"    DPI {item.Dpi?.ToString() ?? "—"}；档位 {(item.DpiSlots == null ? "—" : string.Join(", ", item.DpiSlots))}；状态 {item.DpiStatus ?? "unknown"}；协议 {item.DpiProtocol ?? "—"}");
+                sb.AppendLine($"    DPI {DpiText(item.Dpi, item.DpiY)}；档位 {(item.DpiSlots == null ? "—" : string.Join(", ", item.DpiSlots))}；状态 {item.DpiStatus ?? "unknown"}；协议 {item.DpiProtocol ?? "—"}");
             }
             if (sc580History.Length > 0)
             {
@@ -472,7 +477,7 @@ namespace MouseDock.Services
                     sb.AppendLine($"  {item.Receiver} {item.Name} {item.Transport} {(item.IsBatteryEstimated ? "≈" : "")}{item.Percent?.ToString() ?? BandText(item.BatteryBand,item.Source)} " +
                         $"{item.Source}；充电 {item.Charging?.ToString() ?? "未知"}");
                 foreach (var dpi in round.DpiObservations ?? Array.Empty<Detection.BatteryReplay.DpiObservation>())
-                    sb.AppendLine($"  {dpi.Receiver} {dpi.Model} DPI {dpi.Current?.ToString() ?? "—"}；档位 {(dpi.Slots.Length == 0 ? "—" : string.Join(", ", dpi.Slots))}；状态 {dpi.Status}；协议 {dpi.Protocol ?? "—"}");
+                    sb.AppendLine($"  {dpi.Receiver} {dpi.Model} DPI {DpiText(dpi.Current, dpi.CurrentY)}；档位 {(dpi.Slots.Length == 0 ? "—" : string.Join(", ", dpi.Slots))}；状态 {dpi.Status}；协议 {dpi.Protocol ?? "—"}");
                 foreach (var query in round.Queries)
                     sb.AppendLine($"  {query.Receiver} / 接口 {query.Interface?.ToString() ?? "—"} {query.Protocol}: {query.Status}；阶段 {query.FailureStage ?? "unknown"}");
             }

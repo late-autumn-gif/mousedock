@@ -16,6 +16,7 @@ internal static partial class BatteryReplay
         ushort pid = endpoints[0].Pid;
         var input = endpoints.Where(c => ZowieProtocol.Input(pid, c.Page, c.Usage, c.Input, c.Output)).ToArray();
         if (input.Length != 1) return Missing();
+        bool standardPair = false;
         if (ZowieProtocol.IsCw(pid))
         {
             if (query.Interface.HasValue && query.Interface != input[0].Interface) return Missing();
@@ -28,6 +29,7 @@ internal static partial class BatteryReplay
                 (query.Interface.HasValue && query.Interface != input[0].Interface && query.Interface != output[0].Interface) ||
                 input[0].ReportIds?.StartsWith("IN[09] ", StringComparison.Ordinal) != true ||
                 output[0].ReportIds?.Contains(" OUT[08] ", StringComparison.Ordinal) != true) return Missing();
+            standardPair = input[0] is { Usage: 0, Output: 0 } && output[0] is { Usage: 0, Input: 0 };
         }
 
         var frames = (query.Samples ?? []).Where(s => s?.Stage?.StartsWith("zowie-", StringComparison.Ordinal) == true).ToArray();
@@ -51,11 +53,18 @@ internal static partial class BatteryReplay
         }
 
         var reading = ZowieProtocol.Decode(pid, Next);
+        if (pid == ZowieProtocol.Dw && reading.CachedCentivolts.HasValue && pos < frames.Length)
+        {
+            if (!standardPair || Next(0x24) is not { } stats ||
+                frames[pos - 1].At - frames[pos - 2].At > TimeSpan.FromMilliseconds(80)) return Missing();
+            reading = ZowieProtocol.WithRadioEvidence(reading, stats);
+        }
         if (reading.Status == ReferenceBatteryProtocol.State.Failed || pos != frames.Length ||
             reading.Status.ToString() != query.Status || reading.Model != query.Model) return Missing();
         if (reading.CachedCentivolts is int cv)
             return new(query.Receiver, null, query.Protocol, query.Status, reading.Model, null, null,
-                "receiver-cached-voltage", ZowieProtocol.Band(cv, null));
+                "receiver-cached-voltage", ZowieProtocol.Band(cv, null),
+                ZowieReceivedPackets: reading.ZowieReceivedPackets ? true : null);
         return new(query.Receiver, null, query.Protocol, query.Status, reading.Model, reading.Level < 0 ? null : reading.Level,
             reading.ChargingKnown ? reading.Charging : null, ZowieProtocol.VoltageUsb(pid) ? "usb-voltage" : "captured-redacted",
             Millivolts: reading.Millivolts, ZowieChargeMode: reading.ZowieChargeMode);

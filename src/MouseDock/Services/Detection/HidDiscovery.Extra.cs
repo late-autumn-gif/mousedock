@@ -42,6 +42,7 @@ public static partial class HidDiscovery
                 bucket.BatterySource = ""; bucket.ExtraModel = null;
                 bucket.CachedCentivolts = null;
                 bucket.ZowieMouseFirmware = null;
+                bucket.ZowieReceivedPackets = false;
                 bucket.ZowieChargeMode = null;
                 if (route.Family == ZowieProtocol.Family)
                 {
@@ -153,6 +154,7 @@ public static partial class HidDiscovery
                     destination.ReadStale = true;
                     destination.CachedCentivolts = reading.CachedCentivolts;
                     destination.ZowieMouseFirmware = reading.ZowieMouseFirmware;
+                    destination.ZowieReceivedPackets = reading.ZowieReceivedPackets;
                 }
                 if (reading.DpiValue > 0)
                 {
