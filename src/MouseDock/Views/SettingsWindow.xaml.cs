@@ -46,16 +46,19 @@ namespace MouseDock.Views
 
         public Brush AccentBrush { get => (Brush)GetValue(AccentBrushProperty); set => SetValue(AccentBrushProperty, value); }
 
-        public SettingsWindow()
+        public SettingsWindow() : this(App.AudioKeys) { }
+
+        internal SettingsWindow(AudioHotkeys keys)
         {
             InitializeComponent();
             AppearanceMixChoices.ThumbPositionChanged += FollowAppearanceSliders;
             ThemeModeChoices.ThumbPositionChanged += FollowAppearanceSliders;
             Loaded += (_, _) => App.SettingsSaveCompleted += OnSettingsSaveCompleted;
             Unloaded += (_, _) => App.SettingsSaveCompleted -= OnSettingsSaveCompleted;
+            InitAudioKeys(keys);
             PreviewKeyDown += (_, e) =>
             {
-                if (e.Key != Key.Escape || Mouse.Captured is FluidSelectionGrid { DragThumb: true }) return;
+                if (e.Handled || e.Key != Key.Escape || Mouse.Captured is FluidSelectionGrid { DragThumb: true }) return;
                 if (SupportOverlay.IsVisible) DismissSupport();
                 else Hide();
                 e.Handled = true;
@@ -100,6 +103,7 @@ namespace MouseDock.Views
                 var s = App.Settings;
 
                 SyncThemeOptions();
+                UpdateAudioKeys();
                 UpdateLowBatterySwatch();
                 UpdateChargingSwatch();
 
@@ -166,6 +170,7 @@ namespace MouseDock.Views
         {
             var pages = new[] { ("display", PageDisplay), ("devices", PageDevices), ("appearance", PageAppearance), ("behavior", PageBehavior), ("battery", PageBattery), ("help", PageHelp) };
             if (!pages.Any(p => p.Item1 == section)) section = "display";
+            if (section != "behavior") CancelRecording();
             _section = section;
             foreach (var (key, panel) in pages) panel.Visibility = key == section ? Visibility.Visible : Visibility.Collapsed;
             foreach (var button in SectionNavigation.Children.OfType<Button>())
@@ -880,9 +885,7 @@ namespace MouseDock.Views
                     reference.ApplyPalette(theme, settings);
                     preview = reference;
                 }
-                var content=new StackPanel();
-                content.Children.Add(new Viewbox{Width=82,Height=55,Child=preview});
-                content.Children.Add(new TextBlock{Text=entry.Item2,FontSize=11,HorizontalAlignment=HorizontalAlignment.Center,Margin=new Thickness(0,4,0,0)});
+                var content = CreateStyleTile(preview, entry.Item2);
                 bool selected=App.Settings.IconStyle==entry.Item1;
                 var button=new Button { Tag=entry.Item1,Content=content,Margin=new Thickness(3),Padding=new Thickness(3,6,3,6),
                     Style=(Style)FindResource("IconTileChoice"),ToolTip="切换到"+entry.Item2,
@@ -1113,15 +1116,14 @@ namespace MouseDock.Views
             DeviceInfo[] devices = _styleDevices.Length == 0 ? [EmptyStyleDevice] : _styleDevices;
             if (vertical && devices.Length > 1) devices = [devices[0]];
             var ink = ((SolidColorBrush)TaskbarTextColorSwatch.Background).Color;
-            var backdrop = new SolidColorBrush(PreviewSurface(theme.Surface, ink));
+            var backdrop = new SolidColorBrush(TaskbarPreviewSurface(theme.Surface, ink));
             var current = TaskbarBatteryStrip.NormalizeStyle(settings.TaskbarStyle);
             TaskbarStyleChoices.Children.Clear();
             foreach (var (style, label) in TaskbarBatteryStrip.Styles(vertical))
             {
                 var preview = new TaskbarBatteryStrip(devices.Take(2), style, true, vertical, foreground,
                     settings.LowBatteryWarn, settings.TaskbarTextColor, settings.TaskbarBatteryColor, accent, settings, theme);
-                var choice = CreateSharedStyleChoice("TaskbarStyle", style, label, current, preview, backdrop,
-                    new Size(132, 34), previewOnRight: true);
+                var choice = CreateTaskbarStyleChoice(style, label, current, preview, backdrop);
                 choice.Checked += (_, __) =>
                 {
                     if (!_loading && App.Settings.TaskbarStyle != style) App.SetTaskbarStyle(style);
@@ -1130,24 +1132,54 @@ namespace MouseDock.Views
             }
         }
 
+        private static StackPanel CreateStyleTile(FrameworkElement preview, string label)
+        {
+            var content = new StackPanel { IsHitTestVisible = false };
+            content.Children.Add(new Viewbox { Width = 82, Height = 55, Child = preview });
+            content.Children.Add(new TextBlock
+            {
+                Text = label, FontSize = 11, HorizontalAlignment = HorizontalAlignment.Center,
+                Margin = new Thickness(0, 4, 0, 0)
+            });
+            return content;
+        }
+
         private void RebuildEdgeStyles(ThemePreset theme = null)
         {
             EdgeStyleChoices.Children.Clear();
             theme ??= App.Theme;
             var settings = App.Settings;
-            var ink = ScreenEdgeWindow.ResolveForeground(settings, theme);
-            var foreground = new SolidColorBrush(ink);
-            var battery = ScreenEdgeWindow.ResolveBatteryBrush(settings, theme);
-            var previewBackground = new SolidColorBrush(PreviewSurface(theme.Surface, ink));
+            // 桌面上默认的浅色字在浅色设置页会消失。仅让缩略图适应选项底色，不改桌面配色和色板。
+            var custom = ScreenEdgeWindow.HasCustomColor(settings);
+            var foreground = (SolidColorBrush)Resources["TextBrush"];
+            if (custom)
+            {
+                var tile = ((SolidColorBrush)Resources["ControlFillBrush"]).Color;
+                var selected = ((SolidColorBrush)Resources["ThemeChoiceBrush"]).Color;
+                var hover = ((SolidColorBrush)Resources["ButtonHoverBrush"]).Color;
+                var ink = ScreenEdgeWindow.ResolveForeground(settings, theme);
+                foreground = new SolidColorBrush(ColorContrast.Legible(ink, [theme.Surface, tile, selected,
+                    Palette.Mix(tile, hover, hover.A / 255d), Palette.Mix(selected, hover, hover.A / 255d)]));
+            }
+            var battery = custom ? foreground : ScreenEdgeWindow.ResolveBatteryBrush(settings, theme);
             var device = _styleDevices.FirstOrDefault() ?? EmptyStyleDevice;
             var current = TaskbarBatteryStrip.NormalizeStyle(settings.EdgeStyle);
             foreach (var (style, label) in TaskbarBatteryStrip.Styles(true))
             {
-                FrameworkElement preview = style == "ring" ? ScreenEdgeWindow.CreateRingBadge(device, settings, theme) :
-                    new TaskbarBatteryStrip([device], style, true, true, foreground, settings.LowBatteryWarn,
-                        "", "", battery, settings, theme, screenEdge: true);
+                FrameworkElement preview = style == "ring"
+                    ? ScreenEdgeWindow.CreateRingBadge(device, settings, foreground, battery)
+                    : new TaskbarBatteryStrip([device], style, true, true,
+                        style == "battery" && ColorContrast.Ratio(foreground.Color, theme.Surface) < 7
+                            ? (Brush)Resources["TextBrush"] : foreground, settings.LowBatteryWarn,
+                        "", "", battery, settings, theme, screenEdge: true, edgePreview: true);
                 var name = style == "ring" ? "电量圆环" : label;
-                var choice = CreateSharedStyleChoice("EdgeStyle", style, name, current, preview, previewBackground, new Size(46, 48));
+                var choice = new RadioButton
+                {
+                    Tag = style, GroupName = "EdgeStyle", Content = CreateStyleTile(preview, name),
+                    Style = (Style)FindResource("FluidChoice"), IsChecked = current == style,
+                    Margin = new Thickness(3), MinHeight = 88
+                };
+                System.Windows.Automation.AutomationProperties.SetName(choice, name);
                 choice.Checked += (_, __) =>
                 {
                     if (!_loading && App.Settings.EdgeStyle != style) App.SetEdgeStyle(style);
@@ -1156,7 +1188,7 @@ namespace MouseDock.Views
             }
         }
 
-        private static Color PreviewSurface(Color surface, Color ink)
+        private static Color TaskbarPreviewSurface(Color surface, Color ink)
         {
             var light = ThemePreset.C("#EEF2F4");
             var dark = ThemePreset.C("#202A32");
@@ -1165,27 +1197,26 @@ namespace MouseDock.Views
             return ColorContrast.Ratio(tinted, ink) >= 4.5 ? tinted : fallback;
         }
 
-        private RadioButton CreateSharedStyleChoice(string group, string style, string label, string current,
-            FrameworkElement preview, Brush backdrop, Size previewSize, bool previewOnRight = false)
+        private RadioButton CreateTaskbarStyleChoice(string style, string label, string current,
+            FrameworkElement preview, Brush backdrop)
         {
-            var content = new DockPanel { IsHitTestVisible = false, Margin = previewOnRight
-                ? new Thickness(6, 1, 1, 1) : new Thickness(0, 0, 12, 0) };
+            var content = new DockPanel { IsHitTestVisible = false, Margin = new Thickness(6, 1, 1, 1) };
             var frame = new Border
             {
-                Width = previewSize.Width, Height = previewSize.Height, CornerRadius = new CornerRadius(6),
+                Width = 132, Height = 34, CornerRadius = new CornerRadius(6),
                 Background = backdrop, Child = new Viewbox { Margin = new Thickness(4, 2, 4, 2), Child = preview }
             };
-            DockPanel.SetDock(frame, previewOnRight ? Dock.Right : Dock.Left);
+            DockPanel.SetDock(frame, Dock.Right);
             content.Children.Add(frame);
             content.Children.Add(new TextBlock
             {
                 Text = label, FontSize = 12, VerticalAlignment = VerticalAlignment.Center,
-                Margin = previewOnRight ? new Thickness(0, 0, 9, 0) : new Thickness(7, 0, 0, 0),
+                Margin = new Thickness(0, 0, 9, 0),
                 TextWrapping = TextWrapping.Wrap
             });
             var choice = new RadioButton
             {
-                Tag = style, GroupName = group, Content = content,
+                Tag = style, GroupName = "TaskbarStyle", Content = content,
                 Style = (Style)FindResource("FluidChoice"), IsChecked = current == style,
                 HorizontalContentAlignment = HorizontalAlignment.Stretch, Margin = new Thickness(0, 0, 8, 8)
             };

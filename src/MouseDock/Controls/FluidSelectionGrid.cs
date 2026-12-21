@@ -28,6 +28,7 @@ internal sealed class FluidSelectionGrid : UniformGrid
     public Brush Fill { get => (Brush)GetValue(FillProperty); set => SetValue(FillProperty, value); }
     public Brush TileBrush { get => (Brush)GetValue(TileBrushProperty); set => SetValue(TileBrushProperty, value); }
     public double SixColumnThreshold { get; set; }
+    public double FiveColumnThreshold { get; set; }
 
     private static readonly DependencyProperty GlassAccentProperty = DependencyProperty.Register(
         "GlassAccent", typeof(Color), typeof(FluidSelectionGrid),
@@ -241,6 +242,8 @@ internal sealed class FluidSelectionGrid : UniformGrid
     {
         if (SixColumnThreshold > 0)
             SetCurrentValue(ColumnsProperty, availableSize.Width >= SixColumnThreshold ? 6 : 3);
+        else if (FiveColumnThreshold > 0)
+            SetCurrentValue(ColumnsProperty, availableSize.Width >= FiveColumnThreshold ? 5 : 2);
         return base.MeasureOverride(availableSize);
     }
 

@@ -303,8 +303,12 @@ namespace MouseDock
 
             // 接收顶层窗口广播，即使只有托盘或悬浮图标也能及时发现设备变化。
             _deviceEvents = new DeviceChangeListener(Battery);
+            AudioKeys = new AudioHotkeys(Settings, System.Windows.Interop.HwndSource.FromHwnd(_deviceEvents.Handle));
+            AudioKeys.Pressed += CycleAudio;
             Exit += (_, _) =>
             {
+                AudioKeys.Dispose();
+                AudioKeys = null;
                 _deviceEvents?.Dispose();
                 Battery?.Dispose();
             };

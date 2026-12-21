@@ -65,14 +65,14 @@ public sealed class TaskbarBatteryStrip : Border
 
     public TaskbarBatteryStrip(IEnumerable<DeviceInfo> devices, string style, bool showNumber,
         bool vertical, Brush foreground, int lowThreshold, string textColor, string batteryColor, Brush themeAccent,
-        AppSettings appearance, ThemePreset theme, bool screenEdge = false)
+        AppSettings appearance, ThemePreset theme, bool screenEdge = false, bool edgePreview = false)
     {
         StyleName = NormalizeStyle(style);
         bool panel = StyleName == "panel";
         bool card = StyleName == "card";
         bool multi = StyleName == "multi";
         appearance ??= new AppSettings();
-        bool useEdgeColor = screenEdge && ScreenEdgeWindow.HasCustomColor(appearance);
+        bool useEdgeColor = screenEdge && (edgePreview || ScreenEdgeWindow.HasCustomColor(appearance));
         if (!useEdgeColor && !appearance.IconHideBackground && theme != null && StyleName is "tile" or "pill" or "battery" or "multi")
             foreground = new SolidColorBrush(theme.Text);
         var textBrush = ResolveBrush(textColor, !useEdgeColor && appearance.IconFollowTheme && theme != null ? new SolidColorBrush(theme.Text) : foreground);
@@ -127,11 +127,11 @@ public sealed class TaskbarBatteryStrip : Border
                 });
             if (card)
             {
-                stack.Children.Add(CreateCard(items[i], showNumber, vertical, textBrush, lowThreshold));
+                stack.Children.Add(CreateCard(items[i], showNumber, vertical, textBrush, lowThreshold, edgePreview ? theme : null));
                 continue;
             }
             stack.Children.Add(CreateBadge(items[i], i, StyleName, cell, showNumber, vertical, foreground,
-                lowThreshold, textBrush, batteryBrush, appearance, theme));
+                lowThreshold, textBrush, batteryBrush, appearance, theme, edgePreview));
         }
     }
 
@@ -139,7 +139,8 @@ public sealed class TaskbarBatteryStrip : Border
     /// 迷你卡片：半透明圆角底（任务栏透出来）、左上角图标、粗体百分比、底部型号。
     /// 全部用矢量元素，不做图片缩放，所以缩小后不糊。
     /// </summary>
-    private static Border CreateCard(DeviceInfo device, bool showNumber, bool vertical, Brush textBrush, int lowThreshold)
+    private static Border CreateCard(DeviceInfo device, bool showNumber, bool vertical, Brush textBrush, int lowThreshold,
+        ThemePreset previewTheme)
     {
         var size = CardSize(vertical);
         const double border = 1;
@@ -148,8 +149,8 @@ public sealed class TaskbarBatteryStrip : Border
             Name = "TaskbarDevice", DataContext = device,
             Width = size.Width, Height = size.Height,
             CornerRadius = new CornerRadius(7),
-            Background = new SolidColorBrush(Color.FromArgb(0x59, 0x10, 0x10, 0x12)),
-            BorderBrush = new SolidColorBrush(Color.FromArgb(0x33, 0xFF, 0xFF, 0xFF)),
+            Background = new SolidColorBrush(previewTheme?.Surface ?? Color.FromArgb(0x59, 0x10, 0x10, 0x12)),
+            BorderBrush = new SolidColorBrush(previewTheme?.Border ?? Color.FromArgb(0x33, 0xFF, 0xFF, 0xFF)),
             BorderThickness = new Thickness(border),
             ClipToBounds = true,
             // 相邻卡片之间留 15px：两边各 7.5，合起来就是用户要的间隔。
@@ -229,7 +230,7 @@ public sealed class TaskbarBatteryStrip : Border
     }
 
     private static Grid CreateBadge(DeviceInfo device, int deviceIndex, string style, Size cell, bool showNumber, bool vertical,
-        Brush foreground, int lowThreshold, Brush textBrush, Brush batteryBrush, AppSettings appearance, ThemePreset theme)
+        Brush foreground, int lowThreshold, Brush textBrush, Brush batteryBrush, AppSettings appearance, ThemePreset theme, bool edgePreview)
     {
         bool panel = style == "panel";
         bool ringStyle = style == "ring";
@@ -283,7 +284,7 @@ public sealed class TaskbarBatteryStrip : Border
                 Accent = batteryBrush ?? Brushes.MediumSeaGreen, UseStatusColors = batteryBrush == null,
                 LowBatteryThreshold = lowThreshold, IsHitTestVisible = false,
                 Surface = theme != null ? new SolidColorBrush(theme.Surface) : new SolidColorBrush(ThemePreset.C("#1B1F21")),
-                HideBackground = appearance.IconHideBackground
+                HideBackground = appearance.IconHideBackground, PreviewBattery = edgePreview && style == "battery"
             };
             shape.SetBinding(ReferenceBatteryIcon.CompactLevelProperty, new Binding(nameof(DeviceInfo.Level)));
             shape.SetBinding(ReferenceBatteryIcon.CompactChargingProperty, new Binding(nameof(DeviceInfo.IsChargingActive)));
@@ -356,7 +357,10 @@ public sealed class TaskbarBatteryStrip : Border
         };
         number.SetBinding(TextBlock.TextProperty, new Binding(nameof(DeviceInfo.LevelText)) { Converter = new NumberConverter() });
         if (style == "battery")
-            ApplyBatteryFillContrast(row, glyph, number, textBrush, lowThreshold);
+        {
+            // 设置中的小预览保留图标和数字的主题对比度，状态由电池填充和顶部电极表示。
+            if (!edgePreview) ApplyBatteryFillContrast(row, glyph, number, textBrush, lowThreshold);
+        }
         else PercentageWarningConverter.Bind(number, textBrush, lowThreshold);
         if (stacked) Grid.SetRow(number, 2); else Grid.SetColumn(number, 2);
         row.Children.Add(number);

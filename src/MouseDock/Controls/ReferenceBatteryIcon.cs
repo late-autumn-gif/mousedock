@@ -45,6 +45,7 @@ public sealed class ReferenceBatteryIcon : FrameworkElement
     }
     public bool HideBackground;
     public bool Compact, Vertical, UseStatusColors;
+    internal bool PreviewBattery;
     public int LowBatteryThreshold = 20;
     private IReadOnlyList<DeviceInfo> _models;
     public IReadOnlyList<DeviceInfo> DeviceModels
@@ -393,7 +394,8 @@ public sealed class ReferenceBatteryIcon : FrameworkElement
             {
                 var inside = body;
                 inside.Inflate(-3, -3);
-                ChargeSweep.Fill(drawing, inside, fraction, 2, low ? accent : Alpha(accent, .65), _phase, Vertical, tide: true);
+                var fill = PreviewBattery ? Alpha(accent, .24) : low ? accent : Alpha(accent, .65);
+                ChargeSweep.Fill(drawing, inside, fraction, 2, fill, _phase, Vertical, tide: true);
             }
         }
         if (StyleName is "tile" or "plain")

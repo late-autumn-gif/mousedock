@@ -65,7 +65,7 @@ internal static class AppearanceMatrixChecks
                         caption.FontSize, caption.Foreground, VisualTreeHelper.GetDpi(caption).PixelsPerDip);
                     Require(caption.ActualWidth + 2 >= formatted.Width && caption.ActualHeight + 1 >= formatted.Height,
                         $"{context}/{tag} clips the style caption.");
-                    if (surface != "icon")
+                    if (surface == "taskbar")
                     {
                         var frame = ((DockPanel)((RadioButton)choice).Content).Children[0] as Border;
                         var backdrop = ((SolidColorBrush)frame!.Background).Color;
@@ -75,6 +75,25 @@ internal static class AppearanceMatrixChecks
                         Require(frame.ActualWidth >= 40 && frame.ActualHeight >= 32 &&
                             frame.Child.RenderSize.Width >= 17 && frame.Child.RenderSize.Height >= 19,
                             $"{context}/{tag} preview has insufficient space.");
+                    }
+                    else if (surface == "edge")
+                    {
+                        var content = ((RadioButton)choice).Content as StackPanel;
+                        Require(content?.Children[0] is Viewbox { Child: DeviceBatteryBadge or TaskbarBatteryStrip } image &&
+                            image.ActualHeight >= 50 && image.ActualWidth >= 22 && image.Child.RenderSize.Height >= 19,
+                            $"{context}/{tag} must display the live preview directly on the tile. Measured {content?.Children[0].RenderSize}.");
+                        foreach (var number in Descendants<TextBlock>(choice).Where(block => block.Name == "BatteryNumber"))
+                        {
+                            var color = ((SolidColorBrush)number.Foreground).Color;
+                            foreach (var background in new[] { theme.Surface,
+                                ((SolidColorBrush)settings.FindResource("ControlFillBrush")).Color,
+                                ((SolidColorBrush)settings.FindResource("ThemeChoiceBrush")).Color })
+                            {
+                                double ratio = ColorContrast.Ratio(color, background);
+                                minPreview = Math.Min(minPreview, ratio);
+                                Require(ratio >= 4.5, $"{context}/{tag} preview contrast is {ratio:0.00}:1.");
+                            }
+                        }
                     }
                     checkedStyles++;
                 }

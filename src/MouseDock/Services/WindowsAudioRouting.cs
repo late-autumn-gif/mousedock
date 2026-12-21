@@ -104,6 +104,26 @@ internal static partial class WindowsAudioRouting
 
     internal sealed record AudioInventory(Snapshot Output, Snapshot Input);
 
+    // 菜单会把默认项排到第一位。循环时要恢复稳定的顺序，否则三台以上设备只能在前两台之间切换。
+    internal static AudioActionResult Cycle(DataFlow flow, Func<DataFlow, Snapshot> list = null,
+        Func<DataFlow, Endpoint, AudioActionResult> apply = null)
+    {
+        if (flow is not (DataFlow.Render or DataFlow.Capture)) return new(false, "无效的音频设备类型。");
+        lock (SwitchGate)
+        {
+            var snapshot = (list ?? List)(flow);
+            if (snapshot.Error != null) return new(false, snapshot.Error);
+            var devices = MenuOrder(snapshot.Devices.Select(d => d with { Name = d.FriendlyName }), null);
+            var kind = flow == DataFlow.Capture ? "输入" : "输出";
+            if (devices.Length == 0) return new(false, $"没有可用的{kind}设备。");
+            int current = Array.FindIndex(devices, d => IsSame(d.Id, snapshot.DefaultId));
+            if (current == 0 && devices.Length == 1) return new(false, $"只有一个可用的{kind}设备。");
+            var next = devices[(current + 1) % devices.Length];
+            var result = (apply ?? SwitchEndpoint)(flow, next);
+            return result.Success ? new(true, $"默认{kind}已切换到 {next.Name}") : result;
+        }
+    }
+
     internal static AudioActionResult SwitchEndpoint(DataFlow flow, Endpoint endpoint)
     {
         if (endpoint == null || flow is not (DataFlow.Render or DataFlow.Capture))

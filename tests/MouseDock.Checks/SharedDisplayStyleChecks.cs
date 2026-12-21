@@ -166,6 +166,132 @@ internal static class SharedDisplayStyleChecks
         finally { window.Close(); }
     }
 
+    internal static void EdgeGallery()
+    {
+        using var fixture = new AppearanceFixture();
+        var settings = fixture.Settings;
+        settings.SurfaceMode = "edge";
+        settings.ThemeId = "reference-mint";
+        settings.AppearanceMode = "light";
+        settings.IconFollowTheme = false;
+        var device = fixture.Battery.VisibleDevices[0];
+        device.Kind = DeviceKind.Mouse;
+        device.Level = 100;
+        var window = new SettingsWindow { ShowInTaskbar = false, ShowActivated = false };
+        fixture.Set("SettingsView", window);
+        window.Show();
+        TaskbarEmbeddingChecks.Pump(280);
+        var grid = window.EdgeStyleChoices;
+        var root = (FrameworkElement)window.Content;
+        string savedColor = settings.EdgeGlyphColor;
+
+        void Draw(string name, double scale = 1)
+        {
+            var theme = Palette.ResolveTheme(settings);
+            fixture.Set("Theme", theme);
+            window.Reload();
+            window.UpdateLayout();
+            TaskbarEmbeddingChecks.Pump(320);
+            if (name == "day")
+                Require(grid.TranslatePoint(new Point(0, grid.ActualHeight), window.RootScroll).Y <= window.RootScroll.ViewportHeight,
+                    "All ten previews must be visible without scrolling at the default size.");
+            if (grid.TranslatePoint(new Point(0, grid.ActualHeight), window.RootScroll).Y > window.RootScroll.ViewportHeight)
+            {
+                window.RootScroll.ScrollToVerticalOffset(window.RootScroll.VerticalOffset +
+                    grid.TranslatePoint(new Point(), window.RootScroll).Y - 36);
+                window.UpdateLayout();
+            }
+            Directory.CreateDirectory("artifacts/edge-gallery");
+            var png = new PngBitmapEncoder();
+            png.Frames.Add(BitmapFrame.Create(Snapshot(root, scale)));
+            using var file = File.Create($"artifacts/edge-gallery/{name}.png");
+            png.Save(file);
+        }
+
+        Draw("day");
+        Require(grid.Rows == 0 && grid.Columns == 5 && grid.Children.Count == 10,
+            "Ten edge styles should fit two balanced rows.");
+        foreach (var choice in grid.Children.OfType<RadioButton>())
+        {
+            Require(choice.Content is StackPanel { Orientation: Orientation.Vertical } tile &&
+                tile.Children.Count == 2 && tile.Children[0] is Viewbox { Child: TaskbarBatteryStrip or DeviceBatteryBadge } &&
+                tile.Children[1] is TextBlock, "The preview needs to sit directly above its label.");
+            var panel = (StackPanel)choice.Content;
+            var image = (Viewbox)panel.Children[0];
+            var caption = (TextBlock)panel.Children[1];
+            double Middle(FrameworkElement e) => e.TranslatePoint(new Point(e.ActualWidth / 2, 0), choice).X;
+            Require(Math.Abs(Middle(image) - choice.ActualWidth / 2) < 2 && Math.Abs(Middle(caption) - Middle(image)) < 2,
+                $"Unbalanced edge style {choice.Tag}.");
+        }
+        Require(ScreenEdgeWindow.ResolveForeground(settings, App.Theme) == Colors.WhiteSmoke &&
+            settings.EdgeGlyphColor == savedColor && !settings.EdgeGlyphColorCustomized, "Preview changed the actual edge color.");
+        var compact = grid.Children.OfType<RadioButton>().Single(c => Equals(c.Tag, "panel"));
+        compact.IsChecked = true;
+        TaskbarEmbeddingChecks.Pump(300);
+        Require(settings.EdgeStyle == "panel" && SettingsStore.Load().EdgeStyle == "panel" &&
+            ReferenceEquals(compact, grid.Children.OfType<RadioButton>().Single(c => c.IsChecked == true)),
+            "Selection must persist and keep the same control.");
+        var number = Children<TextBlock>(compact).Single(t => t.Name == "BatteryNumber");
+        device.Level = 0;
+        TaskbarEmbeddingChecks.Pump(60);
+        Require(number.Text == "0", "Real zero was lost.");
+        device.Level = -1;
+        TaskbarEmbeddingChecks.Pump(60);
+        Require(number.Text == "—", "Missing level should remain unknown.");
+        device.Level = 68;
+        settings.AppearanceMode = "dark";
+        window.Width = window.MinWidth;
+        window.Height = window.MinHeight;
+        Draw("night-small");
+        Require(grid.Children.OfType<RadioButton>().All(c => c.ActualWidth >= 90 && c.ActualHeight >= 80),
+            "Too little space for the edge choices in a small window.");
+        settings.AppearanceMode = "theme";
+        settings.ThemeId = "rose";
+        settings.EdgeGlyphColor = "#FFFFFF";
+        settings.EdgeGlyphColorCustomized = true;
+        Draw("rose-custom");
+        Require(settings.EdgeGlyphColor == "#FFFFFF" && settings.EdgeGlyphColorCustomized &&
+            ((SolidColorBrush)window.EdgeColorSwatch.Background).Color == Colors.White,
+            "Preview contrast must preserve the custom swatch and setting.");
+        var sample = Children<TextBlock>(grid).First(t => t.Name == "BatteryNumber");
+        Require(ColorContrast.Ratio(((SolidColorBrush)sample.Foreground).Color, ((SolidColorBrush)grid.TileBrush).Color) >= 4.5,
+            "White-on-light custom preview became unreadable.");
+        settings.EdgeGlyphColor = "#144536";
+        settings.IconHideBackground = true;
+        Draw("rose-transparent");
+        Require(Children<TextBlock>(grid).Where(t => t.Name == "BatteryNumber")
+            .All(t => ((SolidColorBrush)t.Foreground).Color == ThemePreset.C("#144536")),
+            "A readable custom glyph color should be preserved.");
+        device.Level = 8;
+        Draw("low", 1.25);
+        var classic = grid.Children.OfType<RadioButton>().Single(c => Equals(c.Tag, "battery"));
+        var classicInk = Children<TextBlock>(classic).Single(t => t.Name == "BatteryNumber");
+        Require(Children<ReferenceBatteryIcon>(classic).Single().PreviewBattery &&
+            ColorContrast.Ratio(((SolidColorBrush)classicInk.Foreground).Color, ((SolidColorBrush)grid.TileBrush).Color) >= 4.5,
+            "Classic battery must stay legible above the low fill.");
+        device.Level = 55;
+        device.Charging = true;
+        Draw("charging", 1.5);
+        device.Charging = false;
+        settings.IconHideBackground = false;
+        settings.IconFollowTheme = true;
+        settings.EdgeGlyphColorCustomized = false;
+        settings.EdgeGlyphColor = savedColor;
+        settings.AppearanceMode = "dark";
+        window.Width = 760;
+        window.Height = 620;
+        window.RootScroll.ScrollToTop();
+        Draw("night", 2);
+        window.MinWidth = 530;
+        window.Width = 530;
+        Draw("narrow");
+        Require(grid.Columns == 2 && grid.Children.OfType<RadioButton>().All(c => c.ActualWidth >= 90),
+            "The narrow work area should switch to two columns.");
+        window.Width = 760;
+        window.UpdateLayout();
+        Require(grid.Columns == 5, "Widening the window did not restore the gallery.");
+    }
+
     internal static void PreviewColors()
     {
         using var fixture = new AppearanceFixture();

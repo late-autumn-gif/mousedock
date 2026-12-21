@@ -67,6 +67,8 @@ namespace MouseDock.Models
         public bool ShowIcon { get; set; } = true;
 
         public bool AutoStart { get; set; }
+        public string InputHotkey { get; set; } = "";
+        public string OutputHotkey { get; set; } = "";
 
         // 面板背景：theme（主题渐变）/ image（自定义壁纸，可来自 Wallpaper Engine 项目预览图）
         // 安全模式：关闭所有厂商通道写操作，只走标准 HID / GATT 读取
@@ -224,6 +226,8 @@ namespace MouseDock.Models
                 ShowMini = ShowMini,
                 ShowIcon = ShowIcon,
                 AutoStart = AutoStart,
+                InputHotkey = InputHotkey,
+                OutputHotkey = OutputHotkey,
                 SafeMode = SafeMode,
 
                 Provider = Provider,

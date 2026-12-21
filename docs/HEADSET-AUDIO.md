@@ -18,13 +18,13 @@
 
 麦克风禁用采用 Windows 音频端点的静音开关，属于可恢复的系统静音。它不修改驱动、系统设备启用状态或隐私权限。关闭 MouseDock 不会自动恢复用户设置的系统静音。
 
-## 从右键菜单切换默认设备
+## 切换默认设备
 
-在电量窗、桌宠或托盘的右键菜单中打开「切换输入设备」或「切换输出设备」。菜单每次展开都重新枚举 Windows 处于启用且可用状态的音频端点，包含有线、2.4G 和蓝牙耳机，以及扬声器与麦克风。「当前默认」按设备完整端点 ID 标记。
+卡片窗可以分别选择 Windows 默认输入与输出。也可以在「设置 → 常驻与交互 → 音频快捷键」中录入两个独立的全局快捷键。绑定默认留空，支持 Ctrl 或 Alt 加字母、数字或方向键，也可使用功能键（F12 除外）。按 Esc 取消录制。快捷键保存失败或已被占用时保留原绑定，退出后释放，重启后尝试恢复。
 
-选中设备后，MouseDock 会复查端点方向和连接状态，并切换 Windows 的 Console 和 Multimedia 默认角色。Communications 角色及应用单独指定的设备沿用各自的 Windows 设置。若 Windows 无法确认切换，菜单会提示结果，并提供进入 Windows 声音设置的入口。
+每次按键时重新枚举对应方向的可用端点，按名称和端点 ID 排序，从当前多媒体默认设备切到下一项，末尾回到第一项。按住不连续切换。没有可切换设备时给出提示。仅切换该方向的 Console、Multimedia 和 Communications 默认角色，另一个方向保持不变。使用固定音频设备的应用仍可沿用原选择。
 
-默认设备通过 Core Audio 读取。切换使用 Windows 桌面兼容接口 IPolicyConfig，完成后用公开接口回读两个角色，发生部分失败时按此次操作的变更尝试恢复。 [Microsoft 默认端点文档](https://learn.microsoft.com/en-us/windows/desktop/api/Mmdeviceapi/nf-mmdeviceapi-immdeviceenumerator-getdefaultaudioendpoint) · [桌面兼容接口定义](https://github.com/frgnca/AudioDeviceCmdlets/blob/master/SOURCE/IPolicyConfig.cs)
+程序通过 Core Audio 读取状态，按完整端点 ID 检查方向和可用性。切换使用 Windows 桌面兼容接口 IPolicyConfig，完成后回读三个角色，发生部分失败时尝试恢复本次更改。 [Microsoft 默认端点文档](https://learn.microsoft.com/en-us/windows/desktop/api/Mmdeviceapi/nf-mmdeviceapi-immdeviceenumerator-getdefaultaudioendpoint) · [桌面兼容接口定义](https://github.com/frgnca/AudioDeviceCmdlets/blob/master/SOURCE/IPolicyConfig.cs)
 
 ## 设备与状态处理
 
@@ -36,7 +36,7 @@
 - 无法确认时需要用户选择；用户选择按端点 ID 记住。已选麦克风断开后不回退到其他麦克风；已选耳机断开后不会自动切换到另一副。
 - 耳机页可见时每两秒刷新状态；切换设备和刷新不触发音量/静音写入。关闭页面停止轮询与待执行音量调节。
 - 快速拖动保留最后一次音量选择；旧刷新结果不能覆盖刚确认的控制结果。读取失败时禁用旧控件，避免显示操作成功。
-- 设置只保存播放设备及麦克风映射，不保存并回写音量或静音值。启动程序不会替用户恢复、静音或调节任何设备。
+- 音频设置保存播放设备、麦克风映射及用户绑定的快捷键，不保存并回写音量或静音值。启动程序不会替用户恢复、静音或调节任何设备。
 
 ## 验证
 

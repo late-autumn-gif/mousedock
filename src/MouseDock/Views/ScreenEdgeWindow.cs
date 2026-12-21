@@ -89,11 +89,14 @@ namespace MouseDock.Views
             HasCustomColor(settings) ? new SolidColorBrush(ResolveGlyphColor(settings.EdgeGlyphColor)) :
                 settings.IconFollowTheme ? new SolidColorBrush(theme.Accent) : null;
 
-        public static DeviceBatteryBadge CreateRingBadge(DeviceInfo device, AppSettings settings, ThemePreset theme)
+        public static DeviceBatteryBadge CreateRingBadge(DeviceInfo device, AppSettings settings, ThemePreset theme) =>
+            CreateRingBadge(device, settings, new SolidColorBrush(ResolveForeground(settings, theme)),
+                ResolveBatteryBrush(settings, theme));
+
+        internal static DeviceBatteryBadge CreateRingBadge(DeviceInfo device, AppSettings settings, Brush foreground, Brush battery)
         {
-            var badge = new DeviceBatteryBadge(device, new SolidColorBrush(ResolveForeground(settings, theme)),
-                true, true, settings.LowBatteryWarn, compact: false, continuousRing: settings.ContinuousBatteryRing);
-            var battery = ResolveBatteryBrush(settings, theme);
+            var badge = new DeviceBatteryBadge(device, foreground, true, true, settings.LowBatteryWarn,
+                compact: false, continuousRing: settings.ContinuousBatteryRing);
             badge.Ring.BatteryBrush = battery;
             return badge;
         }
