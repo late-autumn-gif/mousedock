@@ -116,6 +116,7 @@ internal static class Program
         }
         var checks = new (string Name, Action Check)[]
         {
+            ("Settings support actions, bundled QR codes and diagnostic picker", SettingsSupportChecks.Run),
             ("Update notes appear once per upgrade and survive restarting", UpdateNotesChecks.VersionHistory),
             ("Update notes display the bundled version and fit both themes", UpdateNotesChecks.Layout),
             ("Update notes open and reopen from the adjacent settings button", UpdateNotesChecks.SettingsEntry),

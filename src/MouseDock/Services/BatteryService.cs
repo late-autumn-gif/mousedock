@@ -527,10 +527,19 @@ namespace MouseDock.Services
                 var device = _mirror.FirstOrDefault(d => d.Id == reading.Id);
                 if (device == null || !device.Connected || !device.RecognitionEnabled || !reading.Connected ||
                     device.Detail != reading.Detail || device.Transport != reading.Transport || reading.IsStale ||
-                    reading.IsSleeping || reading.Sc580ZeroCandidate.HasValue || !reading.HasLevel ||
+                    reading.IsSleeping || reading.Sc580ZeroCandidate.HasValue ||
+                    (!reading.HasLevel && !reading.HasZowieUsbVoltage) || device.IsZowieMouse != reading.IsZowieMouse ||
                     !_preferences.CanRead(DevicePreferences.Keys(device)) ||
                     (device.Charging == reading.Charging && device.ChargeFull == reading.ChargeFull &&
-                     !device.IsStale && !device.IsSleeping && device.Level == reading.Level)) continue;
+                     !device.IsStale && !device.IsSleeping && device.Level == reading.Level &&
+                     (!device.IsZowieMouse || device.Millivolts == reading.Millivolts &&
+                      device.ZowieChargeMode == reading.ZowieChargeMode && !device.CachedCentivolts.HasValue))) continue;
+                if (device.IsZowieMouse)
+                {
+                    // 新鲜的百分比或直连电压不能与上一次接收器的缓存档位并存。
+                    device.CachedCentivolts = null;
+                    device.BatteryBand = "";
+                }
                 device.Level = reading.Level;
                 device.IsBatteryEstimated = reading.IsBatteryEstimated;
                 device.Millivolts = reading.Millivolts;
@@ -563,7 +572,7 @@ namespace MouseDock.Services
                         {
                             var early = new Detection.AutoDetectSource().UpdateFromDetection(hid)
                                 .Where(d => d.Connected && !d.IsStale && !d.Sc580ZeroCandidate.HasValue &&
-                                    (d.HasLevel || d.IsChargingActive || d.IsFullActive)).ToList();
+                                    (d.HasLevel || d.HasZowieUsbVoltage || d.IsChargingActive || d.IsFullActive)).ToList();
                             if (early.Count == 0 && !hid.Any(d => d.IsSleeping)) return;
                             _ = _timer.Dispatcher.BeginInvoke(new Action(() =>
                             {
@@ -585,6 +594,7 @@ namespace MouseDock.Services
                         Connected = d.Connected, Level = d.Level, Sc580ZeroCandidate = d.Sc580ZeroCandidate, IsBatteryEstimated = d.IsBatteryEstimated, BatteryBand = d.BatteryBand, Charging = d.Charging, ChargeFull = d.ChargeFull,
                         Selected = d.Selected, IsStale = d.IsStale, IsSleeping = d.IsSleeping,
                         CachedCentivolts = d.CachedCentivolts,
+                        ZowieMouseKey = d.RecognitionEnabled && d.Connected ? d.ZowieMouseKey : null,
                         ZowieMouseFirmware = d.ZowieMouseFirmware,
                         ZowieReceivedPackets = d.RecognitionEnabled && d.Connected && d.ZowieReceivedPackets,
                         ZowieChargeMode = d.RecognitionEnabled && d.Connected && !d.IsStale ? d.ZowieChargeMode : null,
@@ -734,6 +744,7 @@ namespace MouseDock.Services
                     existing.RawName = incoming.RawName; existing.ConfirmedModel = incoming.ConfirmedModel;
                     existing.InterfaceDiscovered = incoming.InterfaceDiscovered; existing.ReceiverDiscovered = incoming.ReceiverDiscovered; existing.PeripheralConfirmed = incoming.PeripheralConfirmed;
                     existing.DetectionIds = incoming.DetectionIds;
+                    existing.ZowieMouseKey = incoming.RecognitionEnabled ? incoming.ZowieMouseKey : null;
                     ApplyPreferences(existing);
                 }
             }
@@ -892,6 +903,7 @@ namespace MouseDock.Services
         private static void ClearZowieDpi(DeviceInfo device)
         {
             if (!device.IsZowieMouse) return;
+            device.ZowieMouseKey = null;
             device.Dpi = -1;
             device.DpiSettings = null;
             device.DpiCapturedAt = default;

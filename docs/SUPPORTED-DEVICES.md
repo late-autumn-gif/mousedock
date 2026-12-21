@@ -38,11 +38,18 @@
 
 在「设置 → 我的设备」右键选择「选择卓威型号」。DW 和 EC-CW 的回包无法区分所有具体型号。选择按 USB 物理实例保存在本地，不改变硬件配对，也不会覆盖自定义名称。更换配对鼠标后需重新选择，换到另一个 USB 端口也可能生成新的实例。选择「不指定型号」可清除该实例的偏好。手动选择不会写入诊断的硬件确认型号。
 
+### 读数依据与手动测量（2026-12-21）
+
+- **直连供电提示**。离线核对 21 份鼠标固件，覆盖五组 DW 的四个版本和初代 U2。对每份镜像分别组合 2 种供电状态、2 种满电引脚电平、2 种锁存值和 9 个 ADC 样本，共 1,512 组。常规灯态路径在充电模式且档位明确为低或中时提示「充电指示」。高档、可能跨档的临界电压和缺少阈值的型号只提示「充电或已满」。这些提示不设置充电标志，不产生充满通知，也不生成精确百分比。
+- **标准电量字段**。CW、DW、初代 U2 先通过各自协议的身份和本轮读数校验。只有同一 USB 实例、固件修订和唯一匹配集合的 Feature 声明了 0–100 的 `85:64` 或 `06:20` 才允许补读。充电、放电、满电标志限同一报告、同一链接集合的 `85:44/45/46`。无线另需同报告 `85:D1` 确认电池存在。CW 的两路百分比必须相同。冲突、超时、停用或安全模式不会升级读数。字段定义见 [USB HID Usage Tables 1.5](https://www.usb.org/sites/default/files/hut1_5.pdf)。
+- **证据边界**。上述 21 份鼠标和 8507、8511 两份接收器镜像的已核对描述符均无这组标准电量字段。补读路径仅有合成测试，不能用来宣称现有 DW 或初代 U2 支持精确百分比。EC-CW 充电标志和原生 DPI 仍无确认。FK1-DW 与 ZA12-DW 没有独立的固件样本。
+- **手动测量**。协议没有给出当前 DPI 时，只有同一实例的唯一鼠标集合可以显示「测 DPI」。按住按钮或聚焦后按住空格，沿尺水平或竖直移动 50 mm，松开查看该轴的估算值。前台 [Raw Input](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-registerrawinputdevices) 的相对位移计数乘以 25.4 再除以 50，结果取整。移动距离误差直接影响估算。显著折返、偏离、多个鼠标混入、绝对坐标、失焦或超时均取消。输入已被其他组件使用时不抢占。结果保留 30 秒，不写入设备、配置或诊断，也不会用作原生 DPI。
+
 ### 读取与限制
 
 - **DW** 使用同一实例唯一的 `FF03` 输出和 `FF04` 输入集合，报告号分别为 `08` 和 `09`，各 16 字节。依次查询接收器版本、鼠标版本、电压、鼠标版本。限定接收器 `8507/8511`、鼠标 `2519/2523/2524/2526` 或初代 U2 的 `2511`。前后版本不一致、清零或电压超界时丢弃读数。电压可能滞后，非零固件版本不能证明采样时间。所选档位显示为「≈低」「≈中」「≈高」，不参与百分比历史和低电量提醒，也不据此判断充电或满电。依据见 [U2-DW 关机对照记录](https://github.com/0Mercy/U2-dw-battery-monitor/blob/main/diagnostics/PROTOCOL.md)和[各系列的固件阈值](https://github.com/SHISGAY114514/pulse-wireless-battery/blob/main/docs/ZOWIE_SUPPORT.md)。
 - **EC-CW** 限定[实测的 `00FF:0001` 集合](https://github.com/victorsalomao/peribattery/commit/bc1e689bf1a8d558dc8df8876849ef01595328d0)，Windows 无编号输入和输出各 65 字节。仅查询 `A5 03`，校验小端毫伏、百分比和 `EC` 标记，要求连续两轮百分比相同。仅相差 1% 时在原时限内补读一次。USB 供电不等于正在充电。[有线 PID 与字段资料](https://github.com/victorsalomao/peribattery/blob/887bae849f770ba508a61cb2c81c9caa66c3bcc4/src/devices/zowie.rs)。零电压不产生鼠标条目。依据见 [EC1-CW 公开协议](https://github.com/yleshchuk/zowie-battery)和 [EC2-CW 读取记录](https://github.com/victorsalomao/peribattery/commit/22514076474c29f723475007fb3710b852337a78)。
-- **U2-EW** 使用同实例的 `FF03/FF04` 接口对，在电池查询前后分别检查连接和配对型号。仅接受在线的 `22` 型号、0–100% 和明确的 0/1 充电标志。含报告号的 `09 VH VL SOC CH C8` 中，电压为大端厘伏，SOC 是原生百分比，CH 为 1 才显示充电。USB 两次百分比相差 1 点时仅补查一次，要求后两帧一致且三次充电标志不变。无线 DPI 后若明确收到离线或型号变更回复，整轮失效。仅 DPI 超时则保留已核实电量。排除与配对短包前缀相同的延迟 DPI 回包。均为离线验证。依据见[卓威官方下载页](https://zowie.benq.com/en-us/support/products/mouse/u2-ew/download.html)及[公开实机回包](https://github.com/SHISGAY114514/pulse-wireless-battery/blob/main/docs/ZOWIE_SUPPORT.md)。
+- **U2-EW** 使用同实例的 `FF03/FF04` 接口对，在电池查询前后分别检查连接和配对型号。仅接受在线的 `22` 型号、0–100% 和明确的 0/1 充电标志。含报告号的 `09 VH VL SOC CH C8` 中，电压为大端厘伏，SOC 是原生百分比，CH 为 1 才显示充电。USB 前两次百分比相差 1 点或充电位变化时，在同一时限内最多补查一次。前两帧差值大于 1 点，或后两帧的百分比、充电标志任一不同，均丢弃。无线 DPI 后若明确收到离线或型号变更回复，整轮失效。仅 DPI 超时则保留已核实电量。排除与配对短包前缀相同的延迟 DPI 回包。均为离线验证。依据见[卓威官方下载页](https://zowie.benq.com/en-us/support/products/mouse/u2-ew/download.html)及[公开实机回包](https://github.com/SHISGAY114514/pulse-wireless-battery/blob/main/docs/ZOWIE_SUPPORT.md)。
 
 #### DW 和初代 U2 的 USB 直连证据
 
@@ -64,7 +71,7 @@
 
 ### 2026-12-20 只读 DPI 和充电路径
 
-- [官方 Setting to Share 1.1.1.0](https://zowie.benq.com/en-us/support/products/mouse/u2-ew/download.html) 的 BenQ 签名有效，EXE SHA-256 为 `2edd5436b26f965ba0020133ec0077678913b96b408bd07e0be311bc211296b8`。仅静态查看。设备表为 U2-EW 直连 `8022` 与 EW 接收器 `8020/8021` 指定写 FF03、读 FF04。接收器必须额外核对在线与型号 22。USB 复读两次 B415，百分比、充电位须一致。该路径仍需直连实测，单凭 USB 供电不显示充电。
+- [官方 Setting to Share 1.1.1.0](https://zowie.benq.com/en-us/support/products/mouse/u2-ew/download.html) 的 BenQ 签名有效，EXE SHA-256 为 `2edd5436b26f965ba0020133ec0077678913b96b408bd07e0be311bc211296b8`。仅静态查看。设备表为 U2-EW 直连 `8022` 与 EW 接收器 `8020/8021` 指定写 FF03、读 FF04。接收器必须额外核对在线与型号 22。USB 至少读两次 B415，末两帧的百分比与充电位须一致。该路径仍需直连实测，单凭 USB 供电不显示充电。
 - EW 的 GetDpi 表 RVA `98E4C18`，构包 `9F8960`，解析 `9FAA00`，跳转表 `9FB3EC`。输出 `08 B4 35` 补零，输入 `09 档位 高 低 C8`。`20–25` 依次为 400、800、1000、1200、1600、3200。`26` 取大端自定义值，范围按[官方规格](https://zowie.benq.com/en-us/mouse/u2-ew.html)限定 100–42000。无线在 DPI 后复核在线与配对型号。
 - DW 2519/2523/2524/2526 与初代 U2 2511 直连必须先通过上述电压及版本校验。只读设置命令 `08 B4 07` 中间补零、末字节 `44`，1–15 字节合计 FF。2524 的入口、读取分支与 DPI 表为 `7DA4/2242/6828`，2526 和 2511 的命令入口为 `7E94/7478`，读取分支 `2242/2204`，DPI 选择表 `6918/6240`。输入 `09 FF` 起始，字节 2 的 0–5 按上述六档显示，6 取字节 8–11 小端 X、Y。双轴各自须为 50–26000 且符合 50 步进，不同时分别显示 X、Y，任一无效则隐藏本轮 DPI，字节 5 为零、12 为 C8、尾部清零。显示的是配置值，未验证传感器实际位移。二十一份鼠标镜像的读取分支均在合成内存中离线执行过。
 - [ER2 更新工具](https://zowie.benq.com/content/dam/game/en/product/mouse/er-2/software/zowie-mice-firmware-update-tool-v1.0.13.0.exe) 内的 8507 接收器镜像 SHA-256 为 `3fd4503766f2740be37bb12cd160fcc3c3b35b6a6964348533302ebdf903d093`。入口 `2F44` 的电池分支 `1CE0` 读取缓存且偏移 3 固定为零。离线模拟确认 07 不支持，未向实体接收器发送该命令。

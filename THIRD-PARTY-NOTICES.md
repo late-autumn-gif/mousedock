@@ -1,5 +1,9 @@
 # Third-party notices
 
+## QQ icon
+
+The settings header uses the [QQ silhouette from Simple Icons v14.15.0](https://github.com/simple-icons/simple-icons/blob/14.15.0/icons/qq.svg), distributed under [CC0-1.0](https://github.com/simple-icons/simple-icons/blob/14.15.0/LICENSE.md). The QQ trademark belongs to Tencent.
+
 ## Coopanion motion and JavaScript runtime
 
 - Coopanion v0.2.23, Copyright Pal-AI-Lab and contributors. The original

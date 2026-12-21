@@ -56,9 +56,11 @@ namespace MouseDock.Views
             PreviewKeyDown += (_, e) =>
             {
                 if (e.Key != Key.Escape || Mouse.Captured is FluidSelectionGrid { DragThumb: true }) return;
-                Hide();
+                if (SupportOverlay.IsVisible) DismissSupport();
+                else Hide();
                 e.Handled = true;
             };
+            IsVisibleChanged += (_, _) => { if (!IsVisible) CloseSupport(); };
             _themeBackground = Root.Background;
             App.Battery.Refreshed += (_, __) =>
             {
@@ -393,6 +395,7 @@ namespace MouseDock.Views
             TransitionGlassBrush("AppearanceGlassFaceBrush", selected, animate);
             TransitionGlassBrush("AppearanceGlassThemeTint", theme.Accent, animate);
             Resources["ControlAccentBrush"] = new SolidColorBrush(controlAccent);
+            Resources["ActionFill"] = new SolidColorBrush(Palette.Mix(theme.Surface, controlAccent, isLight ? .10 : .14));
             var warningFill = isLight ? Palette.Mix(Colors.White, controlFill, .75) : controlFill;
             var warningSelection = Palette.Mix(warningFill, controlAccent, .16);
             var warningHover = Palette.Mix(warningFill, primary, .12);
@@ -736,56 +739,7 @@ namespace MouseDock.Views
             }
         }
 
-        /// <summary>写反馈邮件：先导出报告（问一次放哪），再打开邮件客户端。</summary>
-        private async void OnFeedbackClick(object sender, RoutedEventArgs e)
-        {
-            var button = sender as Button;
-            if (button != null) button.IsEnabled = false;
-
-            try
-            {
-                var devices = App.Battery?.Devices?.ToList()
-                              ?? new System.Collections.Generic.List<Models.DeviceInfo>();
-                var export = await Services.FeedbackService.ExportReportWithPromptAsync(this, App.Settings, devices);
-
-                // 取消就是取消，别顺手把邮件也开了
-                if (export.Canceled) return;
-
-                if (export.Succeeded)
-                {
-                    Services.FeedbackService.OpenReportFolder(export.Path);
-                }
-                else
-                {
-                    // 报告写不进去也得让人说话，但得先告诉他报告为什么没生成
-                    MessageBox.Show(this, Services.FeedbackService.BuildFailureMessage(export), "MouseDock",
-                        MessageBoxButton.OK, MessageBoxImage.Warning);
-                }
-
-                Services.FeedbackService.OpenFeedbackMail(export);
-            }
-            catch (System.Exception ex)
-            {
-                MessageBox.Show(this, "打开邮件失败：" + ex.Message, "MouseDock",
-                    MessageBoxButton.OK, MessageBoxImage.Warning);
-            }
-            finally
-            {
-                if (button != null) button.IsEnabled = true;
-            }
-        }
-
-        /// <summary>再次查看关于通告。导出仍走 App 那一份，行为跟首次启动一致。</summary>
-        private void OnAboutClick(object sender, RoutedEventArgs e)
-        {
-            try
-            {
-                Views.AboutWindow.Show(this, false,
-                    owner => App.ExportErrorReport(owner ?? this),
-                    Services.FeedbackService.OpenFeedbackMail);
-            }
-            catch { }
-        }
+        private void OnAboutClick(object sender, RoutedEventArgs e) => AboutWindow.ShowFor(this, false);
 
         private void OnAutoUpdateClick(object sender, RoutedEventArgs e)
         {

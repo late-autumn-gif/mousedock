@@ -21,6 +21,7 @@ internal static class ZowieChecks
         internal bool HasTraffic = true;
         internal bool DpiReady = true;
         internal int? Y;
+        internal int UsbMv = 3970;
         public IEnumerable<DeviceInfo> Read()
         {
             if (!Online) yield break;
@@ -34,12 +35,13 @@ internal static class ZowieChecks
                     Kind = DeviceKind.Mouse,
                     Name = id == "ew" ? ZowieProtocol.EwModel : "ZOWIE",
                     Transport = id is "usb" or "cable" ? "USB" : "2.4G",
-                    Millivolts = id switch { "ew" => 4040, "usb" => 3970, "cable" => 3972, _ => null },
+                    Millivolts = id switch { "ew" => 4040, "usb" => UsbMv, "cable" => 3972, _ => null },
                     HandledByLabel = nameof(HandledBy.ExtraMouse),
                     PeripheralConfirmed = true,
                     Detail = dw ? "04A5:800A" : id == "usb" ? "04A5:800D" : id == "cable" ? "04A5:8005" : id == "cw" ? "04A5:8006" : "04A5:8020",
                     Level = dw || id == "usb" ? -1 : 57,
                     Charging = id == "ew",
+                    ZowieMouseKey = id is "usb" or "dw1" or "cw" ? "mock-" + id : null,
                     ZowieChargeMode = id == "usb" ? Mode : null,
                     Dpi = DpiReady ? id switch { "ew" => 42000, "usb" => 1600, _ => -1 } : -1,
                     DpiSettings = id == "usb" && DpiReady && Y.HasValue ?
@@ -97,6 +99,18 @@ internal static class ZowieChecks
             !ew.StatusText.Contains("4.04 V") || service.SetZowieModel(usb, "FK1-DW") ||
             !new HomeCard(new(HomeKind.Device, usb.Id)).Summary.Contains("3.97V"))
             throw new Exception("USB vs radio display");
+        var early = source.Read().Single(d => d.Id == usb.Id);
+        early.ZowieChargeMode = false;
+        service.ApplyEarlyPower([early]);
+        if (usb.ZowieChargeMode != false || !usb.StatusText.StartsWith("常规模式")) throw new Exception("Missed USB mode change");
+        var fresh = source.Read().Single(d => d.Id == first.Id);
+        fresh.IsStale = false;
+        fresh.CachedCentivolts = null;
+        fresh.BatteryBand = "";
+        fresh.Level = 0;
+        service.ApplyEarlyPower([fresh]);
+        if (first.LevelText != "0%" || first.CachedCentivolts != null || first.IsStale) throw new Exception("Fresh charge retained cache");
+        Poll();
         Choose(first, "FK1-DW");
         if (first.LevelText != "3.87V") throw new Exception("Unverified threshold");
         Choose(first, "EC2-DW");
@@ -144,6 +158,12 @@ internal static class ZowieChecks
         if (!VisibleText("3.97V") || !VisibleText("57%")) throw new Exception("Live card readings missing");
         if (!VisibleText("42000 DPI") || !VisibleText("1600 DPI") || ew.CanChangeDpi || usb.CanChangeDpi)
             throw new Exception("Missing read-only DPI or unexpected write access");
+        source.UsbMv = 3780;
+        Poll();
+        TaskbarEmbeddingChecks.Pump(180);
+        if (!VisibleStatus("充电指示 · ≈26–50%") || !VisibleText("3.78V") || usb.HasLevel ||
+            usb.IsChargingActive || usb.IsFullActive) throw new Exception("USB indicator treated as actual current");
+        source.UsbMv = 3970;
         source.Mode = false;
         Poll();
         TaskbarEmbeddingChecks.Pump(240);
@@ -164,13 +184,53 @@ internal static class ZowieChecks
         TaskbarEmbeddingChecks.Pump(240);
         if (VisibleText("42000 DPI") || VisibleText("1600 DPI") || !VisibleText("57%") ||
             !VisibleText("3.97V") || !ew.IsChargingActive) throw new Exception("DPI failure affected battery or left old DPI");
+        var measure = Descendants(board).OfType<ZowieDpiButton>().Single(b => b.DataContext == usb);
+        if (!measure.IsVisible || !VisibleText("测 DPI · 按住移 5 cm") ||
+            !first.CanMeasureZowieDpi || !cw.CanMeasureZowieDpi || second.CanMeasureZowieDpi ||
+            usb.Dpi > 0 || usb.CanChangeDpi) throw new Exception("Missing/unsafe per-instance measurement");
+        foreach (double scale in new[] { 1.0, 1.5, 2.0 })
+        {
+            if (measure.ActualWidth <= 0 || measure.ActualHeight < 20) throw new Exception("Meter not laid out");
+            var raster = new RenderTargetBitmap((int)Math.Ceiling(measure.ActualWidth * scale),
+                (int)Math.Ceiling(measure.ActualHeight * scale), 96 * scale, 96 * scale, PixelFormats.Pbgra32);
+            var drawing = new DrawingVisual();
+            using (var context = drawing.RenderOpen())
+                context.DrawRectangle(new VisualBrush(measure), null, new Rect(measure.RenderSize));
+            raster.Render(drawing);
+            var pixels = new byte[raster.PixelWidth * raster.PixelHeight * 4];
+            raster.CopyPixels(pixels, raster.PixelWidth * 4, 0);
+            if (pixels.Distinct().Count() < 8) throw new Exception($"Meter did not render {measure.RenderSize} {scale} {pixels.Distinct().Count()}");
+        }
+        var hwnd = (System.Windows.Interop.HwndSource)PresentationSource.FromVisual(dock);
+        using (var capture = new ZowieDpiCapture(hwnd, "mock-usb", msg => throw new Exception(msg)))
+        using (var competing = new ZowieDpiCapture(hwnd, "mock-cw", msg => throw new Exception(msg)))
+        {
+            if (!capture.Begin() || competing.Begin() || capture.Result() != null)
+                throw new Exception("Measurement must be exclusive and require motion");
+            capture.Dispose();
+            if (!competing.Begin()) throw new Exception("Measurement registration leaked");
+        }
+        dock.Activate();
+        measure.Focus();
+        TaskbarEmbeddingChecks.Pump(60);
+        void Press(System.Windows.Input.Key key) => measure.RaiseEvent(new System.Windows.Input.KeyEventArgs(
+            System.Windows.Input.Keyboard.PrimaryDevice, hwnd, Environment.TickCount, key)
+            { RoutedEvent = System.Windows.Input.Keyboard.KeyDownEvent });
+        Press(System.Windows.Input.Key.Space);
+        if (!VisibleText("直移 5 cm 后松开")) throw new Exception("Keyboard measurement did not start");
+        Press(System.Windows.Input.Key.Escape);
+        if (!VisibleText("测 DPI · 按住移 5 cm")) throw new Exception("Cancel did not restore hint");
+        Press(System.Windows.Input.Key.Space);
         source.DpiReady = true;
         Poll();
         TaskbarEmbeddingChecks.Pump(240);
-        if (!VisibleText("42000 DPI") || !VisibleText("1600 DPI")) throw new Exception("DPI did not recover");
+        if (!VisibleText("42000 DPI") || !VisibleText("1600 DPI") || measure.IsVisible || usb.CanMeasureZowieDpi)
+            throw new Exception("DPI did not recover");
+        using (var release = new ZowieDpiCapture(hwnd, "mock-usb", _ => { }))
+            if (!release.Begin()) throw new Exception("DPI recovery left a registration");
         source.Online = false;
         Poll();
-        if (first.LevelText != "—" || second.LevelText != "—" || ew.IsChargingActive || ew.Charging || ew.HasLevel ||
+        if (first.CanMeasureZowieDpi || cw.CanMeasureZowieDpi || first.LevelText != "—" || second.LevelText != "—" || ew.IsChargingActive || ew.Charging || ew.HasLevel ||
             cable.HasLevel || usb.ZowieChargeMode.HasValue || usb.LevelText != "—" || usb.Millivolts.HasValue || ew.Millivolts.HasValue)
             throw new Exception("Missed scan retained battery or charge");
         TaskbarEmbeddingChecks.Pump(450);

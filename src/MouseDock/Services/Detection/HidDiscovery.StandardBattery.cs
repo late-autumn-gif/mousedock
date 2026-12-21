@@ -52,7 +52,7 @@ public static partial class HidDiscovery
     private static extern int HidP_GetUsages(int type, ushort page, ushort collection, [Out] ushort[] usages,
         ref uint count, IntPtr preparsed, byte[] report, uint length);
 
-    internal readonly record struct StandardPower(int Level, bool? Charging = null)
+    internal readonly record struct StandardPower(int Level, bool? Charging = null, bool? Present = null, bool Full = false)
     {
         public static implicit operator StandardPower(int level) => new(level);
     }
@@ -119,12 +119,12 @@ public static partial class HidDiscovery
         return field;
     }
 
-    private static StandardBatteryField? StandardField(IntPtr preparsed, HIDP_CAPS caps, bool superUsb = false)
+    private static StandardBatteryField? StandardField(IntPtr preparsed, HIDP_CAPS caps, bool batterySystem = false)
     {
         if (caps.FeatureReportByteLength < 2 || caps.NumberFeatureValueCaps == 0) return null;
         var values = new HIDP_VALUE_CAPS[Math.Min(2, (int)caps.NumberFeatureValueCaps)];
         ushort count = (ushort)values.Length;
-        if (superUsb && HidP_GetSpecificValueCaps(FeatureReport, BatterySystemPage, 0, RelativeStateOfCharge,
+        if (batterySystem && HidP_GetSpecificValueCaps(FeatureReport, BatterySystemPage, 0, RelativeStateOfCharge,
                 values, ref count, preparsed) == HidParserSuccess)
             return count == 1 ? FindStandardBatteryField(values.AsSpan(0, count), caps.FeatureReportByteLength, true) : null;
         count = (ushort)values.Length;
@@ -138,34 +138,47 @@ public static partial class HidDiscovery
         page == DeviceControlsPage || UsageMap.TryKind(page, usage, out _);
 
     internal static bool CollectStandardBattery(bool known, ushort vid, ushort pid) =>
-        !known || ValkyrieRongyuanProtocol.Find(vid, pid) is { Wired: true };
+        !known || ValkyrieRongyuanProtocol.Find(vid, pid) is { Wired: true } || ZowiePower(vid, pid);
+
+    private static bool ZowiePower(ushort vid, ushort pid) => ZowieProtocol.Matches(vid, pid) &&
+        (ZowieProtocol.VoltageUsb(pid) || ZowieProtocol.CachedReceiver(pid) || ZowieProtocol.IsCw(pid));
+
+    private static bool SupportsBatterySystem(ushort vid, ushort pid) => IsSuperUsb(vid, pid) || ZowiePower(vid, pid);
 
     private static bool IsSuperUsb(ushort vid, ushort pid) =>
         vid == ValkyrieMouseProtocol.Vid && pid == ValkyrieRongyuanProtocol.SuperUsb;
 
     // 充电标志只取同一 Feature 报告、同一链接集合的 Charging 动态位。
     internal static bool MatchesCharging(HIDP_VALUE_CAPS caps, StandardBatteryField field) =>
-        caps.UsagePage == BatterySystemPage && caps.UsageMin == ChargingUsage &&
-        (caps.IsRange == 0 || caps.UsageMax == ChargingUsage) && caps.IsAlias == 0 &&
+        MatchesPowerFlag(caps, field, ChargingUsage);
+
+    internal static bool MatchesPowerFlag(HIDP_VALUE_CAPS caps, StandardBatteryField field, ushort usage) =>
+        caps.UsagePage == BatterySystemPage && caps.UsageMin == usage &&
+        (caps.IsRange == 0 || caps.UsageMax == usage) && caps.IsAlias == 0 &&
         (caps.BitField & 7) == 2 && caps.ReportId == field.ReportId && caps.LinkCollection == field.LinkCollection;
 
-    private static bool? ReadCharging(IntPtr prep, StandardBatteryField field, byte[] report)
+    private static bool? ReadPowerFlag(IntPtr prep, StandardBatteryField field, byte[] report, ushort usage = ChargingUsage)
     {
         ushort count = 2;
         var buttons = new HIDP_VALUE_CAPS[2];
-        if (HidP_GetSpecificButtonCaps(FeatureReport, BatterySystemPage, field.LinkCollection, ChargingUsage,
-                buttons, ref count, prep) != HidParserSuccess || count != 1 || !MatchesCharging(buttons[0], field))
+        if (HidP_GetSpecificButtonCaps(FeatureReport, BatterySystemPage, field.LinkCollection, usage,
+                buttons, ref count, prep) != HidParserSuccess || count != 1 || !MatchesPowerFlag(buttons[0], field, usage))
             return null;
         var usages = new ushort[32];
         uint length = (uint)usages.Length;
         return HidP_GetUsages(FeatureReport, BatterySystemPage, field.LinkCollection, usages, ref length, prep,
             report, (uint)report.Length) == HidParserSuccess && length <= usages.Length
-            ? usages.AsSpan(0, (int)length).Contains(ChargingUsage) : null;
+            ? usages.AsSpan(0, (int)length).Contains(usage) : null;
     }
 
     internal static void QueryStandardBattery(Bucket bucket, IReadOnlyList<StandardBatteryChannel> channels,
         bool safeMode, DevicePreferences preferences, Func<StandardBatteryChannel, StandardPower> read)
     {
+        if (ZowiePower(bucket.Vid, bucket.Pid))
+        {
+            QueryZowiePower(bucket, channels, safeMode, preferences, read);
+            return;
+        }
         bool confirmedValkyrieUsb = bucket.ExtraModel != null &&
             ValkyrieRongyuanProtocol.Find(bucket.Vid, bucket.Pid) is { Wired: true } vk &&
             bucket.ExtraModel == vk.Model.Name && bucket.Kind == Models.DeviceKind.Mouse;
@@ -210,6 +223,53 @@ public static partial class HidDiscovery
             ? "HID 标准电量（Relative State of Charge）" : StandardBatterySource;
     }
 
+    // 仅在本轮专用协议已确认并且描述符明确给出 0..100 时采用标准读数。
+    // 旧接收器电压没有时间戳，不能单凭缓存解锁在线电量，须再有同报告 Battery Present。
+    private static void QueryZowiePower(Bucket bucket, IReadOnlyList<StandardBatteryChannel> channels,
+        bool safeMode, DevicePreferences preferences, Func<StandardBatteryChannel, StandardPower> read)
+    {
+        if (safeMode || bucket.StandardBattery || bucket.ExtraRoute?.Family != ZowieProtocol.Family ||
+            bucket.HandledBy != HandledBy.ExtraMouse || bucket.Kind != Models.DeviceKind.Mouse ||
+            string.IsNullOrEmpty(bucket.ExtraModel) || bucket.Charging || bucket.ChargeFull ||
+            preferences?.CanRead(bucket.InstanceId, $"hid-{bucket.Vid:X4}-{bucket.Pid:X4}",
+                VendorMap.PhysicalKeyFromName(bucket.Product)) == false) return;
+
+        bool cw = ZowieProtocol.IsCw(bucket.Pid);
+        bool wired = ZowieProtocol.IsUsb(bucket.Pid);
+        if (cw ? bucket.Battery is < 0 or > 100 || bucket.ReadStale :
+            wired ? bucket.Millivolts is not (> 3000 and <= 4500) || bucket.ReadStale :
+            bucket.CachedCentivolts is not (> 300 and <= 450) || !bucket.ReadStale) return;
+
+        var local = channels.Where(c => c.Vid == bucket.Vid && c.Pid == bucket.Pid &&
+            c.Revision == bucket.Revision &&
+            InstanceScope.MatchesUsbInstance(bucket.InstanceId, c.Path, c.Vid, c.Pid)).Take(2).ToArray();
+        if (local.Length != 1) return;
+        var channel = local[0];
+        if (channel.UsagePage != BatterySystemPage && channel.UsagePage != DeviceControlsPage &&
+            (channel.UsagePage != 1 || channel.Usage != 2)) return;
+        if (channel.Field is not { LogicalMin: 0, LogicalMax: 100, BitSize: >= 7 and <= 32,
+                ReportLength: >= 2 and <= 256 } ||
+            (channel.Field.Page, channel.Field.Usage) is not
+                ((BatterySystemPage, RelativeStateOfCharge) or (DeviceControlsPage, BatteryStrengthUsage))) return;
+
+        StandardPower power = read(channel);
+        // EC-CW 保留原生百分比。两条通道打架时也不拼接充电标志。
+        bool valid = power.Level is >= 0 and <= 100 && (wired ? power.Present != false : power.Present == true) &&
+            (!cw || power.Level == bucket.Battery) && (!power.Full || power.Level == 100 && power.Charging != true);
+        string protocol = channel.Field.Page == BatterySystemPage ? "HID Relative State of Charge" : StandardBatteryProtocol;
+        BatteryReplay.Current?.AddQuery(bucket.InstanceId, channel.Path, protocol, valid ? "Read" : "NoVerifiedLevel",
+            null, valid ? power.Level : -1);
+        if (!valid) return;
+        bucket.Battery = power.Level;
+        bucket.Charging = power.Charging == true;
+        bucket.ChargeFull = power.Full;
+        bucket.StandardBattery = true;
+        bucket.BatterySource = protocol;
+        bucket.IsBatteryEstimated = bucket.ReadStale = false;
+        bucket.CachedCentivolts = null;
+        bucket.ZowieChargeMode = null;
+    }
+
     private static StandardPower ReadStandardBattery(string instance, StandardBatteryChannel channel)
     {
         var lease = HidIoLease.TryAcquire(instance);
@@ -250,7 +310,7 @@ public static partial class HidDiscovery
             {
                 HIDP_CAPS caps = default;
                 if (HidP_GetCaps(preparsed, ref caps) != HidParserSuccess || caps.UsagePage != channel.UsagePage ||
-                    caps.Usage != channel.Usage || StandardField(preparsed, caps, IsSuperUsb(channel.Vid, channel.Pid)) != channel.Field)
+                    caps.Usage != channel.Usage || StandardField(preparsed, caps, SupportsBatterySystem(channel.Vid, channel.Pid)) != channel.Field)
                     return -1;
 
                 var report = channel.Field.CreateRequest();
@@ -259,8 +319,17 @@ public static partial class HidDiscovery
                         channel.Field.Usage, out uint raw, preparsed, report, (uint)report.Length) != HidParserSuccess)
                     return -1;
                 int level = channel.Field.Decode(report, raw);
+                if (level is >= 0 and <= 100 && ZowiePower(channel.Vid, channel.Pid))
+                {
+                    // USB HID Battery System 0x85。所有状态必须与百分比属于同一个报告和链接集合。
+                    bool? Flag(ushort usage) => ReadPowerFlag(preparsed, channel.Field, report, usage);
+                    bool? charging = Flag(ChargingUsage);
+                    bool full = Flag(0x46) == true;
+                    if (charging == true && (full || Flag(0x45) == true) || full && level != 100) return -1;
+                    return new StandardPower(level, charging, Flag(0xD1), full);
+                }
                 return new StandardPower(level, level >= 0 && IsSuperUsb(channel.Vid, channel.Pid)
-                    ? ReadCharging(preparsed, channel.Field, report) : null);
+                    ? ReadPowerFlag(preparsed, channel.Field, report) : null);
             }
             finally { HidD_FreePreparsedData(preparsed); }
         }

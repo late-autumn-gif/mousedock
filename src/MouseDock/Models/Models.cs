@@ -70,6 +70,21 @@ namespace MouseDock.Models
             get => _dpi;
             set { if (_dpi == value) return; _dpi = value; Raise(nameof(Dpi)); Raise(nameof(ShowZowieDpi)); Raise(nameof(DpiLabel)); Raise(nameof(DpiTooltip)); }
         }
+        private string _zowieMouseKey;
+        internal string ZowieMouseKey
+        {
+            get => _zowieMouseKey;
+            set
+            {
+                if (_zowieMouseKey == value) return;
+                _zowieMouseKey = value;
+                Raise(nameof(ZowieMouseKey));
+                Raise(nameof(CanMeasureZowieDpi));
+            }
+        }
+        // 接收器电压可以是缓存，测量仍须收到该集合当下的原始相对位移。
+        public bool CanMeasureZowieDpi => IsZowieMouse && _dpi <= 0 && _connected && _recognitionEnabled &&
+            !_sleeping && (!_stale || CachedCentivolts.HasValue) && !string.IsNullOrEmpty(_zowieMouseKey);
         public bool ShowZowieDpi => IsZowieMouse && _dpi > 0 && _connected && _recognitionEnabled && !_stale;
         public string DpiLabel => _dpi <= 0 ? (_dpiSettings?.HardwareStages != null
                 ? $"DPI — · 档位 {_dpiSettings.StageNumber(_dpiSettings.Index)}" : "DPI —") :
@@ -181,7 +196,7 @@ namespace MouseDock.Models
         internal int? CachedCentivolts
         {
             get => _cachedCentivolts;
-            set { if (_cachedCentivolts == value) return; _cachedCentivolts = value;
+            set { if (_cachedCentivolts == value) return; _cachedCentivolts = value; Raise(nameof(CachedCentivolts));
                 Raise(nameof(StatusText)); Raise(nameof(LevelText)); Raise(nameof(MiniText)); Raise(nameof(CompactLevelText)); }
         }
         private string _batteryBand = "";
@@ -286,7 +301,8 @@ namespace MouseDock.Models
                 ZowieProtocol.CachedStatus(cv, _batteryBand, ZowieReceivedPackets) :
             _stale ? "已过期 · 上次读数待刷新" :
             HasZowieUsbVoltage ? ZowieProtocol.UsbStatus(Detail, Name, _millivolts.Value / 10, ZowieChargeMode) :
-            IsZowieMouse && Detail == "04A5:8005" && _recognitionEnabled && HasLevel && _millivolts is >= 3000 and <= 4500 ?
+            IsZowieMouse && _recognitionEnabled && _chargeFull ? "已连接 · 已充满" :
+            IsZowieMouse && Detail == "04A5:8005" && !_charging && _recognitionEnabled && HasLevel && _millivolts is >= 3000 and <= 4500 ?
                 FormattableString.Invariant($"USB 供电 · {_millivolts.Value / 1000.0:0.00#} V") :
             IsZowieMouse && _recognitionEnabled && _millivolts is >= 3000 and <= 4500 ?
                 (_charging ? "充电中" : "已连接") + FormattableString.Invariant($" · {_millivolts.Value / 1000.0:0.00#} V") :
@@ -303,6 +319,8 @@ namespace MouseDock.Models
         private void Raise(string name)
         {
             PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
+            if (name is nameof(ShowZowieDpi) or nameof(IsSleeping) or nameof(CachedCentivolts) && _zowieMouseKey != null)
+                PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(CanMeasureZowieDpi)));
             if (name is nameof(IsChargingActive) or nameof(HasLevel))
                 PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(IsChargingNumber)));
         }

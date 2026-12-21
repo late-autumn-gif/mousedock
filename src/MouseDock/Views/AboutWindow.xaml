@@ -1,0 +1,30 @@
+<Window x:Class="MouseDock.Views.AboutWindow" x:ClassModifier="internal"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="关于 MouseDock" Width="428" SizeToContent="Height" ResizeMode="NoResize"
+        WindowStartupLocation="CenterScreen" ShowInTaskbar="False" FontFamily="Segoe UI, Microsoft YaHei UI"
+        UseLayoutRounding="True">
+    <Window.Resources>
+        <ResourceDictionary Source="ActionStyles.xaml"/>
+    </Window.Resources>
+    <StackPanel Margin="26,26,26,22">
+        <StackPanel Orientation="Horizontal">
+            <Image Width="54" Height="54" Source="/MouseDock;component/Assets/app-64.png" RenderOptions.BitmapScalingMode="HighQuality"/>
+            <StackPanel Margin="14,0,0,0" VerticalAlignment="Center">
+                <TextBlock Text="MouseDock" FontSize="24" FontWeight="SemiBold"/>
+                <TextBlock x:Name="Version" Foreground="{DynamicResource QuietTextBrush}" FontSize="13"/>
+            </StackPanel>
+        </StackPanel>
+        <TextBlock Text="在 Windows 桌面查看外设电量与连接状态。" FontSize="14"
+                   TextWrapping="Wrap" LineHeight="23" Margin="0,20,0,10"/>
+        <TextBlock Text="把鼠标、键盘和耳机放在桌面卡片、迷你窗或系统托盘里。部分鼠标支持查看和切换 DPI 档位。"
+                   Foreground="{DynamicResource QuietTextBrush}" TextWrapping="Wrap" FontSize="13" LineHeight="22"/>
+        <Border Background="{DynamicResource PaperBrush}" CornerRadius="10" Margin="0,18,0,22" Padding="14,10">
+            <TextBlock Text="无法读取电量时显示「—」，估算值带有「≈」。" TextWrapping="Wrap" FontSize="12.5" />
+        </Border>
+        <DockPanel>
+            <Button x:Name="Licenses" Content="开源许可" DockPanel.Dock="Left" Style="{StaticResource SoftAction}" Click="OnLicenses"/>
+            <Button x:Name="Done" HorizontalAlignment="Right" IsDefault="True" IsCancel="True" Style="{StaticResource PrimaryAction}"/>
+        </DockPanel>
+    </StackPanel>
+</Window>

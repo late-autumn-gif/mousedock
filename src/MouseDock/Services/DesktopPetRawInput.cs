@@ -121,10 +121,10 @@ internal sealed class DesktopPetRawInput
     };
 
     [StructLayout(LayoutKind.Sequential)]
-    private readonly record struct RawInputDevice(ushort UsagePage, ushort Usage, uint Flags, IntPtr Target);
+    internal readonly record struct RawInputDevice(ushort UsagePage, ushort Usage, uint Flags, IntPtr Target);
 
     [StructLayout(LayoutKind.Sequential)]
-    private struct RawInputHeader
+    internal struct RawInputHeader
     {
         internal uint Type;
         internal uint Size;
@@ -134,16 +134,19 @@ internal sealed class DesktopPetRawInput
 
     // RAWMOUSE/RAWKEYBOARD share this 24-byte union.
     [StructLayout(LayoutKind.Explicit, Size = 24)]
-    private struct RawInputBody
+    internal struct RawInputBody
     {
         [FieldOffset(0)] internal ushort MakeCode;
         [FieldOffset(2)] internal ushort KeyFlags;
         [FieldOffset(4)] internal ushort MouseFlags;
         [FieldOffset(6)] internal ushort VirtualKey;
+        [FieldOffset(0)] internal ushort MotionFlags;
+        [FieldOffset(12)] internal int DeltaX;
+        [FieldOffset(16)] internal int DeltaY;
     }
 
     [StructLayout(LayoutKind.Sequential)]
-    private struct RawInput
+    internal struct RawInput
     {
         internal RawInputHeader Header;
         internal RawInputBody Body;
@@ -151,10 +154,10 @@ internal sealed class DesktopPetRawInput
 
     [DllImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
-    private static extern bool RegisterRawInputDevices([In] RawInputDevice[] devices, uint count, uint size);
+    internal static extern bool RegisterRawInputDevices([In] RawInputDevice[] devices, uint count, uint size);
 
     [DllImport("user32.dll")]
-    private static extern uint GetRawInputData(IntPtr input, uint command, out RawInput data, ref uint size, uint headerSize);
+    internal static extern uint GetRawInputData(IntPtr input, uint command, out RawInput data, ref uint size, uint headerSize);
 
     [DllImport("user32.dll")]
     private static extern short GetAsyncKeyState(int key);

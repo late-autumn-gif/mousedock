@@ -10,6 +10,10 @@
         TextOptions.TextFormattingMode="Ideal">
 
     <Window.Resources>
+        <ResourceDictionary>
+        <ResourceDictionary.MergedDictionaries>
+            <ResourceDictionary Source="ActionStyles.xaml"/>
+        </ResourceDictionary.MergedDictionaries>
         <Style x:Key="NavigationButton" TargetType="Button">
             <Setter Property="Height" Value="44"/>
             <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
@@ -294,77 +298,6 @@
             <Setter Property="FontSize" Value="12.5" />
             <Setter Property="VerticalAlignment" Value="Center" />
         </Style>
-        <Style x:Key="InvisibleRepeat" TargetType="RepeatButton">
-            <Setter Property="Focusable" Value="False" />
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="RepeatButton">
-                        <Border Background="Transparent" />
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
-        </Style>
-        <Style TargetType="ScrollBar">
-            <Setter Property="MinWidth" Value="6"/><Setter Property="MaxWidth" Value="6"/>
-            <Setter Property="Width" Value="6" />
-            <Setter Property="Background" Value="Transparent" />
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="ScrollBar">
-                        <Grid Background="Transparent" Margin="1,0">
-                            <Track x:Name="PART_Track" IsDirectionReversed="True">
-                                <Track.DecreaseRepeatButton>
-                                    <RepeatButton Style="{StaticResource InvisibleRepeat}" Command="ScrollBar.PageUpCommand" />
-                                </Track.DecreaseRepeatButton>
-                                <Track.IncreaseRepeatButton>
-                                    <RepeatButton Style="{StaticResource InvisibleRepeat}" Command="ScrollBar.PageDownCommand" />
-                                </Track.IncreaseRepeatButton>
-                                <Track.Thumb>
-                                    <Thumb>
-                                        <Thumb.Template>
-                                            <ControlTemplate TargetType="Thumb">
-                                                <Border CornerRadius="3" Background="{DynamicResource ControlOutlineBrush}" Margin="1,2" />
-                                            </ControlTemplate>
-                                        </Thumb.Template>
-                                    </Thumb>
-                                </Track.Thumb>
-                            </Track>
-                        </Grid>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
-        </Style>
-        <Style TargetType="CheckBox">
-            <Setter Property="FontSize" Value="12.5" />
-            <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
-            <Setter Property="Margin" Value="0,5" />
-            <Setter Property="Cursor" Value="Hand" />
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="CheckBox">
-                        <StackPanel Orientation="Horizontal" Background="Transparent">
-                            <Border x:Name="Box" Width="15" Height="15" CornerRadius="5" BorderThickness="1.2"
-                                    BorderBrush="{DynamicResource ControlOutlineBrush}" Background="{DynamicResource ControlFillBrush}" VerticalAlignment="Center" Margin="0,0,9,0">
-                                <Path x:Name="Tick" Width="9" Height="7" Data="M 0,3 L 3,6 L 9,0" Stroke="{DynamicResource ControlMarkBrush}" StrokeThickness="1.6" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" HorizontalAlignment="Center" VerticalAlignment="Center" Opacity="0"/>
-                            </Border>
-                            <ContentPresenter VerticalAlignment="Center" />
-                        </StackPanel>
-                        <ControlTemplate.Triggers>
-                            <Trigger Property="IsChecked" Value="True">
-                                <Setter TargetName="Box" Property="Background"
-                                        Value="{DynamicResource ControlAccentBrush}" />
-                                <Setter TargetName="Box" Property="BorderBrush"
-                                        Value="{DynamicResource ControlAccentBrush}" />
-                                <Setter TargetName="Tick" Property="Opacity" Value="1" />
-                            </Trigger>
-                            <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Box" Property="BorderBrush" Value="{DynamicResource ControlAccentBrush}" />
-                            </Trigger>
-                        </ControlTemplate.Triggers>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
-        </Style>
         <Style TargetType="Slider">
             <Setter Property="VerticalAlignment" Value="Center" />
             <Setter Property="Width" Value="150" />
@@ -400,6 +333,7 @@
                 </Setter.Value>
             </Setter>
         </Style>
+        </ResourceDictionary>
     </Window.Resources>
 
     <Border x:Name="Root" CornerRadius="20" Padding="18,16,18,14">
@@ -414,6 +348,7 @@
         </Border.Effect>
 
         <Grid>
+        <Grid x:Name="SettingsBody">
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="*" />
@@ -426,6 +361,12 @@
                     <TextBlock x:Name="VersionText" FontSize="10.5" Foreground="{DynamicResource QuietTextBrush}" VerticalAlignment="Bottom" Margin="0,0,0,2" />
                 </StackPanel>
                 <StackPanel x:Name="AppearanceSwitches" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,40,0">
+                    <Button x:Name="GroupButton" Style="{StaticResource IconAction}" Click="OnOpenSupport" ToolTip="QQ 群 148894057" AutomationProperties.Name="QQ 群">
+                        <Path Width="16" Height="18" Stretch="Uniform" Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" Data="M21.395 15.035a40 40 0 0 0-.803-2.264l-1.079-2.695c.001-.032.014-.562.014-.836C19.526 4.632 17.351 0 12 0S4.474 4.632 4.474 9.241c0 .274.013.804.014.836l-1.08 2.695a39 39 0 0 0-.802 2.264c-1.021 3.283-.69 4.643-.438 4.673.54.065 2.103-2.472 2.103-2.472 0 1.469.756 3.387 2.394 4.771-.612.188-1.363.479-1.845.835-.434.32-.379.646-.301.778.343.578 5.883.369 7.482.189 1.6.18 7.14.389 7.483-.189.078-.132.132-.458-.301-.778-.483-.356-1.233-.646-1.846-.836 1.637-1.384 2.393-3.302 2.393-4.771 0 0 1.563 2.537 2.103 2.472.251-.03.581-1.39-.438-4.673"/>
+                    </Button>
+                    <Button x:Name="DonateButton" Style="{StaticResource IconAction}" Click="OnOpenSupport" ToolTip="打赏作者" Margin="2,0,10,0" AutomationProperties.Name="打赏作者">
+                        <Path Width="17" Height="16" Stretch="Uniform" Fill="{DynamicResource ControlAccentBrush}" Data="M12 21 C9 18 2 13 2 8 A5.5 5.5 0 0 1 12 5 A5.5 5.5 0 0 1 22 8 C22 13 15 18 12 21 Z"/>
+                    </Button>
                     <Border Style="{StaticResource AppearanceGlassTrack}" Margin="0,0,5,0">
                         <c:FluidSelectionGrid x:Name="AppearanceMixChoices" Width="56" Columns="2" DragThumb="True" Focusable="True" KeyboardNavigation.IsTabStop="False" FocusVisualStyle="{x:Null}" GlassHighlight="True" GlassThemeTint="{DynamicResource AppearanceGlassThemeTint}" Fill="{DynamicResource AppearanceGlassFaceBrush}"
                                               AutomationProperties.Name="主题配色方式">
@@ -454,7 +395,7 @@
                         </c:FluidSelectionGrid>
                     </Border>
                 </StackPanel>
-                <Button x:Name="CloseButton" HorizontalAlignment="Right" Width="30" Height="28" Style="{StaticResource GhostButton}" Padding="0" Click="OnCloseButtonClick" AutomationProperties.Name="关闭设置">
+                <Button x:Name="CloseButton" HorizontalAlignment="Right" Width="30" Height="28" Style="{StaticResource IconAction}" Padding="0" Click="OnCloseButtonClick" AutomationProperties.Name="关闭设置">
                     <TextBlock Text="&#xE711;" FontFamily="Segoe MDL2 Assets" FontSize="11" HorizontalAlignment="Center" VerticalAlignment="Center" Opacity="0.8" />
                 </Button>
             </Grid>
@@ -744,7 +685,12 @@
                         <StackPanel>
                             <Grid Margin="0,0,0,6">
                                 <TextBlock Text="当前连接" FontSize="11" Foreground="{DynamicResource QuietTextBrush}" VerticalAlignment="Center"/>
-                                <Button x:Name="RefreshDevicesButton" Content="立即刷新" HorizontalAlignment="Right" Style="{StaticResource GhostButton}" Padding="9,3" FontSize="10.5" Click="OnRefreshDevicesClick"/>
+                                <Button x:Name="RefreshDevicesButton" ToolTip="立即刷新" AutomationProperties.Name="立即刷新" HorizontalAlignment="Right"
+                                        Style="{StaticResource IconAction}" Click="OnRefreshDevicesClick">
+                                    <Path Width="16" Height="16" Stretch="Uniform" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                          StrokeThickness="1.55" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                                          Data="M18,8 A8,8 0 1 0 18,14 M18,2 V8 H12"/>
+                                </Button>
                             </Grid>
                             <ItemsControl x:Name="DeviceChecks" Foreground="{DynamicResource TextBrush}">
                                 <ItemsControl.ItemTemplate>
@@ -761,7 +707,7 @@
                                                     </CheckBox>
                                                     <TextBlock Text="{Binding ManagementStatus}" FontSize="10" Foreground="{DynamicResource QuietTextBrush}" Margin="23,2,0,0" TextTrimming="CharacterEllipsis"/>
                                                 </StackPanel>
-                                                <Button Grid.Column="1" Content="自定义名称" Style="{StaticResource GhostButton}"
+                                                <Button Grid.Column="1" Content="自定义名称" Style="{StaticResource SoftAction}" ContentTemplate="{StaticResource RenameLabel}"
                                                         MinHeight="28" Margin="12,0,0,0" Padding="10,4" VerticalAlignment="Center"
                                                         AutomationProperties.Name="{Binding DisplayName, StringFormat='自定义 {0} 的名称'}"
                                                         Click="OnDeviceNameClick"/>
@@ -826,14 +772,14 @@
                     <Border Style="{StaticResource Card}">
                         <StackPanel>
                             <DockPanel Margin="0,0,0,9">
-                                <Button DockPanel.Dock="Right" Content="编辑配色…" Tag="theme" Style="{StaticResource GhostButton}" Click="OnEditColors" AutomationProperties.Name="编辑界面主题配色"/>
+                                <Button DockPanel.Dock="Right" Content="编辑配色" Tag="theme" Style="{StaticResource SoftAction}" ContentTemplate="{StaticResource PaletteLabel}" Click="OnEditColors" AutomationProperties.Name="编辑界面主题配色"/>
                                 <StackPanel Margin="0,0,10,0">
                                     <TextBlock Text="界面主题" FontWeight="SemiBold"/>
                                     <TextBlock Text="窗口底色、卡片、菜单、文字与强调色" FontSize="11" Foreground="{DynamicResource QuietTextBrush}" TextWrapping="Wrap"/>
                                 </StackPanel>
                             </DockPanel>
                             <DockPanel Margin="0,0,0,5">
-                                <Button DockPanel.Dock="Right" Content="编辑配色…" Tag="mini" Style="{StaticResource GhostButton}" Click="OnEditColors" AutomationProperties.Name="编辑迷你窗配色"/>
+                                <Button DockPanel.Dock="Right" Content="编辑配色" Tag="mini" Style="{StaticResource SoftAction}" ContentTemplate="{StaticResource PaletteLabel}" Click="OnEditColors" AutomationProperties.Name="编辑迷你窗配色"/>
                                 <StackPanel Margin="0,0,10,0">
                                     <TextBlock Text="迷你窗" FontWeight="SemiBold"/>
                                     <TextBlock Text="外框、设备名称、图标与电量数字" FontSize="11" Foreground="{DynamicResource QuietTextBrush}" TextWrapping="Wrap"/>
@@ -841,21 +787,21 @@
                             </DockPanel>
                             <CheckBox x:Name="MiniFollowThemeBackgroundBox" Content="迷你窗背景色跟随主题" Click="OnMiniFollowThemeBackground" Margin="0,0,0,10"/>
                             <DockPanel Margin="0,0,0,9">
-                                <Button DockPanel.Dock="Right" Content="编辑配色…" Tag="icon" Style="{StaticResource GhostButton}" Click="OnEditColors" AutomationProperties.Name="编辑悬浮图标配色"/>
+                                <Button DockPanel.Dock="Right" Content="编辑配色" Tag="icon" Style="{StaticResource SoftAction}" ContentTemplate="{StaticResource PaletteLabel}" Click="OnEditColors" AutomationProperties.Name="编辑悬浮图标配色"/>
                                 <StackPanel Margin="0,0,10,0">
                                     <TextBlock Text="悬浮图标" FontWeight="SemiBold"/>
                                     <TextBlock Text="组件底色、图标、文字与电量环" FontSize="11" Foreground="{DynamicResource QuietTextBrush}" TextWrapping="Wrap"/>
                                 </StackPanel>
                             </DockPanel>
                             <DockPanel Margin="0,0,0,9">
-                                <Button DockPanel.Dock="Right" Content="编辑配色…" Tag="tray" Style="{StaticResource GhostButton}" Click="OnEditColors" AutomationProperties.Name="编辑系统托盘配色"/>
+                                <Button DockPanel.Dock="Right" Content="编辑配色" Tag="tray" Style="{StaticResource SoftAction}" ContentTemplate="{StaticResource PaletteLabel}" Click="OnEditColors" AutomationProperties.Name="编辑系统托盘配色"/>
                                 <StackPanel Margin="0,0,10,0">
                                     <TextBlock Text="系统托盘" FontWeight="SemiBold"/>
                                     <TextBlock Text="通知区域的电量图标与文字" FontSize="11" Foreground="{DynamicResource QuietTextBrush}" TextWrapping="Wrap"/>
                                 </StackPanel>
                             </DockPanel>
                             <DockPanel>
-                                <Button x:Name="EditChargingColorButton" DockPanel.Dock="Right" Content="编辑配色…" Style="{StaticResource GhostButton}" Click="OnPickChargingColor" AutomationProperties.Name="编辑充电颜色"/>
+                                <Button x:Name="EditChargingColorButton" DockPanel.Dock="Right" Content="编辑配色" Style="{StaticResource SoftAction}" ContentTemplate="{StaticResource PaletteLabel}" Click="OnPickChargingColor" AutomationProperties.Name="编辑充电颜色"/>
                                 <StackPanel Margin="0,0,10,0">
                                     <TextBlock Text="充电颜色" FontWeight="SemiBold"/>
                                     <StackPanel Orientation="Horizontal" Margin="0,2,0,0">
@@ -869,8 +815,15 @@
                     <Grid Margin="0,3,0,8">
                         <TextBlock Text="设置窗口背景图" Style="{StaticResource RowText}"/>
                         <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
-                            <Button x:Name="EditBackgroundButton" Style="{StaticResource GhostButton}" Click="OnPickBackground" ToolTip="编辑图片背景" Padding="9,6"><TextBlock Text="选择图片…"/></Button>
-                            <Button Style="{StaticResource GhostButton}" Click="OnClearBackground" ToolTip="清除图片背景" Padding="9,6" Margin="7,0,0,0"><TextBlock Text="清除"/></Button>
+                            <Button x:Name="EditBackgroundButton" Style="{StaticResource SoftAction}" Click="OnPickBackground" ToolTip="编辑图片背景" Padding="10,5">
+                                <StackPanel Orientation="Horizontal">
+                                    <Path Data="M1,2 H17 V15 H1 Z M1,12 L6,7 L10,11 L13,8 L17,12 M12,5 A1,1 0 1 1 10,5 A1,1 0 1 1 12,5"
+                                          Stroke="{DynamicResource ControlAccentBrush}" StrokeLineJoin="Round" StrokeThickness="1.3"
+                                          Stretch="Uniform" Width="15" Height="14" VerticalAlignment="Center" Margin="0,0,7,0"/>
+                                    <TextBlock Text="选择图片"/>
+                                </StackPanel>
+                            </Button>
+                            <Button Style="{StaticResource SoftAction}" Click="OnClearBackground" ToolTip="清除图片背景" Padding="9,6" Margin="7,0,0,0"><TextBlock Text="清除"/></Button>
                         </StackPanel>
                     </Grid>
                     <CheckBox x:Name="DockWallpaperEngineBox" Content="卡片窗跟随 Wallpaper Engine" Margin="0,4,0,0"
@@ -938,34 +891,106 @@
                                 </StackPanel>
                             </DockPanel>
                         </StackPanel>
-                    </Border></StackPanel><StackPanel x:Name="PageHelp" Visibility="Collapsed"><TextBlock Text="帮助与高级" FontSize="22" FontWeight="SemiBold"/><TextBlock Text="诊断、更新与维护。" FontSize="13" Foreground="{DynamicResource QuietTextBrush}" Margin="0,4,0,8"/><Grid Margin="0,10,0,0">
-                                <TextBlock Text="自动检查更新" Style="{StaticResource RowText}"/>
-                                <CheckBox x:Name="AutoUpdateBox" HorizontalAlignment="Right" VerticalAlignment="Center" Click="OnAutoUpdateClick"/>
-                            </Grid><TextBlock Text="帮助与反馈" Style="{StaticResource Section}"/>
-<Border Style="{StaticResource Card}">
-                        <StackPanel>
-                            <TextBlock Text="点「导出错误报告」会先让你选设备：选哪台就只抓哪台，产品名、接口、只读查询和原始应答都在里面。" FontSize="11" Foreground="{DynamicResource QuietTextBrush}" TextWrapping="Wrap" Margin="0,0,0,10"/>
-                            <TextBlock Text="2653880019@qq.com" FontSize="12" Foreground="#9CB4FF" Margin="0,0,0,4"/>
-                            <TextBlock Text="QQ 群 148894057" FontSize="11" Foreground="{DynamicResource QuietTextBrush}" Margin="0,0,0,12"/>
-                            <StackPanel Orientation="Horizontal">
-                                <Button x:Name="BtnReport" Content="导出错误报告" Style="{StaticResource GhostButton}" Padding="12,5" FontSize="11.5" Click="OnExportReportClick"/>
-                                <Button x:Name="BtnFeedback" Content="反馈" Style="{StaticResource GhostButton}" Padding="12,5" FontSize="11.5" Margin="8,0,0,0" Click="OnFeedbackClick"/>
-                                <Button x:Name="BtnAbout" Content="关于" Style="{StaticResource GhostButton}" Padding="12,5" FontSize="11.5" Margin="8,0,0,0" Click="OnAboutClick"/>
+                    </Border></StackPanel>
+                    <StackPanel x:Name="PageHelp" Visibility="Collapsed">
+                        <TextBlock Text="帮助与高级" FontSize="22" FontWeight="SemiBold" Margin="0,0,0,14"/>
+                        <Border Style="{StaticResource Card}">
+                            <StackPanel>
+                                <DockPanel>
+                                    <Button x:Name="BtnReport" DockPanel.Dock="Right" Content="导出错误报告" Margin="16,0,0,0"
+                                            VerticalAlignment="Center" Style="{StaticResource SoftAction}" Click="OnExportReportClick"/>
+                                    <StackPanel>
+                                        <TextBlock Text="设备诊断" FontSize="14" FontWeight="SemiBold"/>
+                                        <TextBlock Text="选择设备后，接口信息、电量读数和原始应答会保存为本地 ZIP，不会自动上传。"
+                                                   Foreground="{DynamicResource QuietTextBrush}" FontSize="12" TextWrapping="Wrap" Margin="0,4,0,0"/>
+                                    </StackPanel>
+                                </DockPanel>
+                                <CheckBox x:Name="SafeModeChoice" Content="安全模式（限制厂商查询）" Click="OnSafeModeChoice" Margin="0,14,0,0"/>
+                                <TextBlock Text="开启后，部分设备可能无法读取电量。" FontSize="12" Margin="24,2,0,0" Foreground="{DynamicResource QuietTextBrush}"/>
                             </StackPanel>
-                        </StackPanel>
-                    </Border>
-                    <Border Style="{StaticResource Card}">
-                        <StackPanel>
-                            <CheckBox x:Name="SafeModeChoice" Content="安全模式（限制厂商查询）" Click="OnSafeModeChoice"/>
-                            <TextBlock Text="部分设备电量可能不可用。诊断报告不会自动上传。" TextWrapping="Wrap"
-                                       FontSize="12" Foreground="{DynamicResource QuietTextBrush}"/>
-                            <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
-                                <Button x:Name="CheckUpdateButton" Content="检查更新" Style="{StaticResource GhostButton}" Click="OnCheckUpdateClick"/>
-                                <Button x:Name="UpdateNotesButton" Content="更新公告" Style="{StaticResource GhostButton}"
-                                        Click="OnUpdateNotesClick" Margin="8,0,0,0"/>
+                        </Border>
+                        <Border Style="{StaticResource Card}">
+                            <StackPanel>
+                                <DockPanel>
+                                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                                        <Button x:Name="CheckUpdateButton" Content="检查更新" Style="{StaticResource SoftAction}" Click="OnCheckUpdateClick"/>
+                                        <Button x:Name="UpdateNotesButton" Content="更新公告" Style="{StaticResource SoftAction}"
+                                                Click="OnUpdateNotesClick" Margin="8,0,0,0"/>
+                                    </StackPanel>
+                                    <CheckBox x:Name="AutoUpdateBox" Content="自动检查更新" VerticalAlignment="Center" Click="OnAutoUpdateClick"/>
+                                </DockPanel>
+                                <DockPanel Margin="0,14,0,0">
+                                    <Button x:Name="BtnAbout" DockPanel.Dock="Right" Content="关于" MinWidth="76" Style="{StaticResource SoftAction}" Click="OnAboutClick"/>
+                                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                        <TextBlock Text="MouseDock" FontSize="14" FontWeight="SemiBold"/>
+                                        <TextBlock Text="{Binding Text, ElementName=VersionText}" Foreground="{DynamicResource QuietTextBrush}" VerticalAlignment="Center"/>
+                                    </StackPanel>
+                                </DockPanel>
                             </StackPanel>
-                        </StackPanel>
-                    </Border></StackPanel></StackPanel></ScrollViewer></Grid>
-<TextBlock x:Name="SaveStateText" Grid.Row="2" Text="更改即时生效" FontSize="12" Foreground="{DynamicResource QuietTextBrush}" Margin="60,4,0,0" TextWrapping="Wrap"/>        </Grid>
+                        </Border>
+                        <Border Style="{StaticResource Card}">
+                            <DockPanel>
+                                <Button x:Name="StarButton" DockPanel.Dock="Right" Style="{StaticResource SoftAction}" Margin="14,0,0,0"
+                                        MinWidth="84" VerticalAlignment="Center" Content="🌟star" FontSize="14" Click="OnStarClick"
+                                        AutomationProperties.Name="在 GitHub 上给 MouseDock 点 Star">
+                                    <Button.ContentTemplate>
+                                        <DataTemplate>
+                                            <TextBlock><Run Text="🌟" FontFamily="Segoe UI Emoji" Foreground="{DynamicResource AppearanceSunInk}"/><Run Text="star"/></TextBlock>
+                                        </DataTemplate>
+                                    </Button.ContentTemplate>
+                                </Button>
+                                <StackPanel VerticalAlignment="Center">
+                                    <TextBlock Text="如果你觉得该项目好用且对你有帮助就给我点个star吧" TextWrapping="Wrap" FontSize="13"/>
+                                    <TextBlock x:Name="StarStatus" Text="使用已登录的 GitHub CLI 点星，未登录时打开项目页。" Margin="0,5,0,0"
+                                               FontSize="12" TextWrapping="Wrap" Foreground="{DynamicResource QuietTextBrush}" AutomationProperties.LiveSetting="Polite"/>
+                                </StackPanel>
+                            </DockPanel>
+                        </Border>
+                    </StackPanel></StackPanel></ScrollViewer></Grid>
+            <TextBlock x:Name="SaveStateText" Grid.Row="2" Text="更改即时生效" FontSize="12" Foreground="{DynamicResource QuietTextBrush}" Margin="60,4,0,0" TextWrapping="Wrap"/>
+        </Grid>
+            <Border x:Name="SupportOverlay" Visibility="Collapsed" KeyboardNavigation.TabNavigation="Cycle"
+                    Margin="-18,-16,-18,-14" CornerRadius="20"
+                    Background="#64000000" MouseLeftButtonDown="OnSupportBackdrop">
+                <Border CornerRadius="16" Padding="18,10,18,14" MaxWidth="608" Margin="16" Background="{DynamicResource MenuSurfaceBrush}">
+                    <Grid>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="*"/>
+                            <RowDefinition Height="Auto"/>
+                        </Grid.RowDefinitions>
+                        <DockPanel Margin="0,0,0,8">
+                            <Button x:Name="CloseSupportButton" DockPanel.Dock="Right" Style="{StaticResource IconAction}"
+                                    ToolTip="关闭" AutomationProperties.Name="关闭" Click="OnCloseSupport">
+                                <Path Data="M1,1 L12,12 M1,12 L12,1" Stroke="{DynamicResource TextBrush}" StrokeThickness="1.4"/>
+                            </Button>
+                            <TextBlock x:Name="SupportTitle" VerticalAlignment="Center" FontWeight="SemiBold" FontSize="17"/>
+                        </DockPanel>
+                        <Image Grid.Row="1" x:Name="GroupCode" Stretch="Uniform" RenderOptions.BitmapScalingMode="HighQuality" AutomationProperties.Name="MouseDock QQ 群二维码" />
+                        <UniformGrid Grid.Row="1" x:Name="DonationCodes" Columns="2" Rows="1">
+                            <DockPanel Margin="0,0,6,0">
+                                <TextBlock DockPanel.Dock="Bottom" Text="微信支付" FontSize="13" HorizontalAlignment="Center" Margin="0,10,0,0"/>
+                                <Button x:Name="PaymentButton" Style="{StaticResource SoftAction}" Padding="5" Click="OnZoomCode"
+                                        AutomationProperties.Name="放大微信支付码" ToolTip="点击放大">
+                                    <Image x:Name="PaymentImage" Stretch="Uniform" RenderOptions.BitmapScalingMode="HighQuality"/>
+                                </Button>
+                            </DockPanel>
+                            <DockPanel Margin="6,0,0,0">
+                                <TextBlock DockPanel.Dock="Bottom" Text="微信赞赏" FontSize="13" HorizontalAlignment="Center" Margin="0,10,0,0"/>
+                                <Button x:Name="ThanksButton" Style="{StaticResource SoftAction}" Padding="5" Click="OnZoomCode"
+                                        AutomationProperties.Name="放大微信赞赏码" ToolTip="点击放大">
+                                    <Image x:Name="ThanksImage" Stretch="Uniform" RenderOptions.BitmapScalingMode="HighQuality"/>
+                                </Button>
+                            </DockPanel>
+                        </UniformGrid>
+                        <Button x:Name="ZoomedCode" Grid.Row="1" Style="{StaticResource SoftAction}" Background="Transparent"
+                                Padding="0" AutomationProperties.Name="返回两张打赏码" ToolTip="点击返回" Click="OnBackToCodes">
+                            <Image x:Name="ZoomedImage" Stretch="Uniform" RenderOptions.BitmapScalingMode="HighQuality"/>
+                        </Button>
+                        <TextBlock x:Name="SupportCaption" Grid.Row="2" FontSize="14" HorizontalAlignment="Center" TextWrapping="Wrap" Margin="0,12,0,0"/>
+                    </Grid>
+                </Border>
+            </Border>
+        </Grid>
     </Border>
 </Window>

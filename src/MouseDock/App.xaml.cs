@@ -471,9 +471,6 @@ namespace MouseDock
             menu.Items.Add("刷新设备", null, (_, _) => RescanDevices());
             menu.Items.Add(new WinForms.ToolStripSeparator());
             menu.Items.Add("管理设备…", null, (_, _) => { ShowSettings(Dock); SettingsView.SelectSection("devices"); });
-            if (device != null) menu.Items.Add("修改名称…", null, (_, _) =>
-                Current.Dispatcher.InvokeAsync(() => ShowDeviceName(device, Battery)));
-            AddDpiMenu(menu, device);
             menu.Items.Add("检查更新…", null, (_, _) => CheckUpdatesFromSettings());
             menu.Items.Add("设置…", null, (_, _) => ShowSettings(Dock));
             menu.Items.Add(new WinForms.ToolStripSeparator());
@@ -1808,11 +1805,7 @@ namespace MouseDock
             {
                 if (Settings != null && Settings.HasShownAbout) return;
 
-                Views.AboutWindow.Show(
-                    MainWindow is Window w && w.IsVisible ? w : null,
-                    true,
-                    ExportErrorReport,
-                    Services.FeedbackService.OpenFeedbackMail);
+                Views.AboutWindow.ShowFor(MainWindow is Window w && w.IsVisible ? w : null, true);
 
                 if (Settings != null)
                 {
@@ -1822,39 +1815,5 @@ namespace MouseDock
             }
             catch { }
         }
-
-        /// <summary>
-        /// 导出错误报告：先弹「另存为」问用户放哪，默认就是 exe 同目录。
-        /// 用户取消不提示，失败才提示，而且要说清是生成炸了还是写不进去。
-        /// </summary>
-        internal static async System.Threading.Tasks.Task<Services.ReportExportResult> ExportErrorReport(Window owner)
-        {
-            try
-            {
-                var devices = Battery?.Devices?.ToList() ?? new System.Collections.Generic.List<Models.DeviceInfo>();
-                var result = await Services.FeedbackService.ExportReportWithPromptAsync(owner, Settings, devices);
-
-                if (!result.Canceled && !result.Succeeded)
-                {
-                    MessageBox.Show(owner, Services.FeedbackService.BuildFailureMessage(result),
-                        "MouseDock", MessageBoxButton.OK, MessageBoxImage.Warning);
-                }
-
-                return result;
-            }
-            catch (System.Exception ex)
-            {
-                MessageBox.Show(owner, "\u5bfc\u51fa\u5931\u8d25\uff1a" + ex.Message,
-                    "MouseDock", MessageBoxButton.OK, MessageBoxImage.Warning);
-                return Services.ReportExportResult.Failed(
-                    Services.ReportExportFailureKind.GenerateFailed, null, ex.Message, ex);
-            }
-        }
-
-
+    }
 }
-}
-
-
-
-

@@ -95,7 +95,10 @@ internal static class ZowieProtocol
         string band = Band(cv, model);
         // 充电低档分支不细分 10% 警告。
         string range = !mode.Value && band == "≈低" && cv < 368 ? "≈0–10%" : BandRange(band);
-        string label = mode.Value ? "充电或已满" : "常规模式";
+        // 仅在常规灯态下推断充电指示。高档受独立满电引脚和锁存状态影响。
+        // 这个提示不写入 Charging，也不产生满电通知。
+        string label = !mode.Value ? "常规模式" :
+            band is "≈低" or "≈中" ? "充电指示" : "充电或已满";
         return range.Length == 0 ? label : label + " · " + range;
     }
 
@@ -104,6 +107,30 @@ internal static class ZowieProtocol
         : page == 0xFF04 && input == 16 && (!(VoltageUsb(pid) || pid == U2Receiver) || (usage == 0 && output == 0));
     internal static bool Output(ushort pid, ushort page, ushort usage, int input, int output) =>
         !IsCw(pid) && page == 0xFF03 && output == 16 && (!(VoltageUsb(pid) || pid == U2Receiver) || (usage == 0 && input == 0));
+
+    // 只将已确认实例的唯一鼠标集合指纹传给卡片。设备路径、序列号和位移不进入诊断。
+    internal static string MouseKey(string instance, ushort pid, IReadOnlyList<Channel> channels)
+    {
+        if (!Matches(Vid, pid) || string.IsNullOrEmpty(instance)) return null;
+        var mice = channels.Where(c => c is { Vid: Vid, UsagePage: 1, Usage: 2, Input: > 0 } && c.Pid == pid &&
+            InstanceScope.MatchesUsbInstance(instance, c.Path, Vid, pid)).Take(2).ToArray();
+        return mice.Length == 1 ? MousePathKey(mice[0].Path) : null;
+    }
+
+    internal static string MousePathKey(string path)
+    {
+        // RAWINPUT 可能使用 NT 前缀，SetupAPI 使用 Win32 前缀。保留完整集合和实例部分。
+        if (string.IsNullOrEmpty(path)) return null;
+        if (path.StartsWith(@"\??\", StringComparison.Ordinal)) path = @"\\?\" + path[4..];
+        if (!path.StartsWith(@"\\?\HID#", StringComparison.OrdinalIgnoreCase)) return null;
+        int suffix = path.LastIndexOf("#{", StringComparison.Ordinal);
+        if (suffix < 0 || !Guid.TryParseExact(path.AsSpan(suffix + 1), "B", out var guid) ||
+            (guid != new Guid("4D1E55B2-F16F-11CF-88CB-001111000030") &&
+             guid != new Guid("378DE44C-56EF-11D1-BC8C-00A0C91405DD"))) return null;
+        // 同一集合可同时发布 HID 和鼠标接口，去掉接口类 GUID，保留 MI、COL 和实例。
+        return Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(
+            System.Text.Encoding.Unicode.GetBytes(path[..suffix].ToUpperInvariant())));
+    }
 
     internal static (Channel Input, Channel Output)? Channels(ushort vid, ushort pid, IReadOnlyList<Channel> channels)
     {
@@ -363,12 +390,12 @@ internal static class ZowieProtocol
         if (pid == EwUsb)
         {
             // 直连无配对查询，复读同一接口核对百分比及独立充电位。
-            if (query(0x15) is not { } a || query(0x15) is not { } b || a[4] != b[4])
+            if (query(0x15) is not { } a || query(0x15) is not { } b)
                 return Reading.Failed("U2-EW USB 两次电池应答未确认");
-            if (a[3] != b[3])
+            if (a[3] != b[3] || a[4] != b[4])
             {
-                // 跨过 1% 边界时最多补读一次，后两帧必须同值，且全程充电状态一致。
-                if (Math.Abs(a[3] - b[3]) != 1 || query(0x15) is not { } last ||
+                // 插拔或跨过 1% 边界时，在原时限内补一次。后两帧的电量和充电位都要稳定。
+                if (Math.Abs(a[3] - b[3]) > 1 || query(0x15) is not { } last ||
                     last[3] != b[3] || last[4] != b[4])
                     return Reading.Failed("U2-EW USB 电量变化未确认");
                 b = last;

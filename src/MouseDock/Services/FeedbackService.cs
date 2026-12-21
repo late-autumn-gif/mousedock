@@ -15,24 +15,7 @@ using MouseDock.Models;
 namespace MouseDock.Services
 {
     /// <summary>
-    /// 反馈与错误报告。
-    ///
-    /// 使用正常设备读取器采集有界、脱敏的诊断快照，并导出本地 ZIP。
-    ///
-    /// 报告放哪：
-    ///   不往 C 盘的 %APPDATA% 里塞。导出时弹一次「另存为」对话框，
-    ///   默认目录就是 MouseDock.exe 自己所在的文件夹，文件名也填好了 ——
-    ///   想收下直接回车，想换地方就换。
-    ///   报告是用户自己要拿去发邮件的东西，放在他挑得到的地方更合适；
-    ///   exe 目录不可写（装在 Program Files、只读介质）时才退回「文档」。
-    ///
-    /// 反馈做什么：
-    ///   用 mailto 打开系统默认邮件客户端，收件人预填，主题和正文预填。
-    ///   附件（zip）需要用户手动拖进去 —— mailto 协议不支持附件，
-    ///   这是 Windows 的限制，不是偷懒。
-    ///
-    /// 不做的事：
-    ///   不自动发邮件。不联网上传。所有内容都只落在本地，由用户自己决定发不发。
+    /// 使用现有的只读设备接口导出本地诊断 ZIP。仅在用户选择设备和保存路径后采样。
     /// </summary>
     internal static class FeedbackService
     {
@@ -166,7 +149,7 @@ namespace MouseDock.Services
             Window owner, AppSettings settings, IEnumerable<DeviceInfo> detected)
         {
             var detectedList = detected?.ToList() ?? new List<DeviceInfo>();
-            var selected = Views.ReportDevicePicker.Pick(owner, detectedList, out bool canceled, out bool cableConnected, out bool guided);
+            var selected = Views.ReportDevicePicker.Pick(owner, detectedList, out bool canceled, out bool cableConnected);
             if (canceled) return ReportExportResult.CanceledByUser;
 
             string target = AskSavePath(owner, selected);
@@ -179,43 +162,6 @@ namespace MouseDock.Services
             var scope = selected == null ? null : DevicePreferences.Keys(selected);
             var sc580History = Detection.M137ZeroHistory.Recent.Snapshot(scope, aliases, snapshotAt);
             bool safeMode = settings?.SafeMode == true;
-            if (guided)
-            {
-                var rounds = new List<Detection.BatteryReplay.Capture>();
-                var phases = new List<AdaptationPhase>();
-                var phaseTarget = selected;
-                while (phases.Count < 3)
-                {
-                    PhaseNote note;
-                    try { note = Views.AdaptationPrompt.Show(owner, phases.Count, phaseTarget, phases.FirstOrDefault()?.User.Model, out phaseTarget); }
-                    catch (OperationCanceledException) { return ReportExportResult.CanceledByUser; }
-                    if (note == null) break;
-
-                    var phaseScope = phaseTarget == null ? null : DevicePreferences.Keys(phaseTarget);
-                    var capture = await Task.Run(() =>
-                    {
-                        lock (CaptureGate)
-                        {
-                            Detection.HidDiscovery.Enumerate(preferences, phaseScope, out var round, aliases, safeMode);
-                            return round;
-                        }
-                    });
-                    var ble = await ReadSelectedBleAsync(phaseTarget);
-                    bool fresh = capture.Observations.Any(o => o.Connected && !o.Stale && o.Percent.HasValue)
-                        || ble?.Percent != null;
-                    if (!fresh)
-                    {
-                        var action = MessageBox.Show("本阶段未取得新的百分比读数，接口及失败信息仍可用于适配。是否重新采集此阶段？",
-                            "适配新设备", MessageBoxButton.YesNo, MessageBoxImage.Information);
-                        if (action == MessageBoxResult.Yes) continue;
-                    }
-                    phases.Add(new(ReplayEntry(rounds.Count), note, ble, fresh, phaseScope?.Select(k => Detection.BatteryReplay.Alias(aliases, k)).ToArray()));
-                    rounds.Add(capture);
-                    if (note.PowerState == "不支持充电") break;
-                }
-                return await Task.Run(() => TryExportReport(settings, null, target, selected,
-                    rounds.ToArray(), snapshot, snapshotAt, phases: phases.ToArray(), sc580History: sc580History));
-            }
             return await Task.Run(() => TryExportReport(settings, null, target, selected,
                 CaptureRounds(preferences, scope, safeMode, aliases), snapshot, snapshotAt, cableConnected,
                 sc580History: sc580History)).ConfigureAwait(true);
@@ -225,19 +171,6 @@ namespace MouseDock.Services
             string PowerState, DateTimeOffset MarkedAt);
         internal sealed record BleSample(DateTimeOffset At, int? Percent, string Status);
         internal sealed record AdaptationPhase(string Entry, PhaseNote User, BleSample UncachedGattBattery, bool AnyFreshPercent, string[] SelectedAliases);
-
-        private static async Task<BleSample> ReadSelectedBleAsync(DeviceInfo selected)
-        {
-            if (selected == null || !selected.RecognitionEnabled || selected.Transport != "蓝牙 LE") return null;
-            var ids = DevicePreferences.Keys(selected).Where(k => k.StartsWith("ble-", StringComparison.OrdinalIgnoreCase))
-                .Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
-            if (ids.Length != 1 || !ulong.TryParse(ids[0].Substring(4), System.Globalization.NumberStyles.HexNumber,
-                System.Globalization.CultureInfo.InvariantCulture, out ulong address)) return null;
-            var reading = await Detection.BleBattery.ReadAsync(address, "");
-            int? percent = reading.Level is >= 0 and <= 100 ? reading.Level : null;
-            // Exception messages can contain OS device paths. Export the error category only.
-            return new(DateTimeOffset.UtcNow, percent, reading.Reason.Split(':')[0]);
-        }
 
         internal static Detection.BatteryReplay.Capture[] CaptureRounds(
             DevicePreferences preferences, IEnumerable<string> scope, bool safeMode, Dictionary<string, string> aliases = null)
@@ -489,34 +422,6 @@ namespace MouseDock.Services
             return sb.ToString();
         }
 
-        // ─────────────────────────── 反馈邮件 ───────────────────────────
-
-        /// <summary>
-        /// 用系统默认邮件客户端写一封反馈邮件。附件需要手动添加。
-        /// </summary>
-        public static void OpenFeedbackMail(ReportExportResult report)
-        {
-            string subject = report?.MailSubject ?? $"MouseDock {UpdateService.CurrentVersionText} 反馈";
-            string body = $"MouseDock {UpdateService.CurrentVersionText} / {Environment.OSVersion.VersionString}";
-            if (report?.Succeeded == true)
-                body += "\r\n请附上诊断报告：" + Path.GetFileName(report.Path);
-            try
-            {
-                string url = $"mailto:{ContactEmail}?subject={Uri.EscapeDataString(subject)}&body={Uri.EscapeDataString(body)}";
-                Process.Start(new ProcessStartInfo(url) { UseShellExecute = true });
-            }
-            catch
-            {
-                bool copied = false;
-                try { Clipboard.SetText($"收件人：{ContactEmail}\r\n主题：{subject}\r\n{body}"); copied = true; }
-                catch (System.Runtime.InteropServices.ExternalException) { }
-                MessageBox.Show($"请在网页邮箱中写信给 {ContactEmail}，并附上已保存的报告。"
-                    + (copied ? "\n邮件信息已复制到剪贴板。" : ""), "MouseDock 反馈");
-                try { Process.Start(new ProcessStartInfo("https://mail.qq.com/") { UseShellExecute = true }); }
-                catch (Exception) { /* The recipient was displayed above. */ }
-            }
-        }
-
         /// <summary>
         /// 把失败结果翻成用户看得懂的一段话。
         /// 生成失败和写入失败要分开说 —— 以前一律写成「没能写入所选位置」，
@@ -635,7 +540,7 @@ namespace MouseDock.Services
     /// 导出的结果。三态要分清楚：
     ///   用户自己取消了 → 什么都不用提示，别弹「失败」，
     ///   写不进去 → 要提示换个目录，
-    ///   成功 → 把路径拿去开目录、写邮件正文。
+    ///   成功 → 由用户选择是否打开报告所在目录。
     /// </summary>
     internal sealed class ReportExportResult
     {

@@ -241,11 +241,28 @@ internal static class ReferenceThemeChecks
         }
     }
 
+    private static BitmapSource TestPicture() =>
+        BitmapSource.Create(4, 2, 96, 96, PixelFormats.Bgr32, null,
+            Enumerable.Repeat(new byte[] { 0, 0, 255, 0 }, 8).SelectMany(p => p).ToArray(), 16);
+
+    private static string ImportPicture(BitmapSource image)
+    {
+        string directory = Path.GetFullPath("artifacts/reference-theme-checks");
+        Directory.CreateDirectory(directory);
+        string source = Path.Combine(directory, "input-" + Guid.NewGuid().ToString("N") + ".png");
+        var encoder = new PngBitmapEncoder();
+        encoder.Frames.Add(BitmapFrame.Create(image));
+        using (var file = File.Open(source, FileMode.CreateNew, FileAccess.Write)) encoder.Save(file);
+        var imported = PictureBackground.Import(source, directory);
+        Require(File.Exists(imported) && imported != source, "Picture import did not retain an independent local copy.");
+        File.Delete(source);
+        return imported;
+    }
+
     internal static void Background()
     {
         var type = ProductionType("MouseDock.Services.PictureBackground");
-        var image = BitmapSource.Create(4, 2, 96, 96, PixelFormats.Bgr32, null,
-            Enumerable.Repeat(new byte[] { 0, 0, 255, 0 }, 8).SelectMany(p => p).ToArray(), 16);
+        var image = TestPicture();
         var theme = ThemePreset.ById("dusk");
         var settings = JsonSerializer.Deserialize<AppSettings>("""{"BackgroundDepth":0}""")!;
         Brush Create(AppSettings s) => (Brush)type.GetMethod("Create")!.Invoke(null, [image, new Size(40, 40), s, theme])!;
@@ -255,15 +272,7 @@ internal static class ReferenceThemeChecks
         Require(plain.R > 250 && plain.G < 3 && tinted.R < plain.R - 100, "Background depth was not applied.");
         Require(plain.A == 255 && tinted.A == 255, "Picture background left transparent gaps.");
 
-        string directory = Path.GetFullPath("artifacts/reference-theme-checks");
-        Directory.CreateDirectory(directory);
-        string source = Path.Combine(directory, "input.png");
-        var encoder = new PngBitmapEncoder();
-        encoder.Frames.Add(BitmapFrame.Create(image));
-        using (var file = File.Create(source)) encoder.Save(file);
-        var imported = (string)type.GetMethod("Import")!.Invoke(null, [source, directory])!;
-        Require(File.Exists(imported) && imported != source, "Picture import did not retain an independent local copy.");
-        File.Delete(source);
+        string imported = ImportPicture(image);
         Require(Palette.Load(imported) != null, "Imported picture still depends on its original path.");
         var editorType = ProductionType("MouseDock.Views.BackgroundEditorWindow");
         var original = new AppSettings { CustomBackground = imported };
@@ -299,7 +308,7 @@ internal static class ReferenceThemeChecks
             Require(window.FindName("EditBackgroundButton") is Button, "Settings have no picture editor action.");
             Require(window.FindName("ThemeLight") == null, "Separate light/dark selection is still present.");
             ThemeWheel(window, settings);
-            settings.CustomBackground = Directory.GetFiles(Path.GetFullPath("artifacts/reference-theme-checks"), "*.png").First();
+            settings.CustomBackground = ImportPicture(TestPicture());
             var before = MouseDock.App.Theme;
             MouseDock.App.RefreshTheme();
             window.Reload();

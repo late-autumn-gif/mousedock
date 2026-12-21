@@ -1,0 +1,80 @@
+<Window x:Class="MouseDock.Views.ReportDevicePicker" x:ClassModifier="internal"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="选择要抓取的设备" Width="620" Height="514" MinWidth="500" MinHeight="420"
+        WindowStartupLocation="CenterScreen" ShowInTaskbar="False" FontFamily="Segoe UI, Microsoft YaHei UI"
+        UseLayoutRounding="True">
+    <Window.Resources>
+        <ResourceDictionary Source="ActionStyles.xaml"/>
+    </Window.Resources>
+    <Grid Margin="22,18,22,20">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+        <StackPanel Margin="0,0,0,14">
+            <TextBlock Text="设备诊断" FontSize="20" FontWeight="SemiBold"/>
+            <TextBlock Text="采集三轮接口、连接和电量数据，每轮间隔约 8 秒。&#10;安全模式会跳过厂商主动查询。报告仅保存到本机。"
+                       Margin="0,5,0,0" TextWrapping="Wrap" FontSize="12.5" LineHeight="20" Foreground="{DynamicResource QuietTextBrush}"/>
+        </StackPanel>
+        <Border Grid.Row="1" CornerRadius="12" Background="{DynamicResource PaperBrush}" Padding="6">
+            <ListBox x:Name="Devices" Background="Transparent" BorderThickness="0" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                     HorizontalContentAlignment="Stretch" AutomationProperties.Name="诊断设备">
+                <ListBox.ItemContainerStyle>
+                    <Style TargetType="ListBoxItem">
+                        <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
+                        <Setter Property="AutomationProperties.Name" Value="{Binding Title}"/>
+                        <EventSetter Event="MouseDoubleClick" Handler="OnDoubleClickDevice"/>
+                        <Setter Property="Template">
+                            <Setter.Value>
+                                <ControlTemplate TargetType="ListBoxItem">
+                                    <Border x:Name="Option" CornerRadius="8" Background="Transparent" BorderThickness="1" Padding="12,8" Margin="0,1">
+                                        <DockPanel>
+                                            <Path x:Name="Mark" DockPanel.Dock="Right" Margin="12,0,2,0" VerticalAlignment="Center"
+                                                  Stroke="{DynamicResource ControlAccentBrush}" StrokeThickness="2" StrokeLineJoin="Round"
+                                                  Visibility="Hidden" Data="M0,5 L5,10 L15,0"/>
+                                            <ContentPresenter/>
+                                        </DockPanel>
+                                    </Border>
+                                    <ControlTemplate.Triggers>
+                                        <Trigger Property="IsMouseOver" Value="True">
+                                            <Setter TargetName="Option" Property="Background" Value="{DynamicResource ActionFill}"/>
+                                        </Trigger>
+                                        <Trigger Property="IsSelected" Value="True">
+                                            <Setter TargetName="Option" Property="Background" Value="{DynamicResource ActionFill}"/>
+                                            <Setter TargetName="Mark" Property="Visibility" Value="Visible"/>
+                                        </Trigger>
+                                        <Trigger Property="IsKeyboardFocused" Value="True">
+                                            <Setter TargetName="Option" Property="BorderBrush" Value="{DynamicResource ControlAccentBrush}"/>
+                                        </Trigger>
+                                    </ControlTemplate.Triggers>
+                                </ControlTemplate>
+                            </Setter.Value>
+                        </Setter>
+                    </Style>
+                </ListBox.ItemContainerStyle>
+                <ListBox.ItemTemplate>
+                    <DataTemplate>
+                        <StackPanel>
+                            <TextBlock Text="{Binding Title}" FontSize="13.5" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" ToolTip="{Binding Title}"/>
+                            <TextBlock Text="{Binding Subtitle}" Margin="0,2,0,0" FontSize="12" Foreground="{DynamicResource QuietTextBrush}" TextTrimming="CharacterEllipsis"/>
+                            <TextBlock Text="{Binding Detail}" FontSize="11" Foreground="{DynamicResource QuietTextBrush}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Detail}"/>
+                        </StackPanel>
+                    </DataTemplate>
+                </ListBox.ItemTemplate>
+            </ListBox>
+        </Border>
+        <CheckBox Grid.Row="2" x:Name="ChargingTest" Margin="2,14,0,15" Content="已插线，正在测试充电电量（手动标注）"
+                  VerticalContentAlignment="Center" Foreground="{DynamicResource TextBrush}" FontSize="12.5"/>
+        <DockPanel Grid.Row="3">
+            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Margin="12,0,0,0">
+                <Button x:Name="Cancel" IsCancel="True" Content="取消" MinWidth="74" Style="{StaticResource SoftAction}"/>
+                <Button x:Name="Start" IsDefault="True" Content="开始抓取" Margin="10,0,0,0" Style="{StaticResource PrimaryAction}" Click="OnStart"/>
+            </StackPanel>
+            <TextBlock x:Name="Hint" Text="双击设备也可以开始抓取。" TextWrapping="Wrap" FontSize="12" VerticalAlignment="Center"
+                       Foreground="{DynamicResource QuietTextBrush}"/>
+        </DockPanel>
+    </Grid>
+</Window>

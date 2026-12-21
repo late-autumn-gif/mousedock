@@ -392,6 +392,18 @@
                                         </Grid>
                                     </Button>
                                     <!-- 卓威只有经过校验的当前值，不显示切档箭头或写入入口。 -->
+                                    <c:ZowieDpiButton x:Name="ZowieMeasure" Grid.Row="1" Grid.ColumnSpan="2"
+                                            Style="{StaticResource DockQuietCard}" Visibility="Collapsed" Margin="0,6,0,0"
+                                            MinWidth="0" Padding="3,5" HorizontalContentAlignment="Stretch"
+                                            Background="{Binding TrackBrush, RelativeSource={RelativeSource AncestorType=Window}}"
+                                            AutomationProperties.Name="按住直移五厘米，松开估算单轴 DPI">
+                                        <c:ZowieDpiButton.ContentTemplate>
+                                            <DataTemplate>
+                                                <TextBlock Text="{Binding}" TextAlignment="Center" TextWrapping="Wrap"
+                                                           FontSize="12" Style="{StaticResource DockReadableText}"/>
+                                            </DataTemplate>
+                                        </c:ZowieDpiButton.ContentTemplate>
+                                    </c:ZowieDpiButton>
                                     <Grid x:Name="ZowieDpiRow" Grid.Row="1" Grid.ColumnSpan="2" Visibility="Collapsed"
                                           Margin="0,7,0,0" ToolTip="{Binding DpiTooltip}">
                                         <Grid.ColumnDefinitions>
@@ -445,6 +457,9 @@
                                 <Setter TargetName="Row" Property="Padding" Value="7,8,8,5"/>
                                 <Setter TargetName="DeviceDpiButton" Property="Margin" Value="0,6,0,0"/>
                                 <Setter TargetName="DeviceDpiButton" Property="Padding" Value="0,6"/>
+                            </DataTrigger>
+                            <DataTrigger Binding="{Binding CanMeasureZowieDpi}" Value="True">
+                                <Setter TargetName="ZowieMeasure" Property="Visibility" Value="Visible"/>
                             </DataTrigger>
                             <DataTrigger Binding="{Binding ShowZowieDpi}" Value="True">
                                 <Setter TargetName="ZowieDpiRow" Property="Visibility" Value="Visible"/>

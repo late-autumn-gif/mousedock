@@ -681,9 +681,9 @@ namespace MouseDock.Services.Detection
                             return false;
                         }
                         if ((StandardTopLevel(caps.UsagePage, caps.Usage) ||
-                             IsSuperUsb(vid, pid) && caps.UsagePage == BatterySystemPage) &&
+                             SupportsBatterySystem(vid, pid) && caps.UsagePage == BatterySystemPage) &&
                             InstanceScope.MatchesUsbInstance(key, path, vid, pid))
-                            standardField = StandardField(pre, caps, IsSuperUsb(vid, pid));
+                            standardField = StandardField(pre, caps, SupportsBatterySystem(vid, pid));
                         if (BatteryReplay.Current != null)
                         {
                             string Ids(int type, ushort values, ushort buttons) => string.Join(",",
@@ -1524,6 +1524,7 @@ namespace MouseDock.Services.Detection
             public string Path = "";
             public string ReferenceModel;
             public ExtraDeviceRoutes.Route ExtraRoute;
+            public string ZowieMouseKey;
             public int? ZowieMouseFirmware;
             public bool ZowieReceivedPackets;
             public bool? ZowieChargeMode;
@@ -1913,14 +1914,15 @@ namespace MouseDock.Services.Detection
                     // DW/CW 的尺寸与型号选择属于本机偏好，不能作为硬件确认的型号写入报告。
                     device.PeripheralConfirmed = ExtraModel != null && Pid != ZowieProtocol.U2Receiver;
                     device.ReceiverDiscovered = !ZowieProtocol.IsUsb(Pid);
+                    device.ZowieMouseKey = ZowieMouseKey;
                     if (Pid is ZowieProtocol.U2Receiver or ZowieProtocol.Dw or ZowieProtocol.FkUsb or ZowieProtocol.EcUsb or ZowieProtocol.ZaUsb ||
                         ZowieProtocol.IsCw(Pid)) device.ConfirmedModel = "";
-                    if (ZowieProtocol.VoltageUsb(Pid) && Millivolts.HasValue) device.Note = BatterySource;
+                    if (StandardBattery || ZowieProtocol.VoltageUsb(Pid) && Millivolts.HasValue) device.Note = BatterySource;
+                    device.ZowieMouseFirmware = ZowieMouseFirmware;
+                    device.ZowieReceivedPackets = ZowieReceivedPackets;
                     if (CachedCentivolts is int cv)
                     {
                         device.CachedCentivolts = cv;
-                        device.ZowieMouseFirmware = ZowieMouseFirmware;
-                        device.ZowieReceivedPackets = ZowieReceivedPackets;
                         device.BatteryBand = ZowieProtocol.Band(cv, null);
                         device.Note = BatterySource;
                     }

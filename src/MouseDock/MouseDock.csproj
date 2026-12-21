@@ -46,20 +46,20 @@
       CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
     <Resource Include="Assets\Characters\widget-blue.png;Assets\Characters\widget-orange.png;Assets\Characters\widget-mint.png" />
     <Resource Include="Assets\Characters\Rikka.jpg;Assets\Characters\Roxy.jpg" />
-    <!-- 关于面板的两张码：嵌进 exe，绿色版解压单个文件也能显示。 -->
     <Resource Include="Assets\Characters\shin-chan-pet.png;Assets\Characters\xin-yue-hu-pet.png;Assets\Characters\rikka-takanashi-pet.png;Assets\Characters\desktop-pet-interactions.png;Assets\Characters\desktop-pet-headers.png" />
     <Resource Include="Assets\Characters\keqing-pet-*.png" />
     <Resource Include="Assets\Characters\shin-chan-pet-typing.png;Assets\Characters\xin-yue-hu-pet-typing.png;Assets\Characters\rikka-pet-typing.png" />
     <Resource Include="Assets\Characters\DeskPoses\*.png;Assets\Characters\FreePoses\*.png" />
     <Resource Include="Assets\Characters\RigParts\*.png" />
     <Resource Include="Controls\PetHandEffect.ps;Controls\GlyphOutlineEffect.ps;Assets\Coopanion\figure.js" />
-    <Resource Include="Assets\donate.png;Assets\qq-group.png" />
+    <!-- 设置页的三个二维码和关于图标始终从程序集加载。 -->
+    <Resource Include="Assets\qq-group.png;Assets\Support\wechat-pay.jpg;Assets\Support\wechat-thanks.jpg;Assets\app-64.png" />
     <InternalsVisibleTo Include="MouseDock.ProtocolTests" />
     <InternalsVisibleTo Include="MouseDock.Checks" />
     <Content Include="Assets\*.ico">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </Content>
-    <Content Include="Assets\*.png">
+    <Content Include="Assets\*.png" Exclude="Assets\donate.png;Assets\qq-group.png;Assets\app-64.png">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </Content>
     <Content Include="Assets\*.jpg">

@@ -4,7 +4,6 @@ using System.Linq;
 using MouseDock.Models;
 using MouseDock.Services;
 using MouseDock.Views;
-using Forms = System.Windows.Forms;
 
 namespace MouseDock;
 
@@ -36,32 +35,6 @@ public partial class App
                 pair.Value.Close();
             }
             Dock?.PruneInlineDpi();
-        };
-    }
-
-    private static void AddDpiMenu(Forms.ContextMenuStrip menu, DeviceInfo device)
-    {
-        var dpi = new TraySubmenuItem("DPI 调节");
-        menu.Items.Add(dpi);
-        menu.Opening += (_, _) =>
-        {
-            foreach (var item in dpi.DropDownItems.Cast<Forms.ToolStripItem>().ToArray()) item.Dispose();
-            dpi.DropDownItems.Clear();
-            var targetDevice = device ?? menu.Tag as DeviceInfo;
-            var devices = targetDevice != null ? new[] { targetDevice } :
-                Battery?.Devices.Where(SupportsDpi).GroupBy(d => d.Id, StringComparer.OrdinalIgnoreCase)
-                    .Where(group => group.Count() == 1).Select(group => group.Single()).ToArray()
-                ?? Array.Empty<DeviceInfo>();
-            foreach (var target in devices.Where(SupportsDpi))
-            {
-                var choice = new Forms.ToolStripMenuItem(target.Name)
-                {
-                    Enabled = !Settings.SafeMode && target.Connected && target.RecognitionEnabled
-                };
-                choice.Click += (_, _) => ShowDpi(target);
-                dpi.DropDownItems.Add(choice);
-            }
-            dpi.Visible = dpi.HasDropDownItems;
         };
     }
 }

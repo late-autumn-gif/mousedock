@@ -133,6 +133,91 @@ internal static class ZowieRegression
                 displayed.ZowieChargeMode == (VoltageUsb(pid) ? true : (bool?)null) &&
                 (!VoltageUsb(pid) || displayed is { LevelText: "3.97V", HasLevel: false, Charging: false, IsStale: false }),
                 $"UI source {pid:X4} {displayed.Name} {displayed.LevelText}");
+            // 合成一对相同 VID/PID 的独立接收器，模拟 RAWINPUT 的鼠标类路径。
+            const string hid = "#{4d1e55b2-f16f-11cf-88cb-001111000030}";
+            const string raw = "#{378DE44C-56EF-11D1-BC8C-00A0C91405DD}";
+            string prefix = $@"HID#VID_04A5&PID_{pid:X4}&MI_00&COL01#";
+            string pointer = @"\\?\" + prefix + "local" + hid;
+            string rawPointer = @"\??\" + prefix.ToLowerInvariant() + "LOCAL" + raw;
+            string other = @"\\?\" + prefix + "other" + hid;
+            InstanceScope.Register(pointer, [($@"USB\VID_04A5&PID_{pid:X4}\TEST", "usbccgp")]);
+            InstanceScope.Register(other, [($@"USB\VID_04A5&PID_{pid:X4}\OTHER", "usbccgp")]);
+            var primary = new Channel { Vid = Vid, Pid = pid, Path = pointer, UsagePage = 1, Usage = 2, Input = 8 };
+            var foreign = new Channel { Vid = Vid, Pid = pid, Path = other, UsagePage = 1, Usage = 2, Input = 8 };
+            Check(MouseKey(key, pid, [primary, foreign]) is string expectedKey &&
+                expectedKey == MousePathKey(rawPointer) && expectedKey != MousePathKey(other) &&
+                expectedKey != MousePathKey(rawPointer.Replace("col01", "col02")) &&
+                MousePathKey(pointer.Replace(hid, "")) == null && MouseKey(key, pid, [foreign]) == null &&
+                MouseKey(key, pid, [primary, primary]) == null, "DPI capture bound to unique mouse collection");
+            HidDiscovery.QueryExtraDevices(bucketsForPid, [primary, foreign], false, null, (_, _, _, _, _, _) => result);
+            var manual = new AutoDetectSource().UpdateFromDetection([physical.ToDevice()]).Single();
+            Check(manual.CanMeasureZowieDpi && manual.ZowieMouseKey == MousePathKey(rawPointer) &&
+                manual.Dpi < 0 && !manual.CanChangeDpi && !manual.ShowZowieDpi, "measurement independent of device DPI");
+            manual.RecognitionEnabled = false;
+            Check(!manual.CanMeasureZowieDpi, "disable stops measurement");
+            manual.RecognitionEnabled = true;
+            manual.Dpi = 800;
+            Check(!manual.CanMeasureZowieDpi, "prefer firmware");
+            manual.Dpi = -1;
+            manual.Connected = false;
+            Check(!manual.CanMeasureZowieDpi, "disconnect stops measurement");
+            Check(!System.Text.Json.JsonSerializer.Serialize(physical.ToDevice()).Contains(manual.ZowieMouseKey!),
+                "collection fingerprint remains local");
+            if (VoltageUsb(pid) || CachedReceiver(pid) || IsCw(pid))
+            {
+                var field = new HidDiscovery.StandardBatteryField(5, 1, 8, 8, 0, 100, 0x85, 0x64);
+                var feature = new HidDiscovery.StandardBatteryChannel(pointer, Vid, pid, 0, 1, 2, field);
+                Check(HidDiscovery.CollectStandardBattery(true, Vid, pid), "descriptor eligible");
+                int callsStandard = 0;
+                HidDiscovery.StandardPower Standard(HidDiscovery.StandardBatteryChannel channel)
+                {
+                    callsStandard++;
+                    return new(10, true, true);
+                }
+                HidDiscovery.QueryStandardBattery(physical, [feature], true, null, Standard);
+                HidDiscovery.QueryStandardBattery(physical, [feature, feature], false, null, Standard);
+                HidDiscovery.QueryStandardBattery(physical, [feature with { Path = other }], false, null, Standard);
+                HidDiscovery.QueryStandardBattery(physical, [feature with { Revision = 1 }], false, null, Standard);
+                HidDiscovery.QueryStandardBattery(physical, [feature with { Usage = 6 }], false, null, Standard);
+                HidDiscovery.QueryStandardBattery(physical, [feature with { Field = field with { LogicalMax = 255 } }], false, null, Standard);
+                HidDiscovery.QueryStandardBattery(physical, [feature], false,
+                    new DevicePreferences(new AppSettings { DisabledRecognitionDeviceIds = [key] }), Standard);
+                Check(callsStandard == 0 && !physical.StandardBattery, "no unsafe or ambiguous standard reads");
+                foreach (var invalidPower in new HidDiscovery.StandardPower[] {
+                    new(101, true, true), new(10, true, false), new(-1, null, true), new(10, false, true, true),
+                    new(100, true, true, true) })
+                {
+                    HidDiscovery.QueryStandardBattery(physical, [feature], false, null, _ => invalidPower);
+                    Check(!physical.StandardBattery && physical.Battery == result.Level && !physical.Charging &&
+                        physical.CachedCentivolts == result.CachedCentivolts, "bad power cannot upgrade voltage");
+                }
+                if (!IsUsb(pid))
+                {
+                    HidDiscovery.QueryStandardBattery(physical, [feature], false, null, _ => new(10, true));
+                    Check(!physical.StandardBattery, "no wireless state without battery presence");
+                }
+                if (IsCw(pid))
+                {
+                    HidDiscovery.QueryStandardBattery(physical, [feature], false, null, _ => new(11, true, true));
+                    Check(!physical.StandardBattery && physical.Battery == 10, "CW conflicting levels");
+                }
+                foreach (int percent in IsCw(pid) ? new[] { 10 } : new[] { 0, 10, 99, 100 })
+                foreach (bool charge in new[] { true, false })
+                {
+                    Discover(result);
+                    HidDiscovery.QueryStandardBattery(physical, [feature], false, null, _ =>
+                        new(percent, charge, true, percent == 100 && !charge));
+                    var overlay = new AutoDetectSource().UpdateFromDetection([physical.ToDevice()]).Single();
+                    Check(overlay.LevelText == $"{percent}%" && !overlay.IsStale && overlay.IsChargingActive == charge &&
+                        overlay.IsFullActive == (percent == 100 && !charge) && overlay.CachedCentivolts == null &&
+                        overlay.ZowieChargeMode == null && !overlay.IsBatteryEstimated &&
+                        (!charge || overlay.StatusText.Contains("充电中")), $"standard power {pid:X4} {percent} {charge}");
+                }
+                Discover(result);
+                Check(!physical.StandardBattery && !physical.Charging && physical.Battery == result.Level,
+                    "next poll without field restores native evidence only");
+            }
+            else Check(!HidDiscovery.CollectStandardBattery(true, Vid, pid), "EW retains native battery and charge");
             if (VoltageUsb(pid) || pid is EwUsb or 0x8020 or 0x8021)
             {
                 int[] values = [400, 800, 1000, 1200, 1600, 3200, 1550];
@@ -210,6 +295,19 @@ internal static class ZowieRegression
             var query = new BatteryReplay.Query("r", null, Reader, result.Status.ToString(), result.Model, 99, trace.Snapshot());
             BatteryReplay.Result Replay(BatteryReplay.Sample[] samples) => BatteryReplay.Replay(query with { Samples = samples }, endpoints);
             var replay = Replay(query.Samples);
+            if (pid == EwUsb)
+            {
+                foreach (int flag in new[] { 0, 1 })
+                foreach (int delta in new[] { -1, 0, 1 })
+                {
+                    var proof = new BatteryReplay.Trace();
+                    var stable = Read(pid, [EwCable(57 + delta, 1 - flag)[0], .. EwCable(57, flag), Frame("0924060EC8")], proof);
+                    var decoded = BatteryReplay.Replay(query with { Status = stable.Status.ToString(), Samples = proof.Snapshot() }, endpoints);
+                    Check(stable.Level == 57 && stable.Charging == (flag == 1) && stable.DpiValue == 1600 &&
+                        decoded.Percent == 57 && decoded.Charging == (flag == 1), "charge transition live and replay");
+                    Reject(pid, [EwCable(57, 1 - flag)[0], EwCable(57, flag)[0], EwCable(57, 1 - flag)[0]], "flag oscillation");
+                }
+            }
             if (pid == Dw)
             {
                 var exact = endpoints.Select(e => e with { Usage = 0 }).ToArray();
@@ -502,6 +600,41 @@ internal static class ZowieRegression
         Check(calls == 2 && buckets.Values.All(v => v.ToDevice() == null), "safe mode suppresses cache");
         Scan(false, new DevicePreferences(new AppSettings { DisabledRecognitionDeviceIds = [a] }));
         Check(calls == 3 && buckets[a].CachedCentivolts == null, "disabled instance");
+        foreach (var (detail, name, mid, edge) in new[] {
+            ("04A5:8007", "ZOWIE U2", 374, 380), ("04A5:800E", "ZOWIE U2-DW", 374, 380),
+            ("04A5:800B", "ZOWIE S2-DW", 374, 380), ("04A5:8009", "ZOWIE FK2-DW", 374, 380),
+            ("04A5:800C", "ZOWIE ZA13-DW", 374, 380), ("04A5:800D", "ZOWIE EC2-DW", 376, 388) })
+        {
+            Check(UsbStatus(detail, name, 360, true) == "充电指示 · ≈0–25%" &&
+                UsbStatus(detail, name, mid, true) == "充电指示 · ≈26–50%" &&
+                UsbStatus(detail, name, edge, true) == "充电或已满" &&
+                UsbStatus(detail, name, edge + 1, true) == "充电或已满 · ≈51–100%" &&
+                !UsbStatus(detail, name, mid, false).Contains("充电指示") &&
+                !UsbStatus(detail, name, mid, null).Contains("充电指示"), "LED band and mode");
+        }
+        Check(UsbStatus("04A5:8009", "ZOWIE FK1-DW", 365, true) == "充电或已满" &&
+            UsbStatus("04A5:800C", "ZOWIE ZA12-DW", 375, true) == "充电或已满", "no sibling thresholds");
+        foreach (int dpi in new[] { 50, 400, 800, 1000, 1200, 1600, 3200, 26000, 42000 })
+        foreach (int sign in new[] { -1, 1 })
+        foreach (bool horizontal in new[] { false, true })
+        {
+            var stroke = new ZowieDpiStroke();
+            int total = (int)Math.Round(dpi * 50 / 25.4) * sign;
+            for (int i = 0; i < 16; i++)
+            {
+                int step = total * (i + 1) / 16 - total * i / 16;
+                stroke.Add(horizontal ? step : 0, horizontal ? 0 : step);
+            }
+            Check(stroke.Estimate() == (horizontal ? "X" : "Y", dpi), "raw relative counts to single-axis DPI");
+        }
+        foreach (var (x, y, back) in new[] { (0, 0, 0), (40, 1, 0), (3200, 380, 0), (3000, 0, -2000), (95000, 0, 0) })
+        {
+            var stroke = new ZowieDpiStroke();
+            stroke.Add(x, y);
+            stroke.Add(back, 0);
+            Check(stroke.Estimate() == null, "reject empty, diagonal, reversed or implausible strokes");
+        }
+        Check(!new ZowieDpiStroke().Add(int.MinValue, int.MaxValue), "outlier cannot overflow travel");
         return count;
     }
 }
